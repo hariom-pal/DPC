@@ -35,6 +35,12 @@ trait OpensPreDpcs
             return $opened;
         }
 
+        // The form always asks the officers in the CR channel (2026-11-30); a test that
+        // means to leave it out says so with an explicit key.
+        if (! array_key_exists('cr_channel_count', $payload)) {
+            $payload['cr_channel_count'] = '3';
+        }
+
         return $this->actingAs($ao)->put(route('pre-dpc.update', $opened), $payload);
     }
 

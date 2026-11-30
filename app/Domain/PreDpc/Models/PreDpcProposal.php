@@ -8,6 +8,7 @@ use App\Domain\Allotment\Models\ProposalAllotment;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Dpc\Services\EmployeeDetailsService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\PayScale;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
@@ -116,6 +117,8 @@ class PreDpcProposal extends Model implements Auditable
         'parent_version_id',
         'status',
         'government_order_number',
+        // Officers in the CR channel: 1, 2 or 3 (2026-11-30).
+        'cr_channel_count',
         'effective_from',
         'rules_document_disk',
         'rules_document_path',
@@ -142,6 +145,20 @@ class PreDpcProposal extends Model implements Auditable
             'returned_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The CR authorities a CR of this exercise is written by (2026-11-30): the first
+     * one, two or three of Reporting, Reviewing and Accepting — all three where the
+     * Pre-DPC predates the question.
+     *
+     * @return list<string>
+     */
+    public function crAuthorities(): array
+    {
+        $count = in_array($this->cr_channel_count, [1, 2, 3], true) ? $this->cr_channel_count : 3;
+
+        return array_slice(EmployeeDetailsService::CR_AUTHORITIES, 0, $count);
     }
 
     /**

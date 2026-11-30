@@ -57,6 +57,7 @@
                             @endif
                         </dd>
                         <dt class="col-sm-3">{{ __('predpc.show.government_order_no') }}</dt><dd class="col-sm-9">{{ $proposal->government_order_number ?? '—' }}</dd>
+                        <dt class="col-sm-3">{{ __('predpc.form.cr_channel_count') }}</dt><dd class="col-sm-9" data-cr-channel>{{ $proposal->cr_channel_count ? __('predpc.form.cr_channel_options.'.$proposal->cr_channel_count) : '—' }}</dd>
                         <dt class="col-sm-3">{{ __('predpc.show.publish_date') }}</dt><dd class="col-sm-9">{{ $proposal->effective_from?->format('d-m-Y') ?? '—' }}</dd>
                         <dt class="col-sm-3">{{ __('predpc.form.rules_document') }}</dt>
                         <dd class="col-sm-9">

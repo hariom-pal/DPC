@@ -183,7 +183,7 @@ return [
         'validation_mobile_required' => 'Enter a ten-digit mobile number.',
         'duplicate_in_form' => 'This person is already on this committee as :member. Search by mobile number instead of adding them again.',
         'attributes' => [
-            'bhar_sadhak_sachiv' => 'Bhar Sadhak Sachiv',
+            'bhar_sadhak_sachiv' => 'Director',
             'female' => 'Female',
             'obc' => 'OBC',
             'sc' => 'SC',
@@ -191,7 +191,7 @@ return [
             // Not a checkbox and never stored — the label for a member who ticked
             // none of the three (business clarification, 2026-09-05).
             'ur' => 'UR (General)',
-            'vibhag_sachiv' => 'Vibhag Sachiv',
+            'vibhag_sachiv' => 'Secretary',
         ],
         'attributes_heading' => 'Represents',
         'attributes_hint' => 'A single member may represent several of these at once.',
@@ -1554,5 +1554,16 @@ return [
         'only_dpc_chairman' => 'Only the DPC Chairman calculates the result.',
         'awaiting_agreement' => 'Calculate will be available after all committee members have recorded Agree.',
         'already_calculated' => 'The result is calculated. It is calculated again only after a correction, or after the DPC comes back from the AO and every member agrees again.',
+    ],
+    // 2026-11-30: the AH's Administrative Acceptance, before every approval.
+    'administrative_acceptance' => [
+        'heading' => 'Administrative Acceptance',
+        'help' => 'Upload the Administrative Acceptance (PDF) to approve this DPC and send it to the Secretary. It is asked afresh every time the DPC is sent.',
+        'upload' => 'Upload',
+        'replace' => 'Upload a new one',
+        'uploaded' => 'The Administrative Acceptance is uploaded. You can now approve with the eSign.',
+        'uploaded_on' => 'uploaded :date',
+        'required' => 'Upload the Administrative Acceptance before approving the DPC to the Secretary.',
+        'file_required' => 'Choose the Administrative Acceptance (PDF).',
     ],
 ];

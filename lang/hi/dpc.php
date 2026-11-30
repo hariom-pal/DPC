@@ -177,7 +177,7 @@ return [
         'validation_mobile_required' => 'दस अंकों का मोबाइल नंबर दर्ज करें।',
         'duplicate_in_form' => 'यह व्यक्ति इस समिति में :member के रूप में पहले से है। पुनः जोड़ने के बजाय मोबाइल नंबर से खोजें।',
         'attributes' => [
-            'bhar_sadhak_sachiv' => 'भार साधक सचिव',
+            'bhar_sadhak_sachiv' => 'निदेशक',
             'female' => 'महिला',
             'obc' => 'अन्य पिछड़ा वर्ग',
             'sc' => 'अनुसूचित जाति',
@@ -185,7 +185,7 @@ return [
             // Not a checkbox and never stored — the label for a member who ticked
             // none of the three (business clarification, 2026-09-05).
             'ur' => 'अनारक्षित (सामान्य)',
-            'vibhag_sachiv' => 'विभाग सचिव',
+            'vibhag_sachiv' => 'सचिव',
         ],
         'attributes_heading' => 'प्रतिनिधित्व',
         'attributes_hint' => 'एक ही सदस्य एक साथ इनमें से कई का प्रतिनिधित्व कर सकता है।',
@@ -1541,5 +1541,16 @@ return [
         'only_dpc_chairman' => 'परिणाम की गणना केवल डीपीसी अध्यक्ष करते हैं।',
         'awaiting_agreement' => 'समिति के सभी सदस्यों के सहमत दर्ज करने के बाद ही गणना उपलब्ध होगी।',
         'already_calculated' => 'परिणाम की गणना हो चुकी है। पुनः गणना केवल संशोधन के बाद, या एओ से डीपीसी लौटने पर सभी सदस्यों के पुनः सहमत होने के बाद होगी।',
+    ],
+    // 2026-11-30: the AH's Administrative Acceptance, before every approval.
+    'administrative_acceptance' => [
+        'heading' => 'प्रशासकीय स्वीकृति',
+        'help' => 'इस डीपीसी को अनुमोदित कर सचिव को भेजने हेतु प्रशासकीय स्वीकृति (पीडीएफ) अपलोड करें। डीपीसी हर बार भेजने पर यह नए सिरे से माँगी जाती है।',
+        'upload' => 'अपलोड करें',
+        'replace' => 'नई अपलोड करें',
+        'uploaded' => 'प्रशासकीय स्वीकृति अपलोड हो गई। अब आप ई-हस्ताक्षर से अनुमोदित कर सकते हैं।',
+        'uploaded_on' => ':date को अपलोड',
+        'required' => 'डीपीसी सचिव को अनुमोदित करने से पहले प्रशासकीय स्वीकृति अपलोड करें।',
+        'file_required' => 'प्रशासकीय स्वीकृति (पीडीएफ) चुनें।',
     ],
 ];

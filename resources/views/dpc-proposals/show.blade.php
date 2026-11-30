@@ -186,7 +186,8 @@
                     @endif
 
                     @if ($proposal->status->value === 'submitted' && $isAH)
-                        <a href="{{ route('esign.show', ['kind' => 'dpc-approve', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="dpc-approve">{{ __('esign.button.approve_dpc') }}</a>
+                        {{-- The Administrative Acceptance first, then the eSign (2026-11-30). --}}
+                        @include('dpc-proposals._administrative-acceptance', ['buttonClass' => 'btn btn-success btn-sm'])
                     @endif
 
                     {{-- The Secretary, CGPSC decides on the review screens (2026-11-14). --}}

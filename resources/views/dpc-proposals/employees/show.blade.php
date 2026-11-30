@@ -19,6 +19,8 @@
         $propertyGapYears = $row->recordGaps->where('kind', 'property')->filter(fn ($g) => $g->isJustified())->pluck('year')->all();
         $outcome = $row->phOutcome();
         $grader = app(\App\Domain\Dpc\Services\EmployeeDetailsService::class);
+        // The officers in the CR channel (2026-11-30).
+        $crChannel = $grader->crAuthoritiesFor($proposal);
         $sectionLabels = [
             'basic' => __('dpc.employee_details.sections.basic'),
             'cr' => __('dpc.employee_details.sections.cr'),
@@ -304,7 +306,7 @@
                                             @isset($report['authorities'])
                                                 <span class="text-muted">({{ collect($report['authorities'])->map(fn ($role) => __("dpc.employee_details.cr.authority_{$role}"))->implode(', ') }})</span>
                                             @endisset
-                                            @if ($grader->reportNeedsNrc($report))<span class="badge text-bg-light">{{ __('dpc.employee_details.cr.nrc_needed') }}</span>@endif
+                                            @if ($grader->reportNeedsNrc($report, $crChannel))<span class="badge text-bg-light">{{ __('dpc.employee_details.cr.nrc_needed') }}</span>@endif
                                         </div>
                                     @endforeach
                                 </td>
@@ -447,7 +449,7 @@
                             @php
                                 $existing = $existingReports[$i] ?? [];
                                 $existingAuthorities = (array) ($existing['authorities'] ?? array_values(array_filter(
-                                    \App\Domain\Dpc\Services\EmployeeDetailsService::CR_AUTHORITIES,
+                                    $crChannel,
                                     fn ($role) => ($existing["{$role}_grade"] ?? null) !== null,
                                 )));
                                 $existingGrade = $existing === [] ? null : \App\Domain\Dpc\Models\DpcEvaluationCrGrade::finalGradeOf($existing);
@@ -456,7 +458,7 @@
                                 <div class="col-12 small fw-semibold">{{ __('dpc.employee_details.cr.cr_number', ['number' => $i + 1]) }}</div>
                                 <div class="col-md-7">
                                     <span class="form-label small d-block">{{ __('dpc.employee_details.cr.q_authorities') }}</span>
-                                    @foreach (\App\Domain\Dpc\Services\EmployeeDetailsService::CR_AUTHORITIES as $role)
+                                    @foreach ($crChannel as $role)
                                         <label class="form-check form-check-inline small">
                                             <input class="form-check-input" type="checkbox" name="reports[{{ $i }}][authorities][]" value="{{ $role }}" data-cr-authority
                                                    @checked(in_array($role, (array) ($oldReports[$i]['authorities'] ?? ($oldReports === [] ? $existingAuthorities : [])), true))>
@@ -518,7 +520,7 @@
                             <select class="form-select form-select-sm @error('integrity_option_id') is-invalid @enderror" id="cr-integrity" name="integrity_option_id" data-required-when-shown>
                                 <option value="">{{ __('ui.select') }}</option>
                                 @foreach ($integrityOptions as $integrity)
-                                    <option value="{{ $integrity->id }}" @if ($integrity->needs_departmental_view) data-needs-view @endif @selected((string) old('integrity_option_id', $editCr?->integrity_option_id) === (string) $integrity->id)>{{ $integrity->label() }}</option>
+                                    <option value="{{ $integrity->id }}" @if ($integrity->needs_departmental_view) data-needs-view @endif data-certification="{{ $integrity->certification }}" @selected((string) old('integrity_option_id', $editCr?->integrity_option_id) === (string) $integrity->id)>{{ $integrity->label() }}</option>
                                 @endforeach
                             </select>
                             @error('integrity_option_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
@@ -534,12 +536,15 @@
                                 @endforeach
                             </select>
                             @error('integrity_departmental_view')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            <label class="form-label small fw-semibold mt-2" for="cr-integrity-document">{{ __('dpc.employee_details.cr.integrity_document') }}</label>
-                            @if ($editCr && ($document = $docFor('integrity_decision', $editCr->year)))
-                                @include('dpc-proposals.employees.partials.uploaded-document')
-                            @endif
-                            <input type="file" accept="application/pdf,.pdf" class="form-control form-control-sm @error('integrity_document') is-invalid @enderror" id="cr-integrity-document" name="integrity_document">
-                            @error('integrity_document')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            {{-- The Department's letter (2026-11-30): for Not mentioned, or a decision contradicting the CR. --}}
+                            <div data-integrity-letter>
+                                <label class="form-label small fw-semibold mt-2" for="cr-integrity-document">{{ __('dpc.employee_details.cr.integrity_document') }}</label>
+                                @if ($editCr && ($document = $docFor('integrity_decision', $editCr->year)))
+                                    @include('dpc-proposals.employees.partials.uploaded-document')
+                                @endif
+                                <input type="file" accept="application/pdf,.pdf" class="form-control form-control-sm @error('integrity_document') is-invalid @enderror" id="cr-integrity-document" name="integrity_document">
+                                @error('integrity_document')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
                         </div>
                     </div>
                     {{-- The CR itself, uploaded with its grading (2026-11-14): a graded CR as the CR,

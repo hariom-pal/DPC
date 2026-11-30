@@ -166,7 +166,7 @@ class VerificationWorkflowTest extends TestCase
         $year = (int) $row->crGrades()->max('year');
         $this->actingAs($this->ao)->post(route('dpc-proposals.employees.cr.save', [$proposal, $row]), [
             'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क+',
-            'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified_good')->value('id'),
+            'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified')->value('id'), 'integrity_departmental_view' => 'certified',
         ])->assertSessionHasNoErrors();
         $this->actingAs($this->ao)->post(route('dpc-proposals.employees.cr.save', [$proposal, $other]), ['year' => $year, 'put_up' => '1', 'has_grading' => '0'])->assertForbidden();
         $this->submitCorrections(1, 'Grade corrected from the CR file.')->assertSessionHasNoErrors();

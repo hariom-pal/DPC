@@ -141,13 +141,13 @@ class EmployeeDetailsService
             : null;
 
         if ($putUp && $hasGrading) {
-            $reports = $this->reportsFrom($data);
+            $reports = $this->reportsFrom($data, $this->crAuthoritiesFor($row->proposal));
 
             if ($reports === [] || array_filter($reports, fn (array $report): bool => $report['grade'] !== null) === []) {
                 throw new WorkflowException(__('dpc.employee_details.cr.reports_required'));
             }
 
-            $needsNrc = array_filter($reports, fn (array $report): bool => $this->reportNeedsNrc($report)) !== [];
+            $needsNrc = array_filter($reports, fn (array $report): bool => $this->reportNeedsNrc($report, $this->crAuthoritiesFor($row->proposal))) !== [];
             if ($needsNrc && $nrc === null && ! $this->hasDocument($row->loadMissing('currentDocuments'), EvaluationDocumentKind::CrNrc, $year)) {
                 throw new WorkflowException(__('dpc.employee_details.cr.nrc_required'));
             }
@@ -233,9 +233,10 @@ class EmployeeDetailsService
      * up to `cr_count`, or the single CR of the earlier form (`authorities`, `grade`).
      *
      * @param  array<string, mixed>  $data
+     * @param  list<string>  $allowed  the CR channel's authorities (2026-11-30)
      * @return list<array{authorities: list<string>, authority: string|null, grade: string|null, tribal_area?: bool}>
      */
-    private function reportsFrom(array $data): array
+    private function reportsFrom(array $data, array $allowed = self::CR_AUTHORITIES): array
     {
         $max = (int) config('dpc.employee_details.max_crs_per_year', 4);
         $posted = isset($data['reports']) && is_array($data['reports'])
@@ -244,7 +245,7 @@ class EmployeeDetailsService
 
         $reports = [];
         foreach ($posted as $report) {
-            $authorities = array_values(array_intersect(self::CR_AUTHORITIES, (array) ($report['authorities'] ?? [])));
+            $authorities = array_values(array_intersect($allowed, (array) ($report['authorities'] ?? [])));
             $grade = $this->blankToNull($report['grade'] ?? null);
 
             if ($authorities === [] && $grade === null) {
@@ -489,15 +490,28 @@ class EmployeeDetailsService
     }
 
     /**
-     * Page 3: an NRC is compulsory when any of the three remarks is missing — on the
-     * one-CR form, an authority left unticked.
+     * The CR authorities a CR of this DPC is written by (2026-11-30): the officers in
+     * the CR channel its Pre-DPC records — all three where it records none.
+     *
+     * @return list<string>
+     */
+    public function crAuthoritiesFor(DpcProposal $proposal): array
+    {
+        return $proposal->preDpcProposal?->crAuthorities() ?? self::CR_AUTHORITIES;
+    }
+
+    /**
+     * Page 3: an NRC is compulsory when a remark of the CR channel is missing — on the
+     * one-CR form, an authority of the channel left unticked (2026-11-30: of the channel's
+     * officers, not always all three).
      *
      * @param  array<string, mixed>  $report
+     * @param  list<string>  $channel
      */
-    public function reportNeedsNrc(array $report): bool
+    public function reportNeedsNrc(array $report, array $channel = self::CR_AUTHORITIES): bool
     {
         if (isset($report['authorities'])) {
-            return array_diff(self::CR_AUTHORITIES, (array) $report['authorities']) !== [];
+            return array_diff($channel, (array) $report['authorities']) !== [];
         }
 
         return ($report['reporter_grade'] ?? null) === null
@@ -1124,7 +1138,8 @@ class EmployeeDetailsService
                 if ($cr->integrity_departmental_view === null) {
                     $missing[] = (string) __('dpc.employee_details.missing.cr_integrity_view', ['year' => $year]);
                 }
-                if (! $this->hasDocument($row, EvaluationDocumentKind::IntegrityDecision, $year)) {
+                // The Department's letter only when it is asked (2026-11-30).
+                if ($cr->integrityOption->letterRequired($cr->integrity_departmental_view) && ! $this->hasDocument($row, EvaluationDocumentKind::IntegrityDecision, $year)) {
                     $missing[] = (string) __('dpc.employee_details.missing.cr_integrity_document', ['year' => $year]);
                 }
             }
@@ -1152,7 +1167,7 @@ class EmployeeDetailsService
             }
 
             foreach ((array) $cr->reports as $report) {
-                if ($this->reportNeedsNrc($report) && ! $this->hasDocument($row, EvaluationDocumentKind::CrNrc, $year)) {
+                if ($this->reportNeedsNrc($report, $this->crAuthoritiesFor($row->proposal)) && ! $this->hasDocument($row, EvaluationDocumentKind::CrNrc, $year)) {
                     $missing[] = (string) __('dpc.employee_details.missing.cr_nrc', ['year' => $year]);
 
                     break;

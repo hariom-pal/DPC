@@ -103,7 +103,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
     /** A Fit Integrity answer (2026-11-14). */
     private function fitIntegrity(): int
     {
-        return (int) IntegrityOption::query()->where('fit', true)->orderBy('sort_order')->value('id');
+        return (int) IntegrityOption::query()->where('code', 'certified')->value('id'); // the Certified answer (2026-11-30)
     }
 
     /**
@@ -292,6 +292,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             ]));
             $preDpc = PreDpcProposal::query()->sole();
             $this->ok($this->put(route('pre-dpc.update', $preDpc), [
+                'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
                 'declaration' => '1',
                 'dpc_year' => 2026, 'promotion_to_post_id' => $to->id,
                 'promotion_sources' => [['promotion_from_post_id' => $from->id, 'promotion_percentage' => 100, 'min_experience_years' => 5,
@@ -396,7 +397,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             foreach ($proposal->evaluationRows()->orderBy('sn')->get() as $row) {
                 $this->ok($this->actingAs($ao)->put($route('basic', $row), ['dob_order_number' => 'SR/'.$row->sn, 'dob_order_date' => '1997-03-03', 'joining_order_number' => 'J/'.$row->sn, 'joining_order_date' => '1997-03-03', 'service_record_undertaking' => '1']));
                 foreach ([2021, 2022, 2023, 2024, 2025] as $year) {
-                    $this->ok($this->actingAs($ao)->post($route('cr.save', $row), ['year' => $year, 'put_up' => '1', 'has_grading' => '1', 'integrity_option_id' => $this->fitIntegrity(), 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क']));
+                    $this->ok($this->actingAs($ao)->post($route('cr.save', $row), ['year' => $year, 'put_up' => '1', 'has_grading' => '1', 'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क']));
                     $this->ok($this->actingAs($ao)->post($route('documents.store', $row), ['verified' => '1', 'kind' => 'cr_report', 'year' => $year, 'undertaking' => '1', 'document' => $this->pdf("cr{$row->sn}{$year}.pdf")]));
                     $this->ok($this->actingAs($ao)->post($route('property.save', $row), ['year' => $year, 'submitted' => '1', 'submitted_on' => $year.'-01-15', 'next_increment_date' => ($year + 1).'-07-01']));
                     $this->ok($this->actingAs($ao)->post($route('documents.store', $row), ['verified' => '1', 'kind' => 'property_return', 'year' => $year, 'undertaking' => '1', 'document' => $this->pdf("ipr{$row->sn}{$year}.pdf")]));
@@ -430,6 +431,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             foreach ($proposal->evaluationRows()->get() as $row) {
                 $this->ok($this->actingAs($ah)->post(route('dpc-proposals.employees.documents.verify-all', [$proposal, $row])));
             }
+            $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
             $this->ok($this->actingAs($ah)->post(route('dpc-proposals.approve', $proposal)));
             $this->approveAsSecretary($proposal);
             $this->assertSame('approved', $proposal->fresh()->status->value);
@@ -457,6 +459,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->ok($this->actingAs($ao)->post(route('dpc-proposals.verification.store', [$proposal, 'previous_dpc_reconciliation']), ['confirm' => '1', 'previous_dpc_basis' => 'none', 'remarks' => 'No previous DPC for this post.']));
             $this->ok($this->actingAs($ao)->post(route('dpc-proposals.verification.store', [$proposal, 'recruitment_rule_conformity']), ['confirm' => '1', 'rr_notified_on' => '2026-01-01']));
             $this->ok($this->actingAs($ao)->post(route('dpc-proposals.submit', $proposal)));
+            $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
             $this->ok($this->actingAs($ah)->post(route('dpc-proposals.approve', $proposal)));
             $this->approveAsSecretary($proposal);
             $this->assertSame('approved', $proposal->fresh()->status->value);

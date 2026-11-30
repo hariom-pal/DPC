@@ -68,6 +68,16 @@
                             <label class="form-check-label" for="needs_departmental_view">{{ __('admin.integrity_options.view_label') }}</label>
                         </div>
                         <div class="form-text">{{ __('admin.integrity_options.view_help') }}</div>
+                        {{-- 2026-11-30: which of the three it is; it decides when the Department's letter is asked. --}}
+                        <label class="form-label mt-3" for="certification">{{ __('admin.integrity_options.certification_label') }}</label>
+                        <select class="form-select @error('certification') is-invalid @enderror" id="certification" name="certification">
+                            <option value="">—</option>
+                            @foreach (['certified', 'not_certified', 'not_mentioned'] as $certification)
+                                <option value="{{ $certification }}" @selected(old('certification', $reason->certification ?? null) === $certification)>{{ __('admin.integrity_options.certifications.'.$certification) }}</option>
+                            @endforeach
+                        </select>
+                        <div class="form-text">{{ __('admin.integrity_options.certification_help') }}</div>
+                        @error('certification')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
                 </div>
 

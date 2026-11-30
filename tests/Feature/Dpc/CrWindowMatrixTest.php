@@ -102,7 +102,7 @@ class CrWindowMatrixTest extends TestCase
         $year = $this->last - $offset;
         $payload = match ($kind) {
             'G' => ['year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क',
-                'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified_good')->value('id')],
+                'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified')->value('id'), 'integrity_departmental_view' => 'certified'],
             'N' => ['year' => $year, 'put_up' => '1', 'has_grading' => '0'],
             'M' => ['year' => $year, 'put_up' => '0', 'missing_reason_id' => $this->reason('long_leave'), 'missing_document' => $this->pdf()],
             'A' => ['year' => $year, 'put_up' => '0', 'missing_reason_id' => $this->reason('newly_appointed'), 'missing_document' => $this->pdf()],

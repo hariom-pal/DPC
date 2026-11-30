@@ -79,7 +79,8 @@
                             @error('workflow')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
 
                             <div class="d-flex flex-wrap gap-2">
-                                <a href="{{ route('esign.show', ['kind' => 'dpc-approve', 'uuid' => $proposal->uuid]) }}" class="btn btn-success" data-esign>{{ __('esign.button.approve_dpc') }}</a>
+                                {{-- The Administrative Acceptance first, then the eSign (2026-11-30). --}}
+                                @include('dpc-proposals._administrative-acceptance', ['buttonClass' => 'btn btn-success'])
                             </div>
 
                             <form method="POST" action="{{ route('dpc-proposals.return', $proposal) }}" class="row g-2 mt-2">

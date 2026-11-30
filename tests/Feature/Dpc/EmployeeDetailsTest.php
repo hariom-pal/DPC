@@ -183,7 +183,7 @@ class EmployeeDetailsTest extends TestCase
     /** A Fit Integrity answer (2026-11-14). */
     private function fitIntegrity(): int
     {
-        return (int) IntegrityOption::query()->where('fit', true)->orderBy('sort_order')->value('id');
+        return (int) IntegrityOption::query()->where('code', 'certified')->value('id'); // the Certified answer (2026-11-30)
     }
 
     /**
@@ -215,8 +215,44 @@ class EmployeeDetailsTest extends TestCase
 
         return $this->actingAs($this->ao)->post($this->route('cr.save'), [
             'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => $authorities, 'grade' => $grade,
-            'integrity_option_id' => $this->fitIntegrity(), ...$nrc,
+            'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified', ...$nrc,
         ]);
+    }
+
+    /**
+     * 2026-11-30: the Pre-DPC says how many officers write the cadre's CR — 1 Reporting,
+     * 2 with Reviewing, 3 with Accepting — and the CR asks for only those; a CR with every
+     * officer of its channel carries no NRC.
+     */
+    public function test_the_cr_asks_only_the_officers_in_the_cr_channel(): void
+    {
+        $preDpc = $this->proposal->preDpcProposal;
+        $this->assertNotNull($preDpc);
+        $preDpc->forceFill(['cr_channel_count' => 2])->save();
+        $year = (int) $this->proposal->dpc_year - 1;
+
+        $page = (string) $this->actingAs($this->ao)->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]).'?cr_year='.$year)->assertOk()->getContent();
+        $this->assertStringContainsString('value="reviewer" data-cr-authority', $page);
+        $this->assertStringNotContainsString('value="accepting" data-cr-authority', $page);
+
+        // An officer outside the channel is refused.
+        $this->actingAs($this->ao)->post($this->route('cr.save'), [
+            'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क',
+            'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified',
+        ])->assertSessionHasErrors('authorities.2');
+
+        // Every officer of the channel: saved, and no NRC asked.
+        $this->actingAs($this->ao)->post($this->route('cr.save'), [
+            'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer'], 'grade' => 'क',
+            'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified',
+        ])->assertSessionHasNoErrors();
+        $cr = $this->row->crGrades()->where('year', $year)->sole();
+        $this->assertSame(['reporter', 'reviewer'], $cr->reports[0]['authorities']);
+        $this->assertNotContains(__('dpc.employee_details.missing.cr_nrc', ['year' => $year]), app(EmployeeDetailsService::class)->status($this->row->fresh())['sections']['cr']);
+
+        // Without the answer (a Pre-DPC made before), all three, as until now.
+        $preDpc->forceFill(['cr_channel_count' => null])->save();
+        $this->assertSame(['reporter', 'reviewer', 'accepting'], app(EmployeeDetailsService::class)->crAuthoritiesFor($this->proposal->fresh()));
     }
 
     // ===================================================== the list and the screen
@@ -351,7 +387,7 @@ class EmployeeDetailsTest extends TestCase
 
     public function test_a_cr_without_grading_needs_the_cr_uploaded(): void
     {
-        $this->actingAs($this->ao)->post($this->route('cr.save'), ['year' => 2022, 'put_up' => '1', 'has_grading' => '0', 'integrity_option_id' => $this->fitIntegrity()])
+        $this->actingAs($this->ao)->post($this->route('cr.save'), ['year' => 2022, 'put_up' => '1', 'has_grading' => '0', 'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified'])
             ->assertSessionHasNoErrors();
 
         $this->assertNull($this->row->crGrades()->where('year', 2022)->value('grade'));
@@ -375,7 +411,7 @@ class EmployeeDetailsTest extends TestCase
     /** 2026-11-14: the CR is uploaded on the same form as its grading. */
     public function test_the_cr_is_uploaded_with_its_grading(): void
     {
-        $form = ['year' => 2023, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क', 'integrity_option_id' => $this->fitIntegrity()];
+        $form = ['year' => 2023, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क', 'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified'];
 
         $this->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]))->assertSee('name="cr_document"', false);
 
@@ -965,6 +1001,7 @@ class EmployeeDetailsTest extends TestCase
         // Locked for the Authorized Officer once submitted.
         $this->actingAs($this->ao)->put($this->route('ph'), ['is_ph' => '1', 'ph_previously_availed' => '1'])->assertForbidden();
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))
             ->assertRedirect(route('dpc-proposals.show', $this->proposal));
 
@@ -1020,6 +1057,7 @@ class EmployeeDetailsTest extends TestCase
         $row = $document->row;
         $route = fn (string $name, array $extra = []): string => route("dpc-proposals.employees.{$name}", [$this->proposal, $row, ...$extra]);
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))
             ->assertSessionHasErrors();
         $this->assertSame(DpcProposalStatus::Submitted, $this->proposal->refresh()->status);
@@ -1033,6 +1071,7 @@ class EmployeeDetailsTest extends TestCase
         $this->actingAs($this->ah)->post($route('documents.verify-all'))->assertSessionHasNoErrors();
         $this->assertSame($this->ah->id, $document->refresh()->ah_verified_by);
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $this->proposal->refresh()->status);
     }
@@ -1074,6 +1113,7 @@ class EmployeeDetailsTest extends TestCase
         $this->post(route('dpc-proposals.document-verification.verify', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame(0, app(EmployeeDetailsService::class)->documentsAwaitingHead($this->proposal));
         $this->get(route('dpc-proposals.employees.index', $this->proposal))->assertSee(__('dpc.document_verification.completed'));
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $this->proposal->refresh()->status);
     }
@@ -1148,6 +1188,7 @@ class EmployeeDetailsTest extends TestCase
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
 
         // Rule 2.1: not approved while a claim waits.
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasErrors();
         $this->assertSame(DpcProposalStatus::Submitted, $this->proposal->refresh()->status);
 
@@ -1160,6 +1201,7 @@ class EmployeeDetailsTest extends TestCase
         $this->assertSame(['verified', 'benefit', $this->ah->id], [$row->ph_verification_status, $row->ph_final_decision, $row->ph_verified_by]);
         $this->assertTrue($row->holdsVerifiedPhClaim());
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $this->proposal->refresh()->status);
     }

@@ -54,6 +54,12 @@ return [
         'dpc_year_label' => '<label class="form-label" for="dpc_year">DPC Year <span class="text-danger">*</span></label>',
         'experience_unit' => 'Experience unit',
         'experience_unit_label' => '<label class="form-label" for="experience_unit">Unit <span class="text-danger">*</span></label>',
+        'cr_channel_count' => 'Total no. of officers in the CR channel',
+        'cr_channel_options' => [
+            1 => '1 — Reporting',
+            2 => '2 — Reporting, Reviewing',
+            3 => '3 — Reporting, Reviewing, Accepting',
+        ],
         'government_order_number' => 'Adyatan Vibhagiy Bharti Niyam',
         'hint_from_post' => 'The post officers are promoted <strong>out of</strong>.',
         'hint_shares_total' => 'The two must total exactly 100%.',

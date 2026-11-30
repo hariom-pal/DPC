@@ -375,9 +375,10 @@ trait CompletesDpcProposals
             }
 
             // Integrity of every CR put up, a Fit answer unless a test recorded one (2026-11-14).
-            $fit = IntegrityOption::query()->where('fit', true)->orderBy('sort_order')->value('id');
+            // The Certified answer, with the Department's decision Certified (2026-11-30).
+            $fit = IntegrityOption::query()->where('code', 'certified')->value('id');
             foreach ($row->crGrades()->where('put_up', true)->whereNull('integrity_option_id')->get() as $cr) {
-                $cr->forceFill(['integrity_option_id' => $fit])->save();
+                $cr->forceFill(['integrity_option_id' => $fit, 'integrity_departmental_view' => 'certified'])->save();
             }
 
             if ($row->crGrades->isNotEmpty() && $row->cr_channel_undertaking_at === null) {

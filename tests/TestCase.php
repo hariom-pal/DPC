@@ -8,6 +8,8 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Authentication\Services\AccountSessions;
 use App\Domain\Authentication\Services\SessionSignIn;
 use App\Domain\Committee\Models\CgpscChairman;
+use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
+use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\ClassMaster;
 use App\Http\Controllers\Auth\ProfileController;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -163,5 +165,23 @@ abstract class TestCase extends BaseTestCase
         // service writes a timeline entry a fixture does not want. Forced here for
         // the same reason the fixtures force `PreDpcProposal`'s workflow columns.
         $chairman->forceFill(['active_flag' => 1])->save();
+    }
+
+    /**
+     * The AH's Administrative Acceptance for this sending (2026-11-30): what the AH
+     * uploads before every approval to the Secretary. A test that approves records it.
+     */
+    protected function acceptAdministratively(DpcProposal $proposal): void
+    {
+        DpcAdministrativeAcceptance::query()->create([
+            'dpc_proposal_id' => $proposal->id,
+            'disk' => 'local',
+            'path' => 'private/administrative-acceptances/test.pdf',
+            'original_name' => 'administrative-acceptance.pdf',
+            'size_bytes' => 4,
+            'sha256' => hash('sha256', '%PDF'),
+            'uploaded_by' => (int) User::query()->value('id'),
+            'uploaded_at' => now(),
+        ]);
     }
 }

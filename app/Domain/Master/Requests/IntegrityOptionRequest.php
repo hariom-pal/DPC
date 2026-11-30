@@ -38,6 +38,8 @@ class IntegrityOptionRequest extends FormRequest
             'name_hi' => ['required', 'string', 'max:255'],
             'fit' => ['required', 'boolean'],
             'needs_departmental_view' => ['required', 'boolean'],
+            // Which of the three (2026-11-30): decides when the Department's letter is asked.
+            'certification' => ['nullable', Rule::in(['certified', 'not_certified', 'not_mentioned'])],
             'sort_order' => ['required', 'integer', 'min:0', 'max:9999'],
             'status' => ['required', new Enum(MasterStatus::class)],
         ];

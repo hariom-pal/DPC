@@ -290,11 +290,13 @@ class EsignVerificationTest extends TestCase
         app(DpcProposalService::class)->submit($dpc->fresh(), $this->ao, request());
 
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
+        $this->acceptAdministratively($dpc->fresh()); // the AH's Administrative Acceptance (2026-11-30)
         $this->assertRefused(fn () => app(DpcProposalService::class)->approve($dpc->fresh(), $this->ah, request()), 'name_mismatch');
         $this->assertSame(DpcProposalStatus::Submitted, $dpc->fresh()->status);
         $this->assertDatabaseHas('security_events', ['user_id' => $this->ah->id, 'event' => 'esign.name_mismatch']);
 
         $this->esign->mode = FakeSignatureProvider::OK;
+        $this->acceptAdministratively($dpc->fresh()); // the AH's Administrative Acceptance (2026-11-30)
         app(DpcProposalService::class)->approve($dpc->fresh(), $this->ah, request());
         $this->assertSame(DpcProposalStatus::PendingSecretary, $dpc->fresh()->status);
     }

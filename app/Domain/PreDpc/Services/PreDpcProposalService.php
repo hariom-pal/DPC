@@ -155,6 +155,8 @@ class PreDpcProposalService
             $proposal->fill([
                 'dpc_year' => (int) $data['dpc_year'],
                 'government_order_number' => $data['government_order_number'] ?? null,
+                // Officers in the CR channel (2026-11-30).
+                'cr_channel_count' => isset($data['cr_channel_count']) ? (int) $data['cr_channel_count'] : $proposal->cr_channel_count,
                 'effective_from' => $data['effective_from'] ?? null,
             ]);
 

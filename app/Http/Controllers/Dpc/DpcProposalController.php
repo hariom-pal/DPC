@@ -11,6 +11,7 @@ use App\Domain\Committee\Services\CgpscChairmanService;
 use App\Domain\Committee\Services\CommitteeDesignationLevel;
 use App\Domain\Committee\Services\CommitteeMemberDirectory;
 use App\Domain\Committee\Services\CommitteeRuleResolver;
+use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Requests\ReturnDpcProposalRequest;
 use App\Domain\Dpc\Requests\SaveDpcCommitteeRequest;
@@ -18,6 +19,7 @@ use App\Domain\Dpc\Requests\SaveDpcProposalRequest;
 use App\Domain\Dpc\Requests\SaveEvaluationChartRequest;
 use App\Domain\Dpc\Requests\SaveSeniorityEntriesRequest;
 use App\Domain\Dpc\Requests\SaveWorkingOfficersRequest;
+use App\Domain\Dpc\Services\AdministrativeAcceptanceService;
 use App\Domain\Dpc\Services\DpcCommitteeService;
 use App\Domain\Dpc\Services\DpcCompletionService;
 use App\Domain\Dpc\Services\DpcProposalCompletenessService;
@@ -582,6 +584,35 @@ class DpcProposalController extends Controller
         $this->authorize('approve', $dpcProposal);
 
         return $this->runTransition($dpcProposal, fn () => $this->service->approve($dpcProposal, $request->user(), $request), 'Proposal approved, signed, and forwarded to the Secretary, CGPSC.');
+    }
+
+    /**
+     * The AH uploads the Administrative Acceptance before approving (2026-11-30): afresh
+     * for every sending to the Secretary.
+     */
+    public function uploadAdministrativeAcceptance(Request $request, DpcProposal $dpcProposal): RedirectResponse
+    {
+        $this->authorize('approve', $dpcProposal);
+
+        $request->validate([
+            'administrative_acceptance' => ['required', 'file', 'mimes:pdf', 'max:'.(int) config('dpc.documents.max_kb', 10240)],
+        ], ['administrative_acceptance.required' => __('dpc.administrative_acceptance.file_required')]);
+
+        app(AdministrativeAcceptanceService::class)->upload($dpcProposal, $request->file('administrative_acceptance'), $request->user());
+
+        return back()->with('status', __('dpc.administrative_acceptance.uploaded'));
+    }
+
+    public function administrativeAcceptance(DpcProposal $dpcProposal, DpcAdministrativeAcceptance $acceptance): Response
+    {
+        $this->authorize('view', $dpcProposal);
+        abort_unless($acceptance->dpc_proposal_id === $dpcProposal->id, 404);
+
+        return response(app(AdministrativeAcceptanceService::class)->contents($acceptance), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="administrative-acceptance.pdf"',
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 
     public function return(ReturnDpcProposalRequest $request, DpcProposal $dpcProposal): RedirectResponse

@@ -144,6 +144,8 @@ class SavePreDpcProposalRequest extends FormRequest
             // Required when the form is saved (2026-11-05), not first at submission:
             // a Pre-DPC without its order could be saved and was refused only later.
             'government_order_number' => ['required', 'string', 'max:255'],
+            // Officers in the CR channel (2026-11-30).
+            'cr_channel_count' => ['required', 'integer', Rule::in([1, 2, 3])],
             'effective_from' => ['nullable', 'date'],
             // The preparer's declaration, with every save (2026-10-30).
             'declaration' => ['accepted'],

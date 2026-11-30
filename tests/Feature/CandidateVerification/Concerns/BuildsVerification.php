@@ -76,6 +76,8 @@ trait BuildsVerification
 
     protected function approveByAh(): TestResponse
     {
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
+
         return $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal));
     }
 

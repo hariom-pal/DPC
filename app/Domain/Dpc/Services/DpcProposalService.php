@@ -9,6 +9,7 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Authentication\Services\SecurityLog;
 use App\Domain\CandidateVerification\Services\VerificationCycleService;
 use App\Domain\Dpc\Enums\DpcProposalStatus;
+use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Models\DpcWorkingOfficer;
 use App\Domain\Employee\Services\EmployeeDirectory;
@@ -731,9 +732,15 @@ class DpcProposalService
         // The candidates' verification needs its days set before anything is signed (2026-11-19).
         app(VerificationCycleService::class)->assertCanOpen($proposal);
 
+        // The Administrative Acceptance, uploaded for this sending, before the eSign (2026-11-30).
+        $acceptance = app(AdministrativeAcceptanceService::class)->current($proposal);
+        if ($acceptance === null) {
+            throw new WorkflowException((string) __('dpc.administrative_acceptance.required'));
+        }
+
         try {
-            DB::transaction(function () use ($proposal, $actor, $request): void {
-                $this->approveSigned($proposal, $actor, $request);
+            DB::transaction(function () use ($proposal, $actor, $request, $acceptance): void {
+                $this->approveSigned($proposal, $actor, $request, $acceptance);
             });
         } catch (SignatureVerificationFailed $e) {
             // After the rollback, so the event survives it (2026-10-27).
@@ -750,7 +757,7 @@ class DpcProposalService
      * The AH's approval, inside the caller's transaction: re-checks the current
      * allotment under the lock and signs with a verified eSign (2026-10-27).
      */
-    private function approveSigned(DpcProposal $proposal, User $actor, Request $request): void
+    private function approveSigned(DpcProposal $proposal, User $actor, Request $request, ?DpcAdministrativeAcceptance $acceptance = null): void
     {
         $locked = $this->lock($proposal);
         $from = $locked->status->value;
@@ -768,10 +775,12 @@ class DpcProposalService
         $signature = $this->signatures->signVerified(
             $actor,
             $locked,
-            $this->renderDocument($locked),
+            // The Administrative Acceptance it is sent with, by its digest (2026-11-30).
+            $this->renderDocument($locked).($acceptance === null ? '' : "\nAdministrative Acceptance: {$acceptance->original_name} SHA-256 {$acceptance->sha256}"),
             "dpc-proposal-{$locked->id}.txt",
             ['action' => 'approve'],
         );
+        $acceptance?->forceFill(['signature_id' => $signature->id])->save();
 
         // The DPC Number is **not** minted here any more (change item 18): it
         // was issued when the proposal was created, and it is the same string

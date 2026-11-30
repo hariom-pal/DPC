@@ -129,6 +129,17 @@
                     box.hidden = !shown;
                     var view = box.querySelector('select[name="integrity_departmental_view"]');
                     if (view) { view.required = shown; }
+
+                    // The Department's letter (2026-11-30): always for Not mentioned; for
+                    // Certified or Not certified only when the decision says the opposite.
+                    // An earlier option (no certification) asks it as it did.
+                    var kind = option ? (option.getAttribute('data-certification') || '') : '';
+                    var decided = view ? view.value : '';
+                    var letter = kind === 'not_mentioned'
+                        || (kind === 'certified' && decided === 'not_certified')
+                        || (kind === 'not_certified' && decided === 'certified')
+                        || (kind === '' && needsView);
+                    box.querySelectorAll('[data-integrity-letter]').forEach(function (part) { part.hidden = !letter; });
                 });
             });
 

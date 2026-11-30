@@ -44,6 +44,10 @@ class SaveEmployeeCrYearRequest extends FormRequest
      */
     public function rules(): array
     {
+        // Only the officers in the CR channel (2026-11-30).
+        $proposal = $this->route('dpcProposal');
+        $channel = $proposal instanceof DpcProposal ? app(EmployeeDetailsService::class)->crAuthoritiesFor($proposal) : EmployeeDetailsService::CR_AUTHORITIES;
+
         return [
             'year' => ['required', 'integer', 'min:'.(int) config('dpc.evaluation.min_year', 1950), 'max:2200'],
             'put_up' => ['required', 'boolean'],
@@ -51,14 +55,14 @@ class SaveEmployeeCrYearRequest extends FormRequest
             // does not count (2026-11-16, restored).
             'has_grading' => ['required_if:put_up,1', 'nullable', 'boolean'],
             'authorities' => ['nullable', 'array'],
-            'authorities.*' => ['string', Rule::in(EmployeeDetailsService::CR_AUTHORITIES)],
+            'authorities.*' => ['string', Rule::in($channel)],
             'grade' => ['nullable', 'string', Rule::in((array) config('dpc.evaluation.cr_grades'))],
             // The DPC Chairman's reason for changing a grading at the sitting (2026-11-22).
             'chairman_reason' => ['nullable', 'string', 'max:1000'],
             'cr_count' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('dpc.employee_details.max_crs_per_year', 4)],
             'reports' => ['nullable', 'array', 'max:'.(int) config('dpc.employee_details.max_crs_per_year', 4)],
             'reports.*.authorities' => ['nullable', 'array'],
-            'reports.*.authorities.*' => ['string', Rule::in(EmployeeDetailsService::CR_AUTHORITIES)],
+            'reports.*.authorities.*' => ['string', Rule::in($channel)],
             'reports.*.grade' => ['nullable', 'string', Rule::in((array) config('dpc.evaluation.cr_grades'))],
             // Posted in a tribal area for this CR (2026-11-18).
             'reports.*.tribal_area' => ['nullable', 'boolean'],
@@ -218,7 +222,10 @@ class SaveEmployeeCrYearRequest extends FormRequest
             ->where('year', $this->integer('year'))
             ->exists();
 
-        if (! $this->hasFile('integrity_document') && ! $onFile) {
+        // The Department's letter only when it is asked (2026-11-30): for Not mentioned, or
+        // a decision contradicting the CR.
+        $view = $this->filled('integrity_departmental_view') ? (string) $this->input('integrity_departmental_view') : null;
+        if (($view !== null || $option->certification === null) && $option->letterRequired($view) && ! $this->hasFile('integrity_document') && ! $onFile) {
             $validator->errors()->add('integrity_document', (string) __('dpc.employee_details.cr.integrity_document_required'));
         }
     }

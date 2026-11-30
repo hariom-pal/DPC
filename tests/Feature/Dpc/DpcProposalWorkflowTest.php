@@ -85,6 +85,7 @@ class DpcProposalWorkflowTest extends TestCase
         $this->makeProposalSubmittable($proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal));
 
+        $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))
             ->assertRedirect(route('dpc-proposals.show', $proposal));
 
@@ -119,6 +120,7 @@ class DpcProposalWorkflowTest extends TestCase
         $first = $this->draft();
         $this->makeProposalSubmittable($first);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $first));
+        $this->acceptAdministratively($first); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $first));
 
         // A second DPC for the same exercise — item 19's "additional vacancies"
@@ -126,6 +128,7 @@ class DpcProposalWorkflowTest extends TestCase
         $second = $this->draft();
         $this->makeProposalSubmittable($second);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $second));
+        $this->acceptAdministratively($second); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $second));
 
         $this->assertSame('DPC-2026-HE-0001', $first->fresh()->dpc_code);
@@ -138,6 +141,7 @@ class DpcProposalWorkflowTest extends TestCase
         $this->makeProposalSubmittable($proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal));
 
+        $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ao)->post(route('dpc-proposals.approve', $proposal))
             ->assertForbidden();
 
@@ -148,6 +152,7 @@ class DpcProposalWorkflowTest extends TestCase
     {
         $proposal = $this->draft(); // still DRAFT
 
+        $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))
             ->assertForbidden();
 

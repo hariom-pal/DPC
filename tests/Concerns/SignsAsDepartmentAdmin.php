@@ -30,6 +30,7 @@ trait SignsAsDepartmentAdmin
 
         return $this->throughEsign($this->put(route($route, $proposal), $data + [
             'order' => UploadedFile::fake()->create('assignment-order.pdf', 20, 'application/pdf'),
+            'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
             'declaration' => '1',
             'consent' => '1',
         ]));

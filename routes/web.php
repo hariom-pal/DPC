@@ -662,6 +662,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 // The AO takes the DPC back to correct it, until the result (MoM of 12 November 2026).
                 Route::post('/{dpcProposal}/recall', [DpcProposalController::class, 'recall'])->name('recall');
                 Route::post('/{dpcProposal}/approve', [DpcProposalController::class, 'approve'])->name('approve');
+                // The AH's Administrative Acceptance, before every approval (2026-11-30).
+                Route::post('/{dpcProposal}/administrative-acceptance', [DpcProposalController::class, 'uploadAdministrativeAcceptance'])->name('administrative-acceptance.store');
+                Route::get('/{dpcProposal}/administrative-acceptance/{acceptance}', [DpcProposalController::class, 'administrativeAcceptance'])->name('administrative-acceptance.show');
                 Route::post('/{dpcProposal}/return', [DpcProposalController::class, 'return'])->name('return');
                 // The Secretary, CGPSC's supporting document of a return (2026-11-14).
                 Route::get('/{dpcProposal}/revisions/{revision}/return-document', [SecretaryController::class, 'returnDocument'])->name('revisions.return-document');

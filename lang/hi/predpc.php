@@ -52,6 +52,12 @@ return [
         'dpc_year_label' => '<label class="form-label" for="dpc_year">डी.पी.सी. वर्ष <span class="text-danger">*</span></label>',
         'experience_unit' => 'अनुभव इकाई',
         'experience_unit_label' => '<label class="form-label" for="experience_unit">इकाई <span class="text-danger">*</span></label>',
+        'cr_channel_count' => 'सीआर चैनल में अधिकारियों की कुल संख्या',
+        'cr_channel_options' => [
+            1 => '1 — प्रतिवेदक',
+            2 => '2 — प्रतिवेदक, समीक्षक',
+            3 => '3 — प्रतिवेदक, समीक्षक, स्वीकारकर्ता',
+        ],
         'government_order_number' => 'अद्यतन विभागीय भर्ती नियम',
         'hint_from_post' => 'वह पद जिससे अधिकारियों की पदोन्नति <strong>होती है</strong>।',
         'hint_shares_total' => 'दोनों का योग ठीक 100% होना चाहिए।',

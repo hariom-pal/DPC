@@ -58,6 +58,7 @@ class SecretaryApprovalTest extends TestCase
 
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
     }
 
@@ -173,6 +174,7 @@ class SecretaryApprovalTest extends TestCase
         $this->actingAs($this->secretary())->post(route('secretary.return', $this->proposal), ['return_remarks' => 'x', 'return_document' => $this->pdf()])->assertForbidden();
         $this->actingAs($this->secretary())->get(route('esign.show', ['kind' => 'dpc-secretary-approve', 'uuid' => $this->proposal->uuid]))->assertForbidden();
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $this->proposal->fresh()->status);
     }

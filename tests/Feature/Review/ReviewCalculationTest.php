@@ -104,6 +104,7 @@ class ReviewCalculationTest extends TestCase
         $this->makeProposalSubmittable($review->fresh(), $this->authorizedOfficer);
 
         $service->submit($review->fresh(), $this->authorizedOfficer, request());
+        $this->acceptAdministratively($review->fresh()); // the AH's Administrative Acceptance (2026-11-30)
         $service->approve($review->fresh(), $this->administrativeHead, request());
         // The Secretary, CGPSC forwards it to the Chairman (2026-11-14).
         $secretary = User::factory()->create();

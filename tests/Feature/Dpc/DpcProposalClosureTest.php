@@ -7,7 +7,9 @@ namespace Tests\Feature\Dpc;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Committee\Models\CgpscChairman;
 use App\Domain\Department\Models\Department;
+use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
 use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Dpc\Services\AdministrativeAcceptanceService;
 use App\Domain\Dpc\Services\DpcProposalCompletenessService;
 use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\Master\Models\DepartmentPost;
@@ -21,6 +23,7 @@ use App\Integrations\Contracts\SignatureProvider;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\CompletesDpcProposals;
 use Tests\Concerns\RaisesDpcProposals;
@@ -173,10 +176,56 @@ class DpcProposalClosureTest extends TestCase
             ->assertOk()
             ->assertDontSee(__('esign.button.approve_dpc'));
 
+        // The final step asks the Administrative Acceptance first (2026-11-30); the eSign follows it.
+        $this->actingAs($this->ah)
+            ->get(route('dpc-proposals.review', [$this->proposal, 5]))
+            ->assertOk()
+            ->assertSee('id="administrative-acceptance"', false)
+            ->assertSee('id="dpc-approve-blocked"', false)
+            ->assertDontSee(__('esign.button.approve_dpc'));
+
+        $this->acceptAdministratively($this->proposal);
         $this->actingAs($this->ah)
             ->get(route('dpc-proposals.review', [$this->proposal, 5]))
             ->assertOk()
             ->assertSee(__('esign.button.approve_dpc'));
+    }
+
+    /**
+     * 2026-11-30: the AH uploads the Administrative Acceptance before approving the DPC to
+     * the Secretary — afresh for every sending; nobody else uploads it.
+     */
+    public function test_the_ah_uploads_the_administrative_acceptance_before_every_approval(): void
+    {
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $this->makeProposalSubmittable($this->proposal);
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
+
+        // Without it, no approval — over HTTP or through the service.
+        $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))
+            ->assertSessionHasErrors(['workflow' => __('dpc.administrative_acceptance.required')]);
+        $this->assertSame('submitted', $this->proposal->refresh()->status->value);
+
+        // Only the AH uploads it, and only a PDF.
+        $this->actingAs($this->ao)->post(route('dpc-proposals.administrative-acceptance.store', $this->proposal), ['administrative_acceptance' => UploadedFile::fake()->create('aa.pdf', 20, 'application/pdf')])->assertForbidden();
+        $this->actingAs($this->ah)->post(route('dpc-proposals.administrative-acceptance.store', $this->proposal), ['administrative_acceptance' => UploadedFile::fake()->create('aa.docx', 20)])->assertSessionHasErrors('administrative_acceptance');
+        $this->actingAs($this->ah)->post(route('dpc-proposals.administrative-acceptance.store', $this->proposal), ['administrative_acceptance' => UploadedFile::fake()->create('aa.pdf', 20, 'application/pdf')])
+            ->assertSessionHas('status', __('dpc.administrative_acceptance.uploaded'));
+
+        $acceptance = DpcAdministrativeAcceptance::query()->sole();
+        $this->actingAs($this->ah)->get(route('dpc-proposals.administrative-acceptance.show', [$this->proposal, $acceptance]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // Now the eSign approves it, and the approval is signed with the document's digest.
+        $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
+        $this->assertSame('pending_secretary', $this->proposal->refresh()->status->value);
+        $this->assertSame($this->proposal->signature_id, $acceptance->fresh()->signature_id);
+
+        // Returned and sent again: the earlier one does not count for the new sending.
+        $this->proposal->forceFill(['status' => 'submitted', 'submitted_at' => now()->addMinute()])->save();
+        $this->travel(2)->minutes();
+        $this->assertNull(app(AdministrativeAcceptanceService::class)->current($this->proposal->fresh()));
+        $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))
+            ->assertSessionHasErrors(['workflow' => __('dpc.administrative_acceptance.required')]);
     }
 
     public function test_an_out_of_range_review_step_redirects_to_the_first(): void
@@ -225,6 +274,7 @@ class DpcProposalClosureTest extends TestCase
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal));
 
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
 
         $this->proposal->refresh();
@@ -253,6 +303,7 @@ class DpcProposalClosureTest extends TestCase
     {
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal));
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal));
 
         $signature = Signature::query()
@@ -300,6 +351,7 @@ class DpcProposalClosureTest extends TestCase
     {
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal));
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal));
 
         $events = ActivityTimeline::query()
@@ -357,6 +409,7 @@ class DpcProposalClosureTest extends TestCase
         app()->forgetInstance(SignatureProvider::class);
 
         try {
+            $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
             $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal));
             $this->fail('Approval must not succeed while the CSC DigiSign provider is unimplemented.');
         } catch (\RuntimeException $e) {
@@ -401,6 +454,7 @@ class DpcProposalClosureTest extends TestCase
         $proposal = $this->proposal->refresh();
 
         try {
+            $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
             app(DpcProposalService::class)->approve($proposal, $this->ah, request());
             $this->fail('Production must refuse to approve without CSC DigiSign enabled.');
         } catch (WorkflowException $e) {
@@ -436,6 +490,7 @@ class DpcProposalClosureTest extends TestCase
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
         $this->actingAs($this->ah)->get(route('dpc-proposals.review', [$this->proposal, 5]))->assertOk();
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertSessionHasNoErrors();
         $this->assertSame('pending_secretary', $this->proposal->refresh()->status->value);
 
@@ -454,9 +509,11 @@ class DpcProposalClosureTest extends TestCase
     {
         $this->makeProposalSubmittable($this->proposal);
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal));
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal));
 
         // No further transition, and no section may be edited.
+        $this->acceptAdministratively($this->proposal); // the AH's Administrative Acceptance (2026-11-30)
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $this->proposal))->assertForbidden();
         $this->actingAs($this->ao)->post(route('dpc-proposals.cancel', $this->proposal))->assertForbidden();
         $this->actingAs($this->ao)->get(route('dpc-proposals.seniority-list', $this->proposal))->assertForbidden();

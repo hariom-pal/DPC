@@ -91,6 +91,7 @@ class PreDpcExerciseTest extends TestCase
     private function payload(array $overrides = []): array
     {
         return array_replace([
+            'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
             'declaration' => '1', // the preparer's declaration (2026-10-30)
             'dpc_year' => 2026,
             'promotion_to_post_id' => $this->toPost->id,

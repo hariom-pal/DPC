@@ -257,6 +257,17 @@
                                value="{{ old('government_order_number', $proposal->government_order_number) }}">
                         @error('government_order_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                    {{-- Officers in the CR channel (2026-11-30): the CR record asks for only these. --}}
+                    <div class="col-md-3 mb-3">
+                        <label class="form-label" for="cr_channel_count">{{ __('predpc.form.cr_channel_count') }}{!! $required !!}</label>
+                        <select class="form-select @error('cr_channel_count') is-invalid @enderror" id="cr_channel_count" name="cr_channel_count">
+                            <option value="">—</option>
+                            @foreach ([1, 2, 3] as $count)
+                                <option value="{{ $count }}" @selected((string) old('cr_channel_count', $proposal->cr_channel_count) === (string) $count)>{{ __('predpc.form.cr_channel_options.'.$count) }}</option>
+                            @endforeach
+                        </select>
+                        @error('cr_channel_count')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
                     <div class="col-md-3 mb-3">
                         {{-- Always 1 January of the DPC year (2026-11-04): shown, not entered. --}}
                         <label class="form-label" for="effective_from">{{ __('predpc.form.publish_date') }}</label>

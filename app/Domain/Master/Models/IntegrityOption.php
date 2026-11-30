@@ -53,8 +53,32 @@ class IntegrityOption extends Model implements Auditable
         'fit',
         // 2026-11-16: the answer asks for the Final Departmental View, which decides.
         'needs_departmental_view',
+        // 2026-11-30: which of the three it is — certified, not_certified, not_mentioned.
+        'certification',
         'sort_order',
     ];
+
+    public const CERTIFIED = 'certified';
+
+    public const NOT_CERTIFIED = 'not_certified';
+
+    public const NOT_MENTIONED = 'not_mentioned';
+
+    /**
+     * Whether the Department's letter is asked (2026-11-30): always for Not mentioned;
+     * for Certified or Not certified, only when the Department's decision says the
+     * opposite. An option recorded before the three (no `certification`) asks it with
+     * its departmental view, as it did.
+     */
+    public function letterRequired(?string $departmentalView): bool
+    {
+        return match ($this->certification) {
+            self::NOT_MENTIONED => true,
+            self::CERTIFIED => $departmentalView === 'not_certified',
+            self::NOT_CERTIFIED => $departmentalView === 'certified',
+            default => (bool) $this->needs_departmental_view,
+        };
+    }
 
     /**
      * @return array<string, string>

@@ -321,7 +321,7 @@ class GrievanceReviewEntryTest extends TestCase
         $before = (string) $row->crGrades()->where('year', $year)->value('grade');
         $this->actingAs($this->ao)->post(route('dpc-proposals.employees.cr.save', [$this->proposal, $row]), [
             'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'ख',
-            'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified_good')->value('id'),
+            'integrity_option_id' => (int) IntegrityOption::query()->where('code', 'certified')->value('id'), 'integrity_departmental_view' => 'certified',
         ])->assertSessionHasNoErrors();
         $this->submitCorrections(1, 'Corrected to B from the original CR.')->assertSessionHasNoErrors();
 

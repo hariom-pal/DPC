@@ -93,7 +93,7 @@ class EmployeeDetailsUnfitTest extends TestCase
     {
         return $this->actingAs($this->ao)->post($this->route('cr.save'), [
             'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क',
-            'integrity_option_id' => $this->integrity('certified_good'), ...$extra,
+            'integrity_option_id' => $this->integrity('certified'), 'integrity_departmental_view' => 'certified', ...$extra,
         ]);
     }
 
@@ -159,62 +159,64 @@ class EmployeeDetailsUnfitTest extends TestCase
         $this->assertSame($year, $this->row->fresh()->appointedYear());
     }
 
-    public function test_the_five_integrity_options_are_seeded_with_their_result(): void
+    /** 2026-11-30: three answers, the Administrator's master; the earlier five are kept inactive. */
+    public function test_the_three_integrity_options_are_the_only_ones_offered(): void
     {
-        $this->assertSame(
-            ['certified_good' => true, 'not_certified_adverse' => false, 'not_certified_good' => false, 'not_mentioned_good' => true, 'not_mentioned_adverse' => false],
-            IntegrityOption::query()->selectable()->pluck('fit', 'code')->all(),
-        );
-        // 2026-11-16: these three are decided by the Final Departmental View.
-        $this->assertSame(
-            ['not_certified_good', 'not_mentioned_good', 'not_mentioned_adverse'],
-            IntegrityOption::query()->selectable()->where('needs_departmental_view', true)->pluck('code')->all(),
-        );
+        $this->assertSame(['certified', 'not_certified', 'not_mentioned'], IntegrityOption::query()->selectable()->pluck('code')->all());
+        $this->assertSame(['certified', 'not_certified', 'not_mentioned'], IntegrityOption::query()->selectable()->pluck('certification')->all());
+        $this->assertSame(3, IntegrityOption::query()->selectable()->where('needs_departmental_view', true)->count(), 'Every one asks the Department\'s decision.');
+        $this->assertSame(5, IntegrityOption::query()->whereIn('code', ['certified_good', 'not_certified_adverse', 'not_certified_good', 'not_mentioned_good', 'not_mentioned_adverse'])->where('status', 'inactive')->count());
     }
 
-    /** 2026-11-16: the Final Departmental View Regarding Integrity, with its document, decides. */
-    public function test_the_final_departmental_view_decides_fit_or_unfit(): void
+    /**
+     * 2026-11-30: every answer asks the Department's decision, which decides Fit or Unfit;
+     * the Department's letter is asked for Not mentioned, and when the decision says the
+     * opposite of the CR — not when it agrees.
+     */
+    public function test_the_departmental_decision_decides_and_its_letter_is_asked_only_when_needed(): void
     {
         $year = $this->dpcYear - 1;
-        $option = ['integrity_option_id' => $this->integrity('not_mentioned_good')];
+        $certified = ['integrity_option_id' => $this->integrity('certified')];
 
         $page = $this->actingAs($this->ao)->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]))
             ->assertSee(__('dpc.employee_details.cr.integrity_view'))
-            ->assertSee(__('dpc.employee_details.cr.integrity_document'));
-        $this->assertMatchesRegularExpression('/value="'.$this->integrity('not_mentioned_good').'"\s+data-needs-view/', (string) $page->getContent());
+            ->assertSee('data-integrity-letter', false);
+        $this->assertMatchesRegularExpression('/value="'.$this->integrity('not_mentioned').'"\s+data-needs-view\s+data-certification="not_mentioned"/', (string) $page->getContent());
 
-        // The view and its document are mandatory.
-        $this->saveCr($year, $option)->assertSessionHasErrors(['integrity_departmental_view', 'integrity_document']);
+        // The decision is always asked.
+        $this->saveCr($year, $certified + ['integrity_departmental_view' => ''])->assertSessionHasErrors('integrity_departmental_view');
         $this->assertSame(0, $this->row->crGrades()->count());
 
-        // Integrity Not Certified: Unfit, whatever the answer.
-        $this->saveCr($year, $option + ['integrity_departmental_view' => 'not_certified', 'integrity_document' => $this->pdf('view.pdf'), 'cr_verified' => '1'])
-            ->assertSessionHasNoErrors();
-        $this->assertSame('not_certified', $this->row->crGrades()->sole()->integrity_departmental_view);
+        // Certified, and the Department agrees: no letter. Fit.
+        $this->saveCr($year, $certified + ['integrity_departmental_view' => 'certified'])->assertSessionHasNoErrors();
+        $this->assertSame([], $this->unfit());
+        $this->assertNotContains(__('dpc.employee_details.missing.cr_integrity_document', ['year' => $year]), app(EmployeeDetailsService::class)->status($this->row->fresh())['sections']['cr']);
+
+        // Certified, but the Department says Not certified: the letter is asked. Unfit.
+        $this->saveCr($year, $certified + ['integrity_departmental_view' => 'not_certified'])->assertSessionHasErrors('integrity_document');
+        $this->saveCr($year, $certified + ['integrity_departmental_view' => 'not_certified', 'integrity_document' => $this->pdf('letter.pdf'), 'cr_verified' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(1, $this->row->currentDocuments()->where('kind', 'integrity_decision')->where('year', $year)->count());
         $this->assertCount(1, $this->unfit());
         $this->assertStringContainsString('Integrity Not Certified', $this->row->fresh()->unfitReasons('en')[0]);
 
-        // Integrity Certified: Fit — the document already on file is not asked again.
-        $this->saveCr($year, $option + ['integrity_departmental_view' => 'certified'])->assertSessionHasNoErrors();
-        $this->assertSame([], $this->unfit());
-        $this->assertNotContains(__('dpc.employee_details.missing.cr_integrity_document', ['year' => $year]), app(EmployeeDetailsService::class)->status($this->row->fresh())['sections']['cr']);
+        // Not certified, and the Department agrees: no letter (one on file is no matter). Unfit.
+        $this->saveCr($year - 1, ['integrity_option_id' => $this->integrity('not_certified'), 'integrity_departmental_view' => 'not_certified'])->assertSessionHasNoErrors();
+        // Not certified, but the Department says Certified: the letter is asked.
+        $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_certified'), 'integrity_departmental_view' => 'certified'])->assertSessionHasErrors('integrity_document');
 
-        // Uploaded on its own, the Integrity decision belongs to the CR section.
-        $this->post($this->route('documents.store'), ['verified' => '1', 'kind' => 'integrity_decision', 'year' => $year, 'document' => $this->pdf('view2.pdf')])
-            ->assertRedirect(route('dpc-proposals.employees.show', [$this->proposal, $this->row]).'#section-cr');
-        $this->assertSame(1, $this->row->currentDocuments()->where('kind', 'integrity_decision')->where('year', $year)->count(), 'The new document replaces the old.');
-
-        // An answer that settles it by itself keeps no view.
-        $this->saveCr($year, ['integrity_departmental_view' => 'not_certified'])->assertSessionHasNoErrors();
-        $this->assertNull($this->row->crGrades()->sole()->integrity_departmental_view);
+        // Not mentioned: the letter always, whichever the decision.
+        foreach (['certified', 'not_certified'] as $decision) {
+            $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => $decision])->assertSessionHasErrors('integrity_document');
+        }
+        $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => 'certified', 'integrity_document' => $this->pdf('nm.pdf'), 'cr_verified' => '1'])->assertSessionHasNoErrors();
+        $this->assertTrue($this->row->crGrades()->where('year', $year - 2)->sole()->integrityFit(), 'Not mentioned, the Department Certified: Fit.');
     }
 
     public function test_integrity_is_chosen_beside_the_grade_and_an_unfit_answer_makes_the_officer_unfit(): void
     {
         $this->actingAs($this->ao)->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]))->assertOk()
             ->assertSee('name="integrity_option_id"', false)
-            ->assertSee('Not Certified + Adverse Remarks and/or Bad Grade');
+            ->assertSee('Not certified');
 
         // Recorded without it, the year asks for it.
         $this->saveCr($this->dpcYear - 1, ['integrity_option_id' => ''])->assertSessionHasNoErrors();
@@ -224,7 +226,7 @@ class EmployeeDetailsUnfitTest extends TestCase
         $this->assertSame([], $this->unfit());
         $this->assertTrue((bool) $this->row->loyaltyFlags()->where('year', $this->dpcYear - 1)->value('flag'), 'The engine reads the Integrity Certificate as held.');
 
-        $this->saveCr($this->dpcYear - 2, ['integrity_option_id' => $this->integrity('not_certified_adverse')])->assertSessionHasNoErrors();
+        $this->saveCr($this->dpcYear - 2, ['integrity_option_id' => $this->integrity('not_certified'), 'integrity_departmental_view' => 'not_certified'])->assertSessionHasNoErrors();
         $this->assertCount(1, $this->unfit());
 
         $check = app(PromotionRuleCheck::class)->check($this->row->fresh(), $this->proposal);
@@ -799,7 +801,7 @@ class EmployeeDetailsUnfitTest extends TestCase
         $this->assertFalse($this->row->crGrades()->where('year', $year)->value('tribal_area'));
 
         // Without grading there is nothing to score, so nothing is kept.
-        $this->post($this->route('cr.save'), ['year' => $year, 'put_up' => '1', 'has_grading' => '0', 'tribal_area' => '1', 'integrity_option_id' => $this->integrity('certified_good')])->assertSessionHasNoErrors();
+        $this->post($this->route('cr.save'), ['year' => $year, 'put_up' => '1', 'has_grading' => '0', 'tribal_area' => '1', 'integrity_option_id' => $this->integrity('certified'), 'integrity_departmental_view' => 'certified'])->assertSessionHasNoErrors();
         $this->assertNull($this->row->crGrades()->where('year', $year)->value('tribal_area'));
     }
 
@@ -809,7 +811,7 @@ class EmployeeDetailsUnfitTest extends TestCase
         $year = $this->dpcYear - 1;
         $this->actingAs($this->ao)->post($this->route('cr.save'), [
             'year' => $year, 'put_up' => '1', 'has_grading' => '1', 'cr_count' => '2',
-            'integrity_option_id' => $this->integrity('certified_good'),
+            'integrity_option_id' => $this->integrity('certified'), 'integrity_departmental_view' => 'certified',
             'reports' => [
                 ['authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क', 'tribal_area' => '1'],
                 ['authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'ख', 'tribal_area' => '0'],
@@ -833,7 +835,7 @@ class EmployeeDetailsUnfitTest extends TestCase
                 ['authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'क'],
                 ['authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => 'ख'],
             ],
-            'integrity_option_id' => $this->integrity('certified_good'),
+            'integrity_option_id' => $this->integrity('certified'), 'integrity_departmental_view' => 'certified',
         ];
 
         $this->actingAs($this->ao)->post($this->route('cr.save'), [...$form, 'cr_documents' => [0 => $this->pdf('cr-1.pdf')], 'cr_verified' => '1', 'cr_undertaking' => '1'])

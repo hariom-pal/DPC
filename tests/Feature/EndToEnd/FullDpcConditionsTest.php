@@ -121,7 +121,7 @@ class FullDpcConditionsTest extends TestCase
     /** A Fit Integrity answer (2026-11-14). */
     private function fitIntegrity(): int
     {
-        return (int) IntegrityOption::query()->where('fit', true)->orderBy('sort_order')->value('id');
+        return (int) IntegrityOption::query()->where('code', 'certified')->value('id'); // the Certified answer (2026-11-30)
     }
 
     /**
@@ -419,6 +419,7 @@ class FullDpcConditionsTest extends TestCase
             foreach ($review->evaluationRows()->get() as $row) {
                 $this->ok($this->actingAs($c['ah'])->post(route('dpc-proposals.employees.documents.verify-all', [$review, $row])));
             }
+            $this->acceptAdministratively($review); // the AH's Administrative Acceptance (2026-11-30)
             $this->ok($this->actingAs($c['ah'])->post(route('dpc-proposals.approve', $review)));
             $this->approveAsSecretary($review);
 
@@ -484,6 +485,7 @@ class FullDpcConditionsTest extends TestCase
         foreach ($review->evaluationRows()->get() as $row) {
             $this->ok($this->actingAs($c['ah'])->post(route('dpc-proposals.employees.documents.verify-all', [$review, $row])));
         }
+        $this->acceptAdministratively($review); // the AH's Administrative Acceptance (2026-11-30)
         $this->ok($this->actingAs($c['ah'])->post(route('dpc-proposals.approve', $review)));
         $this->approveAsSecretary($review);
         $this->conclude(['proposal' => $review->fresh()] + $c);
@@ -821,6 +823,7 @@ class FullDpcConditionsTest extends TestCase
             ]));
             $preDpc = PreDpcProposal::query()->sole();
             $this->ok($this->put(route('pre-dpc.update', $preDpc), [
+                'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
                 'declaration' => '1',
                 'dpc_year' => 2026, 'promotion_to_post_id' => $to->id,
                 'promotion_sources' => [['promotion_from_post_id' => $from->id, 'promotion_percentage' => 100, 'min_experience_years' => 5,
@@ -920,7 +923,7 @@ class FullDpcConditionsTest extends TestCase
                         // Missing: the reason and its supporting document, no grade (2026-11-05).
                         $this->ok($this->actingAs($ao)->post($route('cr.save', $row), ['year' => $year, 'put_up' => '0'] + $missing("mcr{$row->sn}{$year}.pdf")));
                     } else {
-                        $this->ok($this->actingAs($ao)->post($route('cr.save', $row), ['year' => $year, 'put_up' => '1', 'has_grading' => '1', 'integrity_option_id' => $this->fitIntegrity(), 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => $o['grades'][$row->sn][$year - 2021] ?? 'क']));
+                        $this->ok($this->actingAs($ao)->post($route('cr.save', $row), ['year' => $year, 'put_up' => '1', 'has_grading' => '1', 'integrity_option_id' => $this->fitIntegrity(), 'integrity_departmental_view' => 'certified', 'authorities' => ['reporter', 'reviewer', 'accepting'], 'grade' => $o['grades'][$row->sn][$year - 2021] ?? 'क']));
                         $this->ok($this->actingAs($ao)->post($route('documents.store', $row), ['verified' => '1', 'kind' => 'cr_report', 'year' => $year, 'undertaking' => '1', 'document' => $this->pdf("cr{$row->sn}{$year}.pdf")]));
                     }
                     if ($year < 2021) {
@@ -970,6 +973,7 @@ class FullDpcConditionsTest extends TestCase
             foreach ($proposal->evaluationRows()->get() as $row) {
                 $this->ok($this->actingAs($ah)->post(route('dpc-proposals.employees.documents.verify-all', [$proposal, $row])));
             }
+            $this->acceptAdministratively($proposal); // the AH's Administrative Acceptance (2026-11-30)
             $this->ok($this->actingAs($ah)->post(route('dpc-proposals.approve', $proposal)));
             $this->approveAsSecretary($proposal);
             $this->assertSame('approved', $proposal->fresh()->status->value);
