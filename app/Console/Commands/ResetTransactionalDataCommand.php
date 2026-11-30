@@ -85,6 +85,7 @@ class ResetTransactionalDataCommand extends Command
         // Each member's OK on a candidate's record (2026-11-18): before the rows it cites.
         'dpc_candidate_reviews',
         'dpc_member_remarks',
+        'dpc_cir_remarks',
         'dpc_administrative_acceptances',
 
         'dpc_evaluation_rows',
@@ -143,6 +144,8 @@ class ResetTransactionalDataCommand extends Command
         'dpc_promotion_orders',
         // Sealed covers opened (2026-11-05), after the orders that cite them.
         'dpc_sealed_cover_openings',
+        'dpc_result_document_signatures',
+        'dpc_result_documents',
         'dpc_proceeding_documents',
         'dpc_proceeding_holds',
         'dpc_proceeding_overrides',

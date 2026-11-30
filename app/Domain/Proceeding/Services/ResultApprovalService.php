@@ -80,6 +80,11 @@ class ResultApprovalService
                 );
             }
 
+            // Every CIR candidate carries the DPC Chairman's remark (MoM of 27 November 2026, point 10).
+            if (($cir = app(CirRemarkService::class)->refusal($run)) !== null) {
+                throw new WorkflowException($cir);
+            }
+
             $from = $this->proceedings->state($locked->proposal);
             $def = $this->engine->assertAllowed('dpc_proceeding', 'approve_result', $from, $actor);
 

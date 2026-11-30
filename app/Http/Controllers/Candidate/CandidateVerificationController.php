@@ -254,7 +254,24 @@ class CandidateVerificationController extends Controller
             'decisions' => $participants->mapWithKeys(fn (VerificationParticipant $p): array => [$p->id => $this->verification->decisions($p)]),
             'stages' => $rows->mapWithKeys(fn (DpcEvaluationRow $row): array => [$row->id => $outcome->stage($row)]),
             'results' => $rows->mapWithKeys(fn (DpcEvaluationRow $row): array => [$row->id => $outcome->result($row)]),
+            // The whole final list, once approved (MoM of 27 November 2026, point 10).
+            'finalLists' => $rows->mapWithKeys(fn (DpcEvaluationRow $row): array => [$row->id => $outcome->finalList($row) !== null]),
         ]);
+    }
+
+    /**
+     * The final result list of a DPC of the candidate's own (MoM of 27 November 2026,
+     * point 10), once the Commission has approved it; a 404 before, and for any other.
+     */
+    public function finalList(Request $request, int $row, CandidateOutcome $outcome): View|RedirectResponse
+    {
+        if ($this->session->rows($request) === null) {
+            return $this->expired();
+        }
+        $own = $this->session->row($request, $row) ?? throw new NotFoundHttpException;
+        $list = $outcome->finalList($own) ?? throw new NotFoundHttpException;
+
+        return view('candidate-verification.final-list', ['row' => $own, 'list' => $list]);
     }
 
     /** A DPC of the candidate's with no verification of theirs (an older one): read only. */

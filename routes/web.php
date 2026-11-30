@@ -172,7 +172,9 @@ Route::prefix('candidate-verification')->name('candidate-verification.')->group(
     Route::post('/logout', [CandidateVerificationController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [CandidateVerificationController::class, 'dashboard'])->name('dashboard');
     Route::get('/record/{row}/section/{section}', [CandidateVerificationController::class, 'record'])->whereNumber('row')->name('record');
-    // The DPC's two seniority lists (MoM of 27 November 2026, point 1).
+    // The DPC's final result list, once approved (MoM of 27 November 2026, point 10).
+    Route::get('/record/{row}/final-list', [CandidateVerificationController::class, 'finalList'])->whereNumber('row')->name('final-list');
+    // The DPC's seniority lists (MoM of 27 November 2026, point 1).
     Route::get('/record/{row}/seniority-list/{list}', [CandidateVerificationController::class, 'seniorityList'])->whereNumber('row')->whereNumber('list')->name('seniority-list');
     Route::get('/{participant}/section/{section}', [CandidateVerificationController::class, 'section'])->name('section');
     Route::post('/{participant}/section/{section}/agree', [CandidateVerificationController::class, 'agree'])->name('agree');
@@ -340,6 +342,10 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 ->name('calculate');
             Route::get('/{dpcProposal}/calculations', [DpcCalculationController::class, 'index'])->name('calculations.index');
             Route::get('/{dpcProposal}/calculations/{calculationRun}', [DpcCalculationController::class, 'show'])->name('calculations.show');
+            // The DPC Chairman's remark on each CIR candidate (MoM 27-11-2026, point 10).
+            Route::post('/{dpcProposal}/calculations/{calculationRun}/cir/{sn}', [DpcCalculationController::class, 'cirRemark'])
+                ->whereNumber('sn')
+                ->name('calculations.cir-remark');
             Route::get('/{dpcProposal}/calculations/{calculationRun}/officers/{sn}', [DpcCalculationController::class, 'explain'])
                 ->whereNumber('sn')
                 ->name('calculations.explain');

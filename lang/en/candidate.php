@@ -73,6 +73,14 @@ return [
             'seniority_to' => ':post (post promoted to)',
             'seniority_from' => ':post (post promoted from)',
         ],
+        'final_list' => [
+            'title' => 'Final result list',
+            'open' => 'See the final result list of this DPC',
+            'approved_on' => 'approved by the Commission on :date',
+            'list' => 'List',
+            'status' => 'Status',
+            'cir_reason' => 'CIR: reason and remark',
+        ],
         'sections' => [
             'seniority' => 'Seniority, Basic Details & DPC Details',
             'cr' => 'Confidential Report (CR)',

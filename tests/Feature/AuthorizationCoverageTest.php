@@ -104,6 +104,8 @@ class AuthorizationCoverageTest extends TestCase
         // 2026-11-18: no candidate is called; the DPC Chairman starts the meeting. Each
         // member agrees once with the DPC (2026-11-25), and gives Remarks (MoM 27-11-2026).
         'sitting.agree' => 'As above (a seat on the committee); SittingMeetingService takes it only after the DPC Chairman\'s Accept, at the sitting.',
+        // MoM 27-11-2026, point 10.
+        'dpc-proposals.calculations.cir-remark' => 'DpcProposalPolicy::viewCalculation() (a seat on the committee); CirRemarkService takes it from the DPC Chairman alone, until the result is approved.',
         'sitting.candidate.remark' => 'As above, and the row must belong to the proposal or it is a 404; SittingMeetingService closes it 24 hours before the sitting.',
         'sitting.meeting' => 'As above (a seat on the committee); sent on to the room only once started.',
         'sitting.meeting.initiate' => 'As above, and SittingMeetingService refuses anybody but the DPC Chairman.',

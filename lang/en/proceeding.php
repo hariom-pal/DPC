@@ -14,6 +14,22 @@ declare(strict_types=1);
 */
 
 return [
+    // MoM of 27 November 2026, point 10.
+    'cir' => [
+        'heading' => 'CIR candidates',
+        'badge' => 'CIR',
+        'help' => 'Each candidate the calculation placed in CIR, with the department\'s reason as given. The DPC Chairman writes a remark on each; the proceeding does not go on without them.',
+        'department_reason' => 'Department\'s reason',
+        'chairman_remark' => 'DPC Chairman\'s remark',
+        'pending' => 'Remark pending',
+        'save' => 'Save remark',
+        'saved' => 'The CIR remark on :name is saved.',
+        'remark_required' => 'Write the remark on this CIR candidate.',
+        'remarks_missing' => 'Write the DPC Chairman\'s remark on every CIR candidate first: :names.',
+        'only_dpc_chairman' => 'Only the DPC Chairman writes the CIR remarks.',
+        'not_cir' => 'This candidate is not in CIR in this calculation.',
+        'closed' => 'The result is approved; the CIR remarks are closed.',
+    ],
     'sitting' => [
         'title' => 'My DPC Sittings',
         'lead' => 'The DPCs you sit on. Open one to see its candidates.',

@@ -10,9 +10,12 @@ use App\Domain\Dpc\Services\DpcStageService;
 use App\Domain\Eligibility\Enums\ListType;
 use App\Domain\Eligibility\Enums\RemarkCode;
 use App\Domain\Eligibility\Models\DpcCalculationResult;
+use App\Domain\Proceeding\Enums\DpcProceedingStatus;
+use App\Domain\Proceeding\Models\DpcCirRemark;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Models\DpcProceedingDocument;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Where a candidate's DPC stands and, once the Commission has published it, their own
@@ -73,6 +76,30 @@ final class CandidateOutcome
         return [
             'promoted' => $result->list_type === ListType::Main && $result->status() !== RemarkCode::SealedCover,
             'declared_at' => $published->published_at,
+        ];
+    }
+
+    /**
+     * The whole final result of the candidate's DPC (MoM of 27 November 2026, point
+     * 10): every candidate, their status, and for a CIR candidate the department's
+     * reason and the DPC Chairman's remark — only once the Commission has approved the
+     * result. Null before.
+     *
+     * @return array{approved_at: Carbon|null, results: Collection<int, DpcCalculationResult>, cir: Collection<int, DpcCirRemark>}|null
+     */
+    public function finalList(DpcEvaluationRow $row): ?array
+    {
+        $proceeding = DpcProceeding::query()->where('dpc_proposal_id', $row->dpc_proposal_id)
+            ->where('status', DpcProceedingStatus::ResultApproved->value)->whereNotNull('final_calculation_run_id')
+            ->latest('id')->first();
+        if ($proceeding === null) {
+            return null;
+        }
+
+        return [
+            'approved_at' => $proceeding->approved_at,
+            'results' => DpcCalculationResult::query()->where('dpc_calculation_run_id', $proceeding->final_calculation_run_id)->orderBy('sn')->get(),
+            'cir' => DpcCirRemark::query()->where('dpc_calculation_run_id', $proceeding->final_calculation_run_id)->get()->keyBy('dpc_calculation_result_id'),
         ];
     }
 

@@ -9,6 +9,7 @@ use App\Domain\Eligibility\Models\DpcCalculationRun;
 use App\Domain\Eligibility\Services\DpcCalculationService;
 use App\Domain\Eligibility\Services\ExplainCalculationService;
 use App\Domain\Proceeding\Services\CalculationGate;
+use App\Domain\Proceeding\Services\CirRemarkService;
 use App\Domain\Proceeding\Services\ProceedingCalculationService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
@@ -108,6 +109,27 @@ class DpcCalculationController extends Controller
             'waitingList' => $calculationRun->waitingList()->get(),
             'allResults' => $calculationRun->results,
         ]);
+    }
+
+    /**
+     * The DPC Chairman's remark on one CIR candidate of this calculation (MoM of
+     * 27 November 2026, point 10). The service holds the rule; this only routes.
+     */
+    public function cirRemark(Request $request, DpcProposal $dpcProposal, DpcCalculationRun $calculationRun, int $sn): RedirectResponse
+    {
+        $this->authorize('viewCalculation', $dpcProposal);
+        $this->assertBelongsTo($dpcProposal, $calculationRun);
+        $result = $calculationRun->results()->where('sn', $sn)->firstOrFail();
+
+        $data = $request->validate(['cir_remarks' => ['required', 'string']], ['cir_remarks.required' => __('proceeding.cir.remark_required')]);
+
+        try {
+            app(CirRemarkService::class)->save($calculationRun, $result, $request->user(), (string) $data['cir_remarks']);
+        } catch (WorkflowException $e) {
+            return back()->withInput()->withErrors(['cir_remarks_'.$sn => $e->getMessage()]);
+        }
+
+        return back()->with('status', __('proceeding.cir.saved', ['name' => $result->officer_name]));
     }
 
     /**

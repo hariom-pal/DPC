@@ -48,6 +48,10 @@
                     </div>
                 @endif
             </div>
+            {{-- The whole final result, once the Commission approved it (MoM of 27 November 2026, point 10). --}}
+            @if (($finalLists[$row->id] ?? false) === true)
+                <div class="small mt-2"><a href="{{ route('candidate-verification.final-list', $row->id) }}" id="final-list-link-{{ $row->id }}">{{ __('candidate.verification.final_list.open') }}</a></div>
+            @endif
             {{-- The seniority lists the Department uploaded on the Pre-DPC (MoM of 27 November 2026, point 1). --}}
             @php
                 $seniorityLists = ($row->proposal->preDpcProposal?->seniorityLists ?? collect())->sortBy(fn ($l) => $l->kind === 'to' ? 0 : 1);

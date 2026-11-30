@@ -21,6 +21,7 @@ use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Master\Models\VacancyType;
 use App\Domain\Proceeding\Enums\CorrectableField;
 use App\Domain\Proceeding\Enums\DpcProceedingStatus;
+use App\Domain\Proceeding\Models\DpcCirRemark;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Services\CalculationGate;
 use App\Domain\Proceeding\Services\ProceedingCalculationService;
@@ -487,6 +488,44 @@ class ProceedingResultTest extends TestCase
         $this->approve()->assertSessionHasNoErrors();
 
         $this->assertSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
+    }
+
+    /**
+     * MoM of 27 November 2026, point 10: each CIR candidate shows the department's
+     * reason, and the DPC Chairman writes a remark on each after the calculation — the
+     * result is not approved without them.
+     */
+    public function test_a_cir_candidate_needs_the_dpc_chairmans_remark_before_the_approval(): void
+    {
+        $this->calculate();
+        $run = DpcCalculationRun::query()->where('dpc_proposal_id', $this->proposal->id)->latest('id')->firstOrFail();
+        $held = $run->results()->orderBy('sn')->firstOrFail();
+        $verdict = $held->verdict;
+        $verdict['remark'] = 'CIR';
+        $verdict['failure_reasons'] = ['CR of 2015 not on file: the reporting officer retired.'];
+        $held->forceFill(['verdict' => $verdict, 'remark' => 'CIR'])->saveQuietly();
+
+        $this->actingAs($this->memberOne)->get(route('dpc-proposals.calculations.show', [$this->proposal, $run->uuid]))->assertOk()
+            ->assertSee('id="cir-remarks"', false)->assertSee('CR of 2015 not on file: the reporting officer retired.')
+            ->assertSee('data-cir-missing="'.$held->sn.'"', false)->assertSee('data-cir-form="'.$held->sn.'"', false);
+
+        // No approval without it.
+        $this->approve()->assertSessionHasErrors('result');
+        $this->assertNotSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
+
+        // Only the DPC Chairman writes it; never an empty one.
+        $cirRoute = route('dpc-proposals.calculations.cir-remark', [$this->proposal, $run->uuid, $held->sn]);
+        $this->actingAs($this->memberTwo)->get(route('dpc-proposals.calculations.show', [$this->proposal, $run->uuid]))->assertDontSee('data-cir-form=', false);
+        $this->actingAs($this->memberTwo)->post($cirRoute, ['cir_remarks' => 'Not mine to write.'])->assertSessionHasErrors('cir_remarks_'.$held->sn);
+        $this->actingAs($this->memberOne)->post($cirRoute, ['cir_remarks' => ' '])->assertSessionHasErrors('cir_remarks');
+        $this->actingAs($this->memberOne)->post($cirRoute, ['cir_remarks' => 'Held till the 2015 CR is reconstructed.'])->assertSessionHasNoErrors();
+        $this->assertSame('Held till the 2015 CR is reconstructed.', DpcCirRemark::query()->where('dpc_calculation_result_id', $held->id)->sole()->remarks);
+
+        $this->approve()->assertSessionHasNoErrors();
+        $this->assertSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
+
+        // Closed once approved.
+        $this->actingAs($this->memberOne)->post($cirRoute, ['cir_remarks' => 'Changed.'])->assertSessionHasErrors('cir_remarks_'.$held->sn);
     }
 
     public function test_a_withdrawal_also_makes_the_calculation_stale(): void

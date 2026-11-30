@@ -36,6 +36,7 @@ use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Models\DpcProceedingHold;
 use App\Domain\Proceeding\Models\DpcSealedCoverOpening;
+use App\Domain\Proceeding\Services\CirRemarkService;
 use App\Domain\Proceeding\Services\CommitteeSittingService;
 use App\Domain\PromotionOrder\Models\DpcPromotionOrder;
 use App\Domain\Review\Models\DpcReviewLink;
@@ -1029,6 +1030,11 @@ class FullDpcConditionsTest extends TestCase
                 $this->ok($this->actingAs($seat->user)->post(route('sitting.agree', $c['proposal'])));
             }
             $this->ok($this->actingAs($c['member'])->post(route('cgpsc.proceedings.calculate', $proceeding)));
+            // The DPC Chairman's remark on every CIR candidate (MoM of 27 November 2026, point 10).
+            $run = DpcCalculationRun::query()->where('dpc_proposal_id', $c['proposal']->id)->latest('id')->firstOrFail();
+            foreach (app(CirRemarkService::class)->cirResults($run) as $cir) {
+                $this->ok($this->actingAs($c['member'])->post(route('dpc-proposals.calculations.cir-remark', [$c['proposal'], $run->uuid, $cir->sn]), ['cir_remarks' => 'Held for want of a mandatory record; the department\'s reason is on file.']));
+            }
             $this->ok($this->actingAs($c['member'])->post(route('cgpsc.proceedings.approve', $proceeding), ['promotion_as_on_year' => 2026]));
             $this->assertSame('result_approved', $proceeding->fresh()->status->value);
 

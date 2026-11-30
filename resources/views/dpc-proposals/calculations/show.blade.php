@@ -33,6 +33,9 @@
                 </div>
             @endif
 
+            {{-- The CIR candidates: the department's reason and the DPC Chairman's remark (MoM 27-11-2026, point 10). --}}
+            @include('proceedings._cir-remarks', ['proposal' => $proposal, 'run' => $run])
+
             {{-- Provenance: what a challenge would ask for. --}}
             <div class="card border-0 shadow-sm mb-3">
                 <div class="card-body">

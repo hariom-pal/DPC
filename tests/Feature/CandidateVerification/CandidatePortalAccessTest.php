@@ -17,6 +17,7 @@ use App\Domain\Eligibility\Models\DpcCalculationRun;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\Proceeding\Enums\DpcProceedingStatus;
+use App\Domain\Proceeding\Models\DpcCirRemark;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Signature\Models\SignatureAttempt;
 use App\Enums\Role;
@@ -182,6 +183,56 @@ class CandidatePortalAccessTest extends TestCase
         }
         $this->get(route('candidate-verification.record', [$this->row(2)->id, 'cr']))->assertNotFound();
         $this->post(url('candidate-verification/record/'.$own->id.'/section/cr'))->assertStatus(405);
+    }
+
+    /**
+     * MoM of 27 November 2026, point 10: once the Commission approves the result, the
+     * candidate sees the DPC's whole final list — with each CIR candidate's reason, as
+     * the department gave it, and the DPC Chairman's remark. Nothing of it before.
+     */
+    public function test_the_whole_final_list_appears_only_once_the_result_is_approved(): void
+    {
+        config(['dpc.candidate_verification.enabled' => false]);
+        $this->approveByAh()->assertSessionHasNoErrors();
+        $this->proposal->forceFill(['status' => DpcProposalStatus::Approved->value, 'forwarded_at' => now()])->saveQuietly();
+
+        $run = DpcCalculationRun::query()->create([
+            'dpc_proposal_id' => $this->proposal->id, 'rule_version' => 'test', 'configuration_snapshot' => [],
+            'proposal_version' => str_repeat('0', 64), 'application_version' => 'test', 'git_commit_hash' => 'test', 'zone' => [], 'executed_at' => now(),
+        ]);
+        DpcCalculationResult::query()->create([
+            'dpc_calculation_run_id' => $run->id, 'sn' => 1, 'officer_name' => $this->row(1)->name, 'employee_number' => $this->row(1)->employee_number,
+            'reservation_category_code' => 'UR', 'score_breakdown' => ['total' => '71.50'], 'verdict' => ['eligible' => true, 'remark' => 'Eligible'],
+            'super_seat' => ['applies' => false], 'remark' => 'RECOMMENDED', 'list_type' => ListType::Main->value,
+        ]);
+        $cir = DpcCalculationResult::query()->create([
+            'dpc_calculation_run_id' => $run->id, 'sn' => 2, 'officer_name' => $this->row(2)->name, 'employee_number' => $this->row(2)->employee_number,
+            'reservation_category_code' => 'SC', 'score_breakdown' => ['total' => '0'], 'verdict' => ['eligible' => true, 'remark' => 'CIR', 'failure_reasons' => ['Property return of 2023 not on file: officer on long leave.']],
+            'super_seat' => ['applies' => false], 'remark' => 'CIR', 'list_type' => ListType::Main->value,
+        ]);
+        $member = User::factory()->create();
+        $member->assignRole(Role::Member->value);
+        DpcCirRemark::query()->create(['dpc_proposal_id' => $this->proposal->id, 'dpc_calculation_run_id' => $run->id, 'dpc_calculation_result_id' => $cir->id, 'remarks' => 'Held until the return is filed.', 'user_id' => $member->id]);
+        $proceeding = DpcProceeding::query()->create([
+            'dpc_proposal_id' => $this->proposal->id, 'status' => DpcProceedingStatus::InProceeding->value,
+            'conducted_by' => $member->id, 'conducted_by_name' => $member->name, 'proposal_version' => str_repeat('c', 64), 'opened_at' => now(),
+        ]);
+        $proceeding->forceFill(['final_calculation_run_id' => $run->id])->saveQuietly();
+
+        $this->signIn(1);
+        // Before the approval: no link, and the page is not there.
+        $this->get(route('candidate-verification.dashboard'))->assertOk()->assertDontSee('id="final-list-link-'.$this->row(1)->id.'"', false);
+        $this->get(route('candidate-verification.final-list', $this->row(1)->id))->assertNotFound();
+
+        $proceeding->forceFill(['status' => DpcProceedingStatus::ResultApproved->value, 'approved_at' => now()])->saveQuietly();
+        $this->get(route('candidate-verification.dashboard'))->assertOk()->assertSee('id="final-list-link-'.$this->row(1)->id.'"', false);
+        $this->get(route('candidate-verification.final-list', $this->row(1)->id))->assertOk()
+            ->assertSee('id="final-list"', false)
+            ->assertSee($this->row(1)->name)->assertSee($this->row(2)->name)
+            ->assertSee('Property return of 2023 not on file: officer on long leave.')
+            ->assertSee('Held until the return is filed.');
+        // Another officer's DPC row: not theirs.
+        $this->get(route('candidate-verification.final-list', 999999))->assertNotFound();
     }
 
     public function test_the_result_appears_once_published_and_never_a_mark_or_the_committee(): void
