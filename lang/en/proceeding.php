@@ -14,6 +14,21 @@ declare(strict_types=1);
 */
 
 return [
+    // MoM of 27 November 2026, point 13.
+    'karyavahi' => [
+        'awaiting_vivran' => 'The DPC Chairman has not pressed Karyawahi Vivran on the latest calculation.',
+        'generate' => 'Generate Karyawahi',
+        'generated' => 'The Karyawahi is generated. Every member of the committee and the DPC Chairman now sign it; then the Commission approves the result.',
+        'secretary_heading' => 'Karyawahi to generate',
+        'secretary_help' => 'The DPC Chairman pressed Karyawahi Vivran on these sittings. Generate the Karyawahi; then every member signs it, and the result is approved after.',
+        'requested' => 'Karyawahi Vivran',
+        'none_to_generate' => 'No Karyawahi is waiting to be generated.',
+        'awaiting_secretary' => 'Karyawahi Vivran is pressed. The Secretary, CGPSC generates the Karyawahi; then every member signs it.',
+        'awaiting_approval' => 'Every member has signed. The Commission now approves the result.',
+        'approve_needs_vivran' => 'The DPC Chairman presses Karyawahi Vivran on this calculation first.',
+        'approve_needs_documents' => 'The Secretary, CGPSC generates the Karyawahi first.',
+        'approve_needs_signatures' => 'Every member of the committee and the DPC Chairman sign the Karyawahi first.',
+    ],
     // MoM of 27 November 2026, point 12.
     'generate' => [
         'button' => 'Generate Proceeding',

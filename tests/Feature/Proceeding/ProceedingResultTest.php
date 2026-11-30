@@ -24,6 +24,7 @@ use App\Domain\Proceeding\Enums\DpcProceedingStatus;
 use App\Domain\Proceeding\Models\DpcCirRemark;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Services\CalculationGate;
+use App\Domain\Proceeding\Services\CirRemarkService;
 use App\Domain\Proceeding\Services\ProceedingCalculationService;
 use App\Domain\Proceeding\Services\ProceedingCorrectionService;
 use App\Domain\Proceeding\Services\ProceedingService;
@@ -211,6 +212,9 @@ class ProceedingResultTest extends TestCase
 
     private function approve(array $payload = [], ?User $as = null)
     {
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+        $this->completeKaryavahi($this->proceeding, $this->memberOne);
+
         return $this->actingAs($as ?? $this->memberOne)
             ->post(route('cgpsc.proceedings.approve', $this->proceeding),
                 array_merge(['promotion_as_on_year' => 2017], $payload));
@@ -509,8 +513,9 @@ class ProceedingResultTest extends TestCase
             ->assertSee('id="cir-remarks"', false)->assertSee('CR of 2015 not on file: the reporting officer retired.')
             ->assertSee('data-cir-missing="'.$held->sn.'"', false)->assertSee('data-cir-form="'.$held->sn.'"', false);
 
-        // No approval without it.
-        $this->approve()->assertSessionHasErrors('result');
+        // No approval without it (straight to the route: the approve() helper writes it).
+        $this->actingAs($this->memberOne)->post(route('cgpsc.proceedings.approve', $this->proceeding), ['promotion_as_on_year' => 2017])
+            ->assertSessionHasErrors(['result' => app(CirRemarkService::class)->refusal($run)]);
         $this->assertNotSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
 
         // Only the DPC Chairman writes it; never an empty one.

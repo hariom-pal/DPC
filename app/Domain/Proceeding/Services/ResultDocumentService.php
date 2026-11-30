@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Proceeding\Services;
 
 use App\Domain\Authentication\Models\User;
+use App\Domain\Eligibility\Models\DpcCalculationRun;
 use App\Domain\Proceeding\Documents\HindiPdfRenderer;
 use App\Domain\Proceeding\Enums\DpcProceedingStatus;
 use App\Domain\Proceeding\Models\DpcProceeding;
@@ -14,6 +15,7 @@ use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Exceptions\SignatureVerificationFailed;
 use App\Domain\Signature\Services\SignatureService;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -47,11 +49,16 @@ final class ResultDocumentService
      */
     public function generate(DpcProceeding $proceeding, ?User $actor = null): Collection
     {
+        // A result approved before the MoM of 27 November 2026 is made from its final
+        // calculation, as it was. Otherwise (point 13) the documents come first: made by
+        // the Secretary, CGPSC on the DPC Chairman's Karyawahi Vivran, then signed, and
+        // only then is the result approved.
+        $run = null;
         if ($proceeding->status !== DpcProceedingStatus::ResultApproved) {
-            throw new WorkflowException((string) __('proceeding.result_documents.not_approved'));
+            $run = $this->karyavahiRun($proceeding);
         }
 
-        return DB::transaction(function () use ($proceeding, $actor): Collection {
+        return DB::transaction(function () use ($proceeding, $actor, $run): Collection {
             DpcProceeding::query()->whereKey($proceeding->id)->lockForUpdate()->first();
 
             $existing = $this->documents($proceeding);
@@ -59,7 +66,7 @@ final class ResultDocumentService
                 return $existing;
             }
 
-            $built = $this->data->build($proceeding);
+            $built = $this->data->build($proceeding, $run);
             $this->store($proceeding, DpcResultDocument::KARYAVAHI, $built['karyavahi'], $actor, ['format' => $built['karyavahi']['format']]);
             foreach ($built['sealed_covers'] as $cover) {
                 $this->store($proceeding, DpcResultDocument::SEALED_COVER, $cover, $actor, [
@@ -73,6 +80,48 @@ final class ResultDocumentService
 
             return $this->documents($proceeding);
         });
+    }
+
+    /**
+     * The calculation an open proceeding's documents are made from: the one of the DPC
+     * Chairman's Karyawahi Vivran, still the latest and not stale (MoM of 27 November
+     * 2026, point 13).
+     *
+     * @throws WorkflowException
+     */
+    public function karyavahiRun(DpcProceeding $proceeding): DpcCalculationRun
+    {
+        if (! $proceeding->isOpen()) {
+            throw new WorkflowException((string) __('proceeding.result_documents.not_approved'));
+        }
+        $request = app(GenerateProceedingService::class)->currentRequest($proceeding);
+        if ($request === null || $request->run === null) {
+            throw new WorkflowException((string) __('proceeding.karyavahi.awaiting_vivran'));
+        }
+        if (app(ProceedingCalculationService::class)->isStale($proceeding)) {
+            throw new WorkflowException((string) __('proceeding.generate.stale'));
+        }
+
+        return $request->run;
+    }
+
+    /**
+     * Whether the Secretary, CGPSC may make this proceeding's documents now: the
+     * DPC Chairman pressed Karyawahi Vivran, and none are made yet.
+     */
+    public function awaitsSecretary(DpcProceeding $proceeding): bool
+    {
+        if ($proceeding->status === DpcProceedingStatus::ResultApproved || $this->documents($proceeding)->isNotEmpty()) {
+            return false;
+        }
+
+        try {
+            $this->karyavahiRun($proceeding);
+
+            return true;
+        } catch (WorkflowException) {
+            return false;
+        }
     }
 
     /** @return Collection<int, DpcResultDocument> */
@@ -188,9 +237,12 @@ final class ResultDocumentService
     {
         $proposal = $proceeding->proposal;
 
+        // The Secretary, CGPSC, who makes them (MoM of 27 November 2026, point 13). The
+        // department, only once final and the result approved.
         return app(CommitteeSittingService::class)->isSeatedOn($proposal, $user)
             || Gate::forUser($user)->allows('view', $proceeding)
-            || ($this->isFinal($proceeding) && Gate::forUser($user)->allows('view', $proposal));
+            || $user->hasRole(Role::Secretary->value)
+            || ($this->isFinal($proceeding) && $proceeding->status === DpcProceedingStatus::ResultApproved && Gate::forUser($user)->allows('view', $proposal));
     }
 
     /**

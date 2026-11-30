@@ -11,9 +11,16 @@ use App\Domain\Committee\Models\CgpscChairman;
 use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\ClassMaster;
+use App\Domain\Master\Models\ProceedingInstruction;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Models\PreDpcSeniorityList;
+use App\Domain\Proceeding\Models\DpcProceeding;
+use App\Domain\Proceeding\Services\CirRemarkService;
+use App\Domain\Proceeding\Services\GenerateProceedingService;
+use App\Domain\Proceeding\Services\ProceedingCalculationService;
+use App\Domain\Proceeding\Services\ResultDocumentService;
+use App\Enums\Role;
 use App\Http\Controllers\Auth\ProfileController;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -222,5 +229,43 @@ abstract class TestCase extends BaseTestCase
             'uploaded_by' => (int) User::query()->value('id'),
             'uploaded_at' => now(),
         ]);
+    }
+
+    /**
+     * Everything the MoM of 27 November 2026 (points 10, 12 and 13) puts before a
+     * result's approval, for a test whose subject is what comes after it: the DPC
+     * Chairman's remark on each CIR candidate, Karyawahi Vivran ("None of the Above"),
+     * the Secretary's Karyawahi, and every member's signature.
+     */
+    protected function completeKaryavahi(DpcProceeding $proceeding, User $dpcChairman): void
+    {
+        $proceeding = $proceeding->fresh() ?? $proceeding;
+        $run = app(ProceedingCalculationService::class)->latestRun($proceeding);
+        // Nothing to make the Karyawahi from: the approval says why itself.
+        if ($run === null || ! $proceeding->isOpen() || app(ProceedingCalculationService::class)->isStale($proceeding)) {
+            return;
+        }
+        foreach (app(CirRemarkService::class)->missing($run) as $cir) {
+            app(CirRemarkService::class)->save($run, $cir, $dpcChairman, 'Held for want of a mandatory record.');
+        }
+        if (! ProceedingInstruction::query()->exists()) {
+            ProceedingInstruction::query()->create(['sort_order' => 1, 'text_en' => 'Instruction', 'text_hi' => 'निर्देश', 'status' => 'active']);
+        }
+        if (app(GenerateProceedingService::class)->currentRequest($proceeding) === null) {
+            app(GenerateProceedingService::class)->requestKaryavahi($proceeding, $dpcChairman, [], true, null);
+        }
+        $secretary = User::query()->whereHas('roles', fn ($q) => $q->where('name', Role::Secretary->value))->first();
+        if ($secretary === null) {
+            $secretary = User::factory()->create();
+            $secretary->assignRole(Role::Secretary->value);
+        }
+        $documents = app(ResultDocumentService::class);
+        $documents->generate($proceeding->fresh(), $secretary);
+        foreach (array_filter(array_column($documents->signers($proceeding->fresh()), 'user_id')) as $userId) {
+            $user = User::query()->findOrFail($userId);
+            if ($documents->signRefusal($proceeding->fresh(), $user) === null) {
+                $documents->sign($proceeding->fresh(), $user);
+            }
+        }
     }
 }

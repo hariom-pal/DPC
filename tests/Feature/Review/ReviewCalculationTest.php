@@ -67,6 +67,8 @@ class ReviewCalculationTest extends TestCase
     private function concludeOriginal(): void
     {
         $this->calculate();
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+        $this->completeKaryavahi($this->proceeding->fresh(), $this->memberOne);
         app(ResultApprovalService::class)->approve(
             $this->proceeding->fresh(), $this->memberOne, request(), 2017,
         );
@@ -259,6 +261,9 @@ class ReviewCalculationTest extends TestCase
         $proceeding = $this->conductReview($review);
         $run = $this->calculateFor($proceeding);
 
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+
+        $this->completeKaryavahi($proceeding->fresh(), $this->memberOne);
         app(ResultApprovalService::class)->approve(
             $proceeding->fresh(), $this->memberOne, request(), 2017,
         );
@@ -334,6 +339,8 @@ class ReviewCalculationTest extends TestCase
         $first = $this->raise();
         $proceeding = $this->conductReview($first);
         $this->calculateFor($proceeding);
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+        $this->completeKaryavahi($proceeding->fresh(), $this->memberOne);
         app(ResultApprovalService::class)->approve($proceeding->fresh(), $this->memberOne, request(), 2017);
 
         $second = $this->reviews()->create(
@@ -372,6 +379,8 @@ class ReviewCalculationTest extends TestCase
         $first = $this->raise();
         $proceeding = $this->conductReview($first);
         $this->calculateFor($proceeding);
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+        $this->completeKaryavahi($proceeding->fresh(), $this->memberOne);
         app(ResultApprovalService::class)->approve($proceeding->fresh(), $this->memberOne, request(), 2017);
 
         $this->reviews()->create(

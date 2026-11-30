@@ -483,6 +483,8 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 $this->ok($this->actingAs($seat->user)->post(route('sitting.agree', $proposal)));
             }
             $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.calculate', $proceeding)));
+            // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+            $this->completeKaryavahi($proceeding, $member);
             $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.approve', $proceeding), ['promotion_as_on_year' => 2026]));
             $this->assertSame('result_approved', $proceeding->fresh()->status->value);
             // The result approved: no more taking back.

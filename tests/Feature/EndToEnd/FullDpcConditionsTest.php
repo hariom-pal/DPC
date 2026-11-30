@@ -1035,6 +1035,8 @@ class FullDpcConditionsTest extends TestCase
             foreach (app(CirRemarkService::class)->cirResults($run) as $cir) {
                 $this->ok($this->actingAs($c['member'])->post(route('dpc-proposals.calculations.cir-remark', [$c['proposal'], $run->uuid, $cir->sn]), ['cir_remarks' => 'Held for want of a mandatory record; the department\'s reason is on file.']));
             }
+            // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+            $this->completeKaryavahi($proceeding, $c['member']);
             $this->ok($this->actingAs($c['member'])->post(route('cgpsc.proceedings.approve', $proceeding), ['promotion_as_on_year' => 2026]));
             $this->assertSame('result_approved', $proceeding->fresh()->status->value);
 

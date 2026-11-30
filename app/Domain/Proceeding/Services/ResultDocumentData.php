@@ -39,13 +39,17 @@ use Illuminate\Support\Collection;
 final class ResultDocumentData
 {
     /**
+     * The calculation is the approved one, or — since the MoM of 27 November 2026,
+     * point 13, when the documents are made before the approval — the one the DPC
+     * Chairman's Karyawahi Vivran was made on.
+     *
      * @return array{karyavahi: array<string, mixed>, sealed_covers: list<array<string, mixed>>}
      */
-    public function build(DpcProceeding $proceeding): array
+    public function build(DpcProceeding $proceeding, ?DpcCalculationRun $run = null): array
     {
         /** @var DpcProposal $proposal */
         $proposal = $proceeding->proposal()->with(['department', 'promotionFromPost', 'promotionToPost', 'recruitmentRule'])->firstOrFail();
-        $run = $proceeding->finalCalculationRun;
+        $run ??= $proceeding->finalCalculationRun;
         if (! $run instanceof DpcCalculationRun) {
             throw new WorkflowException('The result is not approved: there is no final calculation to make its documents from.');
         }

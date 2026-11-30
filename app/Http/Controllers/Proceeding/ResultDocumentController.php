@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Proceeding;
 
+use App\Domain\Proceeding\Enums\DpcProceedingStatus;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Models\DpcResultDocument;
 use App\Domain\Proceeding\Services\ResultDocumentService;
 use App\Domain\Proceeding\Services\SealedCoverService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\EsignGate;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\SignedActions\SignResultDocuments;
 use Illuminate\Http\RedirectResponse;
@@ -57,13 +59,18 @@ class ResultDocumentController extends Controller
     }
 
     /**
-     * Make them, where approving the result could not (the DPC Chairman or the member
-     * who conducted the sitting).
+     * Make the result documents (MoM of 27 November 2026, point 13): the Secretary,
+     * CGPSC, on the DPC Chairman's Karyawahi Vivran, before the result is approved. A
+     * result approved before that order, whose documents could not be made, is made
+     * as it was — by its DPC Chairman or the member who conducted it.
      */
     public function generate(Request $request, DpcProceeding $proceeding): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($proceeding->conducted_by === $user->id || app(SealedCoverService::class)->isDpcChairman($proceeding->proposal, $user), 403);
+        $approvedBefore = $proceeding->status === DpcProceedingStatus::ResultApproved;
+        abort_unless($approvedBefore
+            ? ($proceeding->conducted_by === $user->id || app(SealedCoverService::class)->isDpcChairman($proceeding->proposal, $user))
+            : $user->hasRole(Role::Secretary->value), 403);
 
         try {
             $this->documents->generate($proceeding, $user);
@@ -71,6 +78,6 @@ class ResultDocumentController extends Controller
             return back()->withErrors(['result_documents' => $e->getMessage()]);
         }
 
-        return back()->with('status', __('proceeding.result_documents.generated'));
+        return back()->with('status', __($approvedBefore ? 'proceeding.result_documents.generated' : 'proceeding.karyavahi.generated'));
     }
 }

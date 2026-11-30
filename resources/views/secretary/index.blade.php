@@ -12,6 +12,9 @@
             <p class="text-muted small mb-3">{{ __('dpc.secretary.lead') }}</p>
 
             @error('workflow')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
+            @error('result_documents')<div class="alert alert-danger py-2">{{ $message }}</div>@enderror
+
+            @include('secretary._karyavahi')
 
             <div class="card border-0 shadow-sm mb-3" id="secretary-pending">
                 <div class="card-body">

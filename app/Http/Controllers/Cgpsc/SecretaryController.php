@@ -8,6 +8,10 @@ use App\Domain\Dpc\Enums\DpcProposalStatus;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Models\DpcProposalRevision;
 use App\Domain\Dpc\Services\DpcProposalService;
+use App\Domain\Proceeding\Enums\DpcProceedingStatus;
+use App\Domain\Proceeding\Models\DpcProceeding;
+use App\Domain\Proceeding\Services\GenerateProceedingService;
+use App\Domain\Proceeding\Services\ResultDocumentService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
@@ -50,7 +54,15 @@ class SecretaryController extends Controller
             ->limit(50)
             ->get();
 
-        return view('secretary.index', ['pending' => $pending, 'decided' => $decided, 'returned' => $returned]);
+        // The Karyawahi to generate, on each DPC Chairman's Karyawahi Vivran (MoM 27-11-2026, point 13).
+        $documents = app(ResultDocumentService::class);
+        $karyavahi = DpcProceeding::query()->where('status', DpcProceedingStatus::InProceeding->value)
+            ->with('proposal.department')->orderBy('id')->get()
+            ->filter(fn (DpcProceeding $proceeding): bool => $documents->awaitsSecretary($proceeding))
+            ->map(fn (DpcProceeding $proceeding): array => ['proceeding' => $proceeding, 'request' => app(GenerateProceedingService::class)->currentRequest($proceeding)?->load('requester')])
+            ->values();
+
+        return view('secretary.index', ['pending' => $pending, 'decided' => $decided, 'returned' => $returned, 'karyavahi' => $karyavahi]);
     }
 
     /** Returned to the AO with the reason and a supporting document, both required. */

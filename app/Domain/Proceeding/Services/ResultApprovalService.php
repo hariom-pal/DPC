@@ -85,6 +85,20 @@ class ResultApprovalService
                 throw new WorkflowException($cir);
             }
 
+            // The Karyawahi first (point 13): the DPC Chairman's Karyawahi Vivran on this
+            // calculation, the Secretary's documents, and every member's signature.
+            $documents = app(ResultDocumentService::class);
+            $karyavahi = app(GenerateProceedingService::class)->currentRequest($locked);
+            if ($karyavahi === null || (int) $karyavahi->dpc_calculation_run_id !== (int) $run->id) {
+                throw new WorkflowException((string) __('proceeding.karyavahi.approve_needs_vivran'));
+            }
+            if ($documents->documents($locked)->isEmpty()) {
+                throw new WorkflowException((string) __('proceeding.karyavahi.approve_needs_documents'));
+            }
+            if (! $documents->isFinal($locked)) {
+                throw new WorkflowException((string) __('proceeding.karyavahi.approve_needs_signatures'));
+            }
+
             $from = $this->proceedings->state($locked->proposal);
             $def = $this->engine->assertAllowed('dpc_proceeding', 'approve_result', $from, $actor);
 

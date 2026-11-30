@@ -1,9 +1,15 @@
 {{-- The result documents (2026-11-25): the Hindi proceedings and each sealed-cover
-     recommendation, made when the result is approved, eSigned by every committee member
-     and final once all have. Expects: $proposal. --}}
+     recommendation, signed by every committee member and final once all have. Since the
+     MoM of 27 November 2026 (point 13) they are made by the Secretary, CGPSC on the DPC
+     Chairman's Karyawahi Vivran, before the result is approved; a result approved
+     before that keeps its documents as they were. Expects: $proposal. --}}
 @php
     $resultProceeding = \App\Domain\Proceeding\Models\DpcProceeding::query()->where('dpc_proposal_id', $proposal->id)
-        ->where('status', \App\Domain\Proceeding\Enums\DpcProceedingStatus::ResultApproved->value)->latest('id')->first();
+        ->whereIn('status', [\App\Domain\Proceeding\Enums\DpcProceedingStatus::ResultApproved->value, \App\Domain\Proceeding\Enums\DpcProceedingStatus::InProceeding->value])->latest('id')->first();
+    if ($resultProceeding !== null && $resultProceeding->status !== \App\Domain\Proceeding\Enums\DpcProceedingStatus::ResultApproved
+        && app(\App\Domain\Proceeding\Services\GenerateProceedingService::class)->currentRequest($resultProceeding) === null) {
+        $resultProceeding = null;
+    }
     $resultDocs = app(\App\Domain\Proceeding\Services\ResultDocumentService::class);
     $resultViewer = auth()->user();
 @endphp
@@ -13,7 +19,10 @@
         $final = $resultDocs->isFinal($resultProceeding);
         $signed = $resultDocs->signatures($resultProceeding)->keyBy('user_id');
         $signRefusal = $resultDocs->signRefusal($resultProceeding, $resultViewer);
-        $mayGenerate = $resultProceeding->conducted_by === $resultViewer->id || app(\App\Domain\Proceeding\Services\SealedCoverService::class)->isDpcChairman($proposal, $resultViewer);
+        // A result approved before the MoM of 27 November 2026 without its documents: its
+        // DPC Chairman makes them, as before. Otherwise the Secretary, CGPSC does.
+        $approvedBefore = $resultProceeding->status === \App\Domain\Proceeding\Enums\DpcProceedingStatus::ResultApproved;
+        $mayGenerate = $approvedBefore && ($resultProceeding->conducted_by === $resultViewer->id || app(\App\Domain\Proceeding\Services\SealedCoverService::class)->isDpcChairman($proposal, $resultViewer));
     @endphp
     <div class="card border-0 shadow-sm mb-3" id="result-documents">
         <div class="card-body">
@@ -28,7 +37,7 @@
             @error('result_documents')<div class="alert alert-danger py-2 small">{{ $message }}</div>@enderror
 
             @if ($docs->isEmpty())
-                <p class="small text-muted mb-2">{{ __('proceeding.result_documents.none_yet') }}</p>
+                <p class="small text-muted mb-2" data-karyavahi-state="{{ $approvedBefore ? 'none' : 'awaiting-secretary' }}">{{ $approvedBefore ? __('proceeding.result_documents.none_yet') : __('proceeding.karyavahi.awaiting_secretary') }}</p>
                 @if ($mayGenerate)
                     <form method="POST" action="{{ route('result-documents.generate', $resultProceeding) }}" class="m-0">
                         @csrf<button class="btn btn-outline-primary btn-sm" id="generate-result-documents">{{ __('proceeding.result_documents.generate') }}</button>
@@ -59,6 +68,9 @@
                     @endforeach
                 </div>
 
+                @if ($final && ! $approvedBefore)
+                    <p class="small text-success mb-2" id="awaiting-approval">{{ __('proceeding.karyavahi.awaiting_approval') }}</p>
+                @endif
                 @if ($signRefusal === null)
                     <form method="POST" action="{{ route('result-documents.sign', $resultProceeding) }}" class="m-0"
                           onsubmit="return confirm(@js(__('proceeding.result_documents.sign_confirm')))">

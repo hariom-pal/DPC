@@ -51,6 +51,8 @@ class ProceedingDocumentTest extends TestCase
     private function approve(): void
     {
         $this->calculate();
+        // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
+        $this->completeKaryavahi($this->proceeding->fresh(), $this->memberOne);
         app(ResultApprovalService::class)->approve(
             $this->proceeding->fresh(), $this->memberOne, request(), 2017,
         );

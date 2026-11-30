@@ -9,11 +9,15 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcEvaluationRow;
 use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Master\Models\ProceedingInstruction;
 use App\Domain\Master\Models\SealedCoverReason;
+use App\Domain\Proceeding\Enums\DpcProceedingStatus;
 use App\Domain\Proceeding\Models\DpcResultDocument;
 use App\Domain\Proceeding\Models\DpcResultDocumentSignature;
+use App\Domain\Proceeding\Services\GenerateProceedingService;
 use App\Domain\Proceeding\Services\ResultDocumentService;
 use App\Domain\Shared\Workflow\WorkflowException;
+use App\Enums\Role;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,11 +25,15 @@ use Tests\Feature\Proceeding\Concerns\BuildsProceedings;
 use Tests\TestCase;
 
 /**
- * The result documents (2026-11-25): when the result is approved, the Hindi
- * proceedings (कार्यवाही विवरण) and one sealed-cover recommendation for each officer in
- * a sealed cover are made as PDFs from the database; every committee member eSigns them,
- * in any order; once all have, each is made again with their signatures and is final,
- * and only then does the department read them.
+ * The result documents (2026-11-25): the Hindi proceedings (कार्यवाही विवरण) and one
+ * sealed-cover recommendation for each officer in a sealed cover, made as PDFs from the
+ * database; every committee member eSigns them, in any order; once all have, each is
+ * made again with their signatures and is final.
+ *
+ * Since the MoM of 27 November 2026 (point 13) they come before the approval: the DPC
+ * Chairman presses Karyawahi Vivran, the Secretary, CGPSC generates them, every member
+ * signs, and only then does the Commission approve the result — after which the
+ * department reads them.
  */
 final class ResultDocumentTest extends TestCase
 {
@@ -45,11 +53,44 @@ final class ResultDocumentTest extends TestCase
         ]);
     }
 
+    private function secretary(): User
+    {
+        $secretary = User::query()->whereHas('roles', fn ($q) => $q->where('name', Role::Secretary->value))->first() ?? User::factory()->create();
+        $secretary->assignRole(Role::Secretary->value);
+
+        return $secretary;
+    }
+
+    /**
+     * Generate Proceeding, Karyawahi Vivran by the DPC Chairman, and the Secretary's
+     * Generate (MoM of 27 November 2026, points 12 and 13).
+     *
+     * @return TestResponse<Response>
+     */
+    private function generateOverHttp(): TestResponse
+    {
+        $this->calculate();
+        if (! ProceedingInstruction::query()->exists()) {
+            ProceedingInstruction::query()->create(['sort_order' => 1, 'text_en' => 'Instruction', 'text_hi' => 'निर्देश', 'status' => 'active']);
+        }
+        app(GenerateProceedingService::class)->requestKaryavahi($this->proceeding->fresh(), $this->memberOne, [], true, null);
+
+        return $this->actingAs($this->secretary())->post(route('result-documents.generate', $this->proceeding));
+    }
+
+    private function signAll(): void
+    {
+        foreach (array_filter(array_column($this->service()->signers($this->proceeding->fresh()), 'user_id')) as $userId) {
+            $user = User::query()->findOrFail($userId);
+            if ($this->service()->signRefusal($this->proceeding->fresh(), $user) === null) {
+                $this->service()->sign($this->proceeding->fresh(), $user);
+            }
+        }
+    }
+
     /** @return TestResponse<Response> */
     private function approveOverHttp(): TestResponse
     {
-        $this->calculate();
-
         return $this->actingAs($this->memberOne)->post(route('cgpsc.proceedings.approve', $this->proceeding), ['promotion_as_on_year' => 2017]);
     }
 
@@ -58,11 +99,16 @@ final class ResultDocumentTest extends TestCase
         return app(ResultDocumentService::class);
     }
 
-    public function test_approving_the_result_makes_the_proceedings_and_a_sealed_cover_page_from_the_database(): void
+    public function test_the_secretary_makes_the_proceedings_and_a_sealed_cover_page_on_karyavahi_vivran(): void
     {
-        $this->assertSame(0, DpcResultDocument::query()->count(), 'Nothing before the result is approved.');
+        // Not before Karyawahi Vivran, and not by anybody but the Secretary.
+        $this->calculate();
+        $this->actingAs($this->secretary())->post(route('result-documents.generate', $this->proceeding))->assertSessionHasErrors('result_documents');
+        $this->actingAs($this->memberOne)->post(route('result-documents.generate', $this->proceeding))->assertForbidden();
+        $this->assertSame(0, DpcResultDocument::query()->count(), 'Nothing before Karyawahi Vivran.');
 
-        $this->approveOverHttp()->assertSessionHasNoErrors();
+        $this->generateOverHttp()->assertSessionHasNoErrors();
+        $this->assertNotSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status, 'Made before the approval.');
 
         $documents = $this->service()->documents($this->proceeding->fresh());
         $this->assertSame(['karyavahi', 'sealed_cover'], $documents->pluck('kind')->all());
@@ -84,13 +130,13 @@ final class ResultDocumentTest extends TestCase
             $this->assertNull($document->finalized_at);
         }
 
-        // Made once: approving makes them, and asking again returns the same ones.
+        // Made once: asking again returns the same ones.
         $this->assertSame($documents->pluck('id')->all(), $this->service()->generate($this->proceeding->fresh())->pluck('id')->all());
     }
 
     public function test_every_member_esigns_in_any_order_and_the_last_makes_them_final(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $signers = array_values(array_filter(array_column($this->service()->signers($proceeding), 'user_id')));
         $this->assertNotSame([], $signers);
@@ -124,9 +170,39 @@ final class ResultDocumentTest extends TestCase
         $this->service()->sign($proceeding->fresh(), User::query()->findOrFail($signers[0]));
     }
 
-    public function test_the_department_reads_them_only_once_final(): void
+    /**
+     * MoM of 27 November 2026, point 13: the Commission approves the result only after
+     * Karyawahi Vivran, the Secretary's Karyawahi, and every member's signature; the
+     * approval makes nothing new.
+     */
+    public function test_the_result_is_approved_only_after_every_signature(): void
     {
-        $this->approveOverHttp();
+        $this->calculate();
+        $this->approveOverHttp()->assertSessionHasErrors(['result' => __('proceeding.karyavahi.approve_needs_vivran')]);
+
+        ProceedingInstruction::query()->create(['sort_order' => 1, 'text_en' => 'Instruction', 'text_hi' => 'निर्देश', 'status' => 'active']);
+        app(GenerateProceedingService::class)->requestKaryavahi($this->proceeding->fresh(), $this->memberOne, [], true, null);
+        $this->approveOverHttp()->assertSessionHasErrors(['result' => __('proceeding.karyavahi.approve_needs_documents')]);
+
+        $this->actingAs($this->secretary())->post(route('result-documents.generate', $this->proceeding))->assertSessionHasNoErrors();
+        $signers = array_values(array_filter(array_column($this->service()->signers($this->proceeding->fresh()), 'user_id')));
+        $this->service()->sign($this->proceeding->fresh(), User::query()->findOrFail($signers[0]));
+        $this->approveOverHttp()->assertSessionHasErrors(['result' => __('proceeding.karyavahi.approve_needs_signatures')]);
+        $this->assertNotSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
+
+        // Generate Proceeding again is refused once the Karyawahi is made.
+        $this->actingAs($this->memberOne)->post(route('dpc-proposals.calculate', $this->proposal))->assertSessionHasErrors('calculate');
+
+        $this->signAll();
+        $count = DpcResultDocument::query()->count();
+        $this->approveOverHttp()->assertSessionHasNoErrors();
+        $this->assertSame(DpcProceedingStatus::ResultApproved, $this->proceeding->fresh()->status);
+        $this->assertSame($count, DpcResultDocument::query()->count(), 'The approval makes nothing new.');
+    }
+
+    public function test_the_department_reads_them_only_once_final_and_approved(): void
+    {
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $document = $this->service()->documents($proceeding)->first();
         $department = User::factory()->create();
@@ -136,10 +212,11 @@ final class ResultDocumentTest extends TestCase
 
         $this->assertFalse($this->service()->mayView($proceeding, $department));
 
-        foreach (array_filter(array_column($this->service()->signers($proceeding), 'user_id')) as $userId) {
-            $this->service()->sign($proceeding->fresh(), User::query()->findOrFail($userId));
-        }
+        $this->signAll();
+        $this->assertTrue($this->service()->isFinal($proceeding->fresh()));
+        $this->assertFalse($this->service()->mayView($proceeding->fresh(), $department), 'Final, but the result is not yet approved.');
 
+        $this->approveOverHttp()->assertSessionHasNoErrors();
         $this->assertTrue($this->service()->mayView($proceeding->fresh(), $department));
         $this->actingAs($department)->get(route('result-documents.show', [$proceeding, $document]))->assertOk();
     }
@@ -152,7 +229,7 @@ final class ResultDocumentTest extends TestCase
      */
     public function test_the_proceedings_carry_every_paragraph_and_both_formats_print_the_same_text(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $data = $this->service()->documents($this->proceeding->fresh())->first()->data;
 
         $html = fn (array $d): string => view('documents.result.karyavahi', ['d' => $d, 'signatures' => [], 'final' => false, 'digest' => null])->render();
@@ -179,7 +256,7 @@ final class ResultDocumentTest extends TestCase
     /** The portal's record of who signed, never presented as a certificate-based digital signature. */
     public function test_the_signed_copy_says_it_is_a_portal_record_not_a_digital_certificate(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $data = $this->service()->documents($this->proceeding->fresh())->first()->data;
         $userId = $data['members'][0]['user_id'];
 
@@ -194,7 +271,7 @@ final class ResultDocumentTest extends TestCase
     /** What every member signed never changes: not the snapshot, not the file, not a signature. */
     public function test_a_document_and_its_signatures_cannot_be_changed_or_removed(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $document = $this->service()->documents($proceeding)->first();
 
@@ -234,7 +311,7 @@ final class ResultDocumentTest extends TestCase
     /** A file altered on disk no longer matches its digest: it is not served, and the set does not verify. */
     public function test_a_tampered_file_is_refused(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $document = $this->service()->documents($proceeding)->first();
         $member = User::query()->findOrFail($this->service()->signers($proceeding)[0]['user_id']);
@@ -249,7 +326,7 @@ final class ResultDocumentTest extends TestCase
     /** A member of the committee that sat without a login is awaited, never skipped: no final copy. */
     public function test_they_are_not_final_while_any_member_has_not_signed(): void
     {
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $document = $this->service()->documents($proceeding)->first();
         $members = $document->data['members'];
@@ -267,7 +344,7 @@ final class ResultDocumentTest extends TestCase
     public function test_a_dpc_chairman_without_a_seat_heads_the_attendance_and_signs(): void
     {
         DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->where('user_id', $this->memberOne->id)->update(['user_id' => null]);
-        $this->approveOverHttp();
+        $this->generateOverHttp();
         $proceeding = $this->proceeding->fresh();
         $members = $this->service()->documents($proceeding)->first()->data['members'];
 
