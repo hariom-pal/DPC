@@ -15,6 +15,9 @@
             <h1 class="h4 mb-1">{{ __('proceeding.sitting.candidates') }}</h1>
             <p class="text-muted small mb-2">{{ $proposal->citation() }}</p>
 
+            {{-- 2026-11-27: the DPC Chairman's steps before the sitting, and who is to do them. --}}
+            @include('proceedings.sitting._schedule')
+
             {{-- The sitting's meeting (2026-11-18): the DPC Chairman starts it; every
                  member joins it through the portal. Candidates are never called. --}}
             @php($meetings = app(\App\Domain\Proceeding\Services\SittingMeetingService::class))

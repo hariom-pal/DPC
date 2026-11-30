@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Proceeding;
 
 use App\Domain\Authentication\Models\User;
+use App\Domain\Dpc\Enums\DpcStage;
 use App\Domain\Dpc\Models\DpcCommitteeDecision;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcEvaluationRow;
@@ -566,6 +567,45 @@ final class CommitteeSittingTest extends TestCase
             ->assertSee(__('proceeding.sitting.day_passed', ['when' => $when]));
         $this->post(route('sitting.agree', $this->proposal))->assertSessionHasErrors(['ok' => __('proceeding.sitting.day_passed', ['when' => $when])]);
         $this->assertSame(__('dpc.calculation_gate.sitting_passed', ['when' => $when]), app(CalculationGate::class)->refusal($this->proposal->fresh(), $this->memberOne));
+    }
+
+    /**
+     * 2026-11-27: the DPC Chairman is shown, on the sitting page itself, that the
+     * allotment is to be accepted and then the sitting set — and does both there; a
+     * member is told who is to do it. Pending With You names the step.
+     */
+    public function test_the_dpc_chairman_accepts_the_allotment_and_sets_the_sitting_from_the_sitting_page(): void
+    {
+        $member = $this->seatedMember();
+        $allotment = DB::table('dpc_allotments')->where('dpc_proposal_id', $this->proposal->id)->whereNull('superseded_by_id')->whereNull('returned_at')->first();
+        DB::table('dpc_schedules')->where('dpc_allotment_id', $allotment->id)->delete();
+        DB::table('dpc_allotments')->where('id', $allotment->id)->update(['status' => 'pending', 'accepted_at' => null]);
+        $this->memberOne->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();
+
+        // Pending With You says what is next; a member is told who is to do it.
+        $this->assertContains(__('dpc.stage.items.allotment_accept'), app(DpcStageService::class)->pendingItems($this->proposal->fresh(), DpcStage::Committee));
+        $this->actingAs($member)->get(route('sitting.show', $this->proposal))->assertOk()
+            ->assertSee('id="sitting-schedule"', false)->assertDontSee('id="accept-allotment"', false)
+            ->assertSee(__('proceeding.sitting.schedule_member_waiting_accept', ['name' => $this->memberOne->name]));
+
+        // The DPC Chairman: step one, on the sitting page.
+        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertSee('id="accept-allotment"', false)->assertDontSee('id="set-sitting"', false);
+        $this->post(route('cgpsc.schedules.accept', $this->proposal), ['from' => 'sitting'])
+            ->assertRedirect(route('sitting.show', $this->proposal).'#sitting-schedule')->assertSessionHasNoErrors();
+
+        // Step two.
+        $this->assertContains(__('dpc.stage.items.sitting_schedule'), app(DpcStageService::class)->pendingItems($this->proposal->fresh(), DpcStage::Committee));
+        $this->get(route('sitting.show', $this->proposal))->assertDontSee('id="accept-allotment"', false)->assertSee('id="set-sitting"', false);
+        $this->post(route('cgpsc.schedules.store', $this->proposal), ['from' => 'sitting', 'dpc_at' => '2026-07-10T11:00'])
+            ->assertRedirect(route('sitting.show', $this->proposal).'#sitting-schedule')->assertSessionHasNoErrors();
+
+        // Set: the sitting is on the page, for the DPC Chairman and the members.
+        $this->get(route('sitting.show', $this->proposal))->assertDontSee('id="set-sitting"', false)->assertSee('10-07-2026 11:00');
+        $this->actingAs($member)->get(route('sitting.show', $this->proposal))->assertSee('10-07-2026 11:00')->assertDontSee('id="schedule-waiting"', false);
+        $this->assertNotContains(__('dpc.stage.items.sitting_schedule'), app(DpcStageService::class)->pendingItems($this->proposal->fresh(), DpcStage::Committee));
+
+        // From the Schedules page it still returns there.
+        $this->actingAs($this->memberOne)->post(route('cgpsc.schedules.accept', $this->proposal))->assertRedirect(route('cgpsc.schedules.index'));
     }
 
     /** Two presses at once, or twice: one Agree on each candidate. */

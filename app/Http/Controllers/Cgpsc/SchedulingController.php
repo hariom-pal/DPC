@@ -85,6 +85,7 @@ class SchedulingController extends Controller
         return $this->run(
             fn () => $this->scheduling->accept($dpcProposal, $request->user(), $request),
             'DPC accepted. You can now set the date and time.',
+            $this->returnTo($request, $dpcProposal),
         );
     }
 
@@ -126,7 +127,7 @@ class SchedulingController extends Controller
             $request,
             Carbon::parse((string) $request->validated('dpc_date')),
             (string) $request->validated('dpc_time'),
-        ), 'DPC scheduled.');
+        ), 'DPC scheduled.', $this->returnTo($request, $dpcProposal));
     }
 
     public function reschedule(RescheduleDpcRequest $request, DpcProposal $dpcProposal): RedirectResponse
@@ -172,14 +173,25 @@ class SchedulingController extends Controller
         return $allotment;
     }
 
-    private function run(callable $action, string $success): RedirectResponse
+    private function run(callable $action, string $success, ?string $to = null): RedirectResponse
     {
+        $to ??= route('cgpsc.schedules.index');
+
         try {
             $action();
         } catch (WorkflowException $e) {
-            return redirect()->route('cgpsc.schedules.index')->withErrors(['scheduling' => $e->getMessage()]);
+            return redirect()->to($to)->withErrors(['scheduling' => $e->getMessage()]);
         }
 
-        return redirect()->route('cgpsc.schedules.index')->with('status', $success);
+        return redirect()->to($to)->with('status', $success);
+    }
+
+    /**
+     * Back to the sitting when the DPC Chairman accepted or scheduled from it
+     * (2026-11-27); the Schedules screen otherwise.
+     */
+    private function returnTo(Request $request, DpcProposal $proposal): ?string
+    {
+        return $request->input('from') === 'sitting' ? route('sitting.show', $proposal).'#sitting-schedule' : null;
     }
 }

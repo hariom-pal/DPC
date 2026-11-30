@@ -10,6 +10,7 @@ use App\Domain\CandidateVerification\Enums\GrievanceStatus;
 use App\Domain\CandidateVerification\Models\Grievance;
 use App\Domain\CandidateVerification\Models\GrievanceCorrection;
 use App\Domain\CandidateVerification\Models\VerificationCycle;
+use App\Domain\Cgpsc\Enums\AllotmentStatus;
 use App\Domain\Cgpsc\Models\DpcAllotment;
 use App\Domain\Dpc\Enums\DpcProposalStatus;
 use App\Domain\Dpc\Enums\DpcStage;
@@ -219,6 +220,8 @@ final class DpcStageService
             // The DPC Chairman's Accept, then every member's OK on every candidate (2026-11-18).
             DpcStage::Committee => array_values(array_filter([
                 $this->awaitingReassignment($proposal) ? (string) __('dpc.stage.items.reassign') : null,
+                // The DPC Chairman accepts the allotment, then sets the sitting (2026-11-27).
+                ...$this->sittingSteps($proposal),
                 // Opened to the members by the DPC Chairman, or on its own (2026-11-24).
                 ! $this->awaitingReassignment($proposal) && ! app(MemberViewService::class)->isActive($proposal) && ($deadline = app(MemberViewService::class)->deadline($proposal)) !== null
                     ? (string) __('dpc.stage.items.member_view', ['date' => $deadline->format('d-m-Y H:i')]) : null,
@@ -227,6 +230,25 @@ final class DpcStageService
             ])),
             DpcStage::CommitteeView => [],
         };
+    }
+
+    /**
+     * What the DPC Chairman still has to do before the sitting: accept the allotment,
+     * then set its date and time (2026-11-27).
+     *
+     * @return list<string|null>
+     */
+    private function sittingSteps(DpcProposal $proposal): array
+    {
+        $allotment = DpcAllotment::query()->where('dpc_proposal_id', $proposal->id)->current()->latest('id')->first();
+        if ($allotment === null) {
+            return [];
+        }
+
+        return [
+            $allotment->status === AllotmentStatus::Pending ? (string) __('dpc.stage.items.allotment_accept') : null,
+            $allotment->status === AllotmentStatus::Accepted ? (string) __('dpc.stage.items.sitting_schedule') : null,
+        ];
     }
 
     /** @return list<string> */
