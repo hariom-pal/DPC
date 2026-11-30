@@ -17,6 +17,15 @@ declare(strict_types=1);
 */
 
 return [
+    // The CGPSC Chairman's dashboard (MoM of 27 November 2026, point 6).
+    'board' => [
+        'pending' => 'आबंटन हेतु लंबित',
+        'allotted' => 'आबंटित',
+        'in_process' => 'प्रक्रियाधीन',
+        'completed' => 'पूर्ण',
+        'cancelled' => 'निरस्त',
+        'empty' => 'यहाँ कोई डीपीसी नहीं है।',
+    ],
     'allotments' => [
         'history' => [
             'allotment_history' => 'आवंटन का इतिहास',
@@ -42,6 +51,7 @@ return [
             'default_dpc_date_optional' => 'प्रस्तावित डी.पी.सी. तिथि (वैकल्पिक)',
             'complete_by' => 'पूर्ण करने की अंतिम तिथि',
             'complete_by_hint' => 'वह तिथि जिस तक यह डी.पी.सी. पूर्ण होनी चाहिए। यदि नहीं होती, तो डी.पी.सी. पुनः आवंटन हेतु अध्यक्ष के पास वापस चली जाती है।',
+            'complete_by_default' => 'एक माह के भीतर, :date तक पूर्ण की जानी है। यदि नहीं होती, तो डी.पी.सी. पुनः आवंटन हेतु अध्यक्ष के पास वापस चली जाती है।',
             // Business clarification of 2026-09-05: the CGPSC Chairman names who
             // presides in the same act as allotting.
             'dpc_chairman' => 'डी.पी.सी. अध्यक्ष',

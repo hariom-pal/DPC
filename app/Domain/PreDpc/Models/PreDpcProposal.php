@@ -59,6 +59,7 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property string|null $rules_document_path
  * @property string|null $rules_document_name
  * @property string|null $rules_document_sha256
+ * @property string|null $rules_document_title
  * @property Carbon|null $prepared_declaration_at
  * @property int|null $prepared_declaration_by
  * @property int|null $prepared_by
@@ -124,6 +125,8 @@ class PreDpcProposal extends Model implements Auditable
         'rules_document_path',
         'rules_document_name',
         'rules_document_sha256',
+        // MoM of 27 November 2026, point 3.
+        'rules_document_title',
         'prepared_by',
     ];
 
@@ -193,6 +196,37 @@ class PreDpcProposal extends Model implements Auditable
     public function hasRulesDocument(): bool
     {
         return $this->rules_document_path !== null;
+    }
+
+    /** @return HasMany<PreDpcSeniorityList, $this> */
+    public function seniorityLists(): HasMany
+    {
+        return $this->hasMany(PreDpcSeniorityList::class);
+    }
+
+    /**
+     * The seniority lists this Pre-DPC requires (MoM of 27 November 2026, point 1): of
+     * the post promoted to, and of each post promoted from — each with the list
+     * uploaded for it, or null.
+     *
+     * @return list<array{kind: string, post: DepartmentPost, list: PreDpcSeniorityList|null}>
+     */
+    public function requiredSeniorityLists(): array
+    {
+        $uploaded = $this->seniorityLists()->get();
+        $find = fn (string $kind, int $postId): ?PreDpcSeniorityList => $uploaded->first(fn (PreDpcSeniorityList $l): bool => $l->kind === $kind && (int) $l->department_post_id === $postId);
+
+        $required = [];
+        if ($this->promotionToPost !== null) {
+            $required[] = ['kind' => PreDpcSeniorityList::TO, 'post' => $this->promotionToPost, 'list' => $find(PreDpcSeniorityList::TO, $this->promotionToPost->id)];
+        }
+        foreach ($this->promotionSources()->with('promotionFromPost')->orderBy('sort_order')->get() as $source) {
+            if ($source->promotionFromPost !== null) {
+                $required[] = ['kind' => PreDpcSeniorityList::FROM, 'post' => $source->promotionFromPost, 'list' => $find(PreDpcSeniorityList::FROM, $source->promotionFromPost->id)];
+            }
+        }
+
+        return $required;
     }
 
     /**

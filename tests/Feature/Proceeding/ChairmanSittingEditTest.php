@@ -89,10 +89,15 @@ class ChairmanSittingEditTest extends TestCase
         ];
     }
 
+    /**
+     * Every write refused. A member of this DPC's committee READS the record, as the
+     * Secretary does (MoM of 27 November 2026, point 11): their GETs open, and no more.
+     */
     private function assertEveryRouteRefused(User $user, DpcEvaluationRow $row, ?DpcProposal $proposal = null, int $status = 403): void
     {
+        $seated = app(CommitteeSittingService::class)->isSeatedOn($proposal ?? $this->proposal, $user);
         foreach ($this->recordRoutes($row, $proposal) as [$method, $url, $payload]) {
-            $this->actingAs($user)->{$method}($url, $payload)->assertStatus($status);
+            $this->actingAs($user)->{$method}($url, $payload)->assertStatus($method === 'get' && $seated ? 200 : $status);
         }
     }
 

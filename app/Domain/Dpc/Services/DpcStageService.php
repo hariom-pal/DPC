@@ -120,7 +120,7 @@ final class DpcStageService
             DpcStage::Chairman => $this->roleUserIds(Role::Chairman),
             DpcStage::Committee => array_merge(
                 DpcAllotment::query()->where('dpc_proposal_id', $proposal->id)->current()->pluck('allotted_to')->all(),
-                // The members once the DPC is open to them (2026-11-24).
+                // The members, once the DPC is allotted (MoM 27-11-2026, point 11).
                 app(MemberViewService::class)->isActive($proposal)
                     ? DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->serving()->whereNotNull('user_id')->pluck('user_id')->all()
                     : [],
@@ -222,9 +222,6 @@ final class DpcStageService
                 $this->awaitingReassignment($proposal) ? (string) __('dpc.stage.items.reassign') : null,
                 // The DPC Chairman accepts the allotment, then sets the sitting (2026-11-27).
                 ...$this->sittingSteps($proposal),
-                // Opened to the members by the DPC Chairman, or on its own (2026-11-24).
-                ! $this->awaitingReassignment($proposal) && ! app(MemberViewService::class)->isActive($proposal) && ($deadline = app(MemberViewService::class)->deadline($proposal)) !== null
-                    ? (string) __('dpc.stage.items.member_view', ['date' => $deadline->format('d-m-Y H:i')]) : null,
                 app(CalculationGate::class)->chairmanAccepted($proposal) ? null : (string) __('dpc.stage.items.chairman_accept'),
                 ($okPending = count(app(CalculationGate::class)->pendingMembers($proposal))) > 0 ? (string) __('dpc.stage.items.member_ok', ['count' => $okPending]) : null,
             ])),

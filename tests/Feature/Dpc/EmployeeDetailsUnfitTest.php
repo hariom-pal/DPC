@@ -204,10 +204,11 @@ class EmployeeDetailsUnfitTest extends TestCase
         // Not certified, but the Department says Certified: the letter is asked.
         $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_certified'), 'integrity_departmental_view' => 'certified'])->assertSessionHasErrors('integrity_document');
 
-        // Not mentioned: the letter always, whichever the decision.
-        foreach (['certified', 'not_certified'] as $decision) {
-            $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => $decision])->assertSessionHasErrors('integrity_document');
-        }
+        // Not mentioned, the Department says Not certified: no letter (MoM 27-11-2026). Unfit.
+        $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => 'not_certified'])->assertSessionHasNoErrors();
+        $this->assertFalse($this->row->crGrades()->where('year', $year - 2)->sole()->integrityFit(), 'Not mentioned, the Department Not certified: Unfit.');
+        // Not mentioned, the Department says Certified: the letter is asked.
+        $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => 'certified'])->assertSessionHasErrors('integrity_document');
         $this->saveCr($year - 2, ['integrity_option_id' => $this->integrity('not_mentioned'), 'integrity_departmental_view' => 'certified', 'integrity_document' => $this->pdf('nm.pdf'), 'cr_verified' => '1'])->assertSessionHasNoErrors();
         $this->assertTrue($this->row->crGrades()->where('year', $year - 2)->sole()->integrityFit(), 'Not mentioned, the Department Certified: Fit.');
     }

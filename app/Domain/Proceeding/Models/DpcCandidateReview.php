@@ -12,8 +12,9 @@ use Illuminate\Support\Carbon;
 /**
  * A committee member's Agree on one candidate's record at the sitting: given for every
  * candidate at once by the member's one Agree on the DPC (2026-11-25; until then an OK
- * pressed candidate by candidate, 2026-11-18), and turned into a Disagree, with a remark
- * for the DPC Chairman, on any candidate the member does not agree on.
+ * pressed candidate by candidate, 2026-11-18). The Disagree columns are no longer
+ * written: a member's Remark is a DpcMemberRemark (MoM of 27 November 2026, point 8),
+ * and the Disagrees recorded before it were carried over there.
  *
  * @property int $id
  * @property int $dpc_proposal_id

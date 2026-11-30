@@ -28,7 +28,7 @@
         @endcan
 
         {{-- The DPC Chairman sends the accepted DPC back to the Secretary, say on a member's
-             Disagree, until its result is approved (2026-11-25). --}}
+             Remark, until its result is approved (2026-11-25). --}}
         @can('committeeReturn', $proposal)
             <form method="POST" action="{{ route('sitting.return', $proposal) }}" class="border border-danger rounded p-2 mb-3" id="chairman-return"
                   onsubmit="return confirm(@js(__('dpc.committee_decision.return_confirm')))">

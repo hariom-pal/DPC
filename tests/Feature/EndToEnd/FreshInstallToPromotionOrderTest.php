@@ -467,7 +467,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
 
         $this->step('9 CGPSC: allot, accept, schedule, open, calculate, approve', function () use ($ao, $chairman, $member, $proposal): void {
             $seat = DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->where('user_id', $member->id)->sole();
-            $this->ok($this->actingAs($chairman)->post(route('cgpsc.allotments.store', $proposal), ['allotted_to' => $member->id, 'dpc_chairman_member_id' => $seat->id, 'complete_by' => now()->addDays(30)->toDateString()]));
+            $this->ok($this->actingAs($chairman)->post(route('cgpsc.allotments.store', $proposal), ['allotted_to' => $member->id, 'dpc_chairman_member_id' => $seat->id]));
             $this->ok($this->actingAs($member)->post(route('cgpsc.schedules.accept', $proposal)));
             $this->ok($this->actingAs($member)->post(route('cgpsc.schedules.store', $proposal), ['dpc_at' => now()->addDays(2)->format('Y-m-d\TH:i')]));
             $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.open', $proposal)));
@@ -476,8 +476,6 @@ class FreshInstallToPromotionOrderTest extends TestCase
             // member joins and agrees with the DPC (2026-11-18; one Agree, 2026-11-25).
             $member->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();
             $this->ok($this->actingAs($member)->post(route('sitting.decision', $proposal), ['decision' => 'agreed']));
-            // The DPC Chairman opens the DPC to the committee members (2026-11-24).
-            $this->ok($this->actingAs($member)->post(route('sitting.member-view.activate', $proposal)));
             $this->travelTo(app(CommitteeSittingService::class)->schedule($proposal)->scheduledFor());
             foreach (DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->serving()->where('capacity', 'member')->whereNotNull('user_id')->with('user')->get() as $seat) {
                 $seat->user->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();

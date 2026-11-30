@@ -29,6 +29,7 @@ final class DpcDataPurgePlan
         // Pre-DPC.
         'pre_dpc_proposals' => 'Pre-DPC proposals',
         'pre_dpc_promotion_sources' => 'Pre-DPC feeder posts',
+        'pre_dpc_seniority_lists' => 'Pre-DPC seniority lists (MoM 27-11-2026)',
         'pre_dpc_source_qualifications' => 'Pre-DPC feeder qualifications',
         'recruitment_rules' => 'Recruitment rules written by approved Pre-DPCs',
         'recruitment_rule_sources' => 'Their feeder posts',
@@ -110,6 +111,7 @@ final class DpcDataPurgePlan
      */
     public const FILE_REFERENCES = [
         'pre_dpc_proposals' => [['rules_document_disk', 'rules_document_path']],
+        'pre_dpc_seniority_lists' => [['disk', 'path']],
         'recruitment_rules' => [['go_document_disk', 'go_document_path']],
         'proposal_allotments' => [['order_disk', 'order_path']],
         'vacancy_position_entries' => [['disk', 'path']],

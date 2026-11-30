@@ -19,6 +19,15 @@ declare(strict_types=1);
 */
 
 return [
+    // The CGPSC Chairman's dashboard (MoM of 27 November 2026, point 6).
+    'board' => [
+        'pending' => 'Pending for Allotment',
+        'allotted' => 'Allotted',
+        'in_process' => 'In Process',
+        'completed' => 'Completed',
+        'cancelled' => 'Cancelled',
+        'empty' => 'No DPC here.',
+    ],
     'allotments' => [
         'history' => [
             'allotment_history' => 'Allotment History',
@@ -44,6 +53,7 @@ return [
             'default_dpc_date_optional' => 'Default DPC date (optional)',
             'complete_by' => 'Must be concluded by',
             'complete_by_hint' => 'The date this DPC must be concluded by. If it is not, the DPC returns to the Chairman for re-allotment.',
+            'complete_by_default' => 'To be concluded within one month: by :date. If it is not, the DPC returns to the Chairman for re-allotment.',
             // Business clarification of 2026-09-05: the CGPSC Chairman names who
             // presides in the same act as allotting.
             'dpc_chairman' => 'DPC Chairman',

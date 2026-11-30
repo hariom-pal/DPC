@@ -349,7 +349,6 @@ class RoleBasedUiVisibilityTest extends TestCase
         $this->actingAs($this->member)->post(route('cgpsc.allotments.store', $forwarded), [
             'allotted_to' => $this->member->id,
             'dpc_chairman_member_id' => $this->presidingSeatId($forwarded),
-            'complete_by' => now()->addMonths(2)->toDateString(),
         ])->assertSessionHasErrors('allotment');
 
         $this->assertSame(0, DpcAllotment::query()->count());

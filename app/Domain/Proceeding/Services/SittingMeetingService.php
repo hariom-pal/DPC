@@ -13,9 +13,11 @@ use App\Domain\Dpc\Models\DpcEvaluationRow;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Notification\Templates\MessageTemplates;
 use App\Domain\Proceeding\Models\DpcCandidateReview;
+use App\Domain\Proceeding\Models\DpcMemberRemark;
 use App\Domain\Proceeding\Models\DpcSittingMeeting;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -30,8 +32,9 @@ use Throwable;
  * Candidates are never called before a DPC. The DPC Chairman starts the sitting's
  * meeting — the portal makes the room on the Commission's meeting server — and every
  * other member is sent a link to join it through the portal. Each member agrees once
- * with the whole DPC, which is recorded against every candidate, and may then disagree
- * on any candidate with a remark for the DPC Chairman. An Agree stops counting when the
+ * with the whole DPC, which is recorded against every candidate. Until 24 hours before
+ * the sitting a member may give a Remark on any candidate for the DPC Chairman, which
+ * never holds the DPC up (MoM of 27 November 2026, point 8). An Agree stops counting when the
  * record it was given on changes (a correction at the sitting, or a return
  * resubmitted), and is given again on what changed.
  *
@@ -44,6 +47,9 @@ final class SittingMeetingService
     private const PUBLIC_SERVER_ENVIRONMENTS = ['local', 'testing'];
 
     private const PUBLIC_SERVER = 'https://meet.jit.si';
+
+    /** Remarks close this many hours before the sitting (MoM of 27 November 2026, point 8). */
+    public const REMARK_CLOSES_HOURS = 24;
 
     public function __construct(
         private readonly SealedCoverService $covers,
@@ -77,7 +83,7 @@ final class SittingMeetingService
         return $this->sittings->callWindowIsOpen($proposal);
     }
 
-    /** Why a member cannot agree or disagree now, or null when they can. */
+    /** Why a member cannot agree now, or null when they can. */
     public function okRefusal(DpcProposal $proposal): ?string
     {
         if (! app(CalculationGate::class)->chairmanAccepted($proposal)) {
@@ -139,7 +145,7 @@ final class SittingMeetingService
         return $meeting;
     }
 
-    // ------------------------------------------------------ Agree and Disagree
+    // --------------------------------------------------------- Agree and Remark
 
     /**
      * The members whose Agree is awaited: every serving seat with a login, the CGPSC
@@ -229,63 +235,76 @@ final class SittingMeetingService
     }
 
     /**
-     * This member disagrees on one candidate, with a remark for the DPC Chairman
-     * (2026-11-25): only on a candidate their Agree covers, once, and never withdrawn.
-     * The remark has no length limit, by instruction; it is kept off the timeline,
-     * which others read — the DPC Chairman reads it on the sitting.
+     * Why this member cannot give a Remark now, or null when they can (MoM of
+     * 27 November 2026, point 8): until 24 hours before the sitting. Before a sitting
+     * is set there is nothing to count back from, so it is open.
+     */
+    public function remarkRefusal(DpcProposal $proposal, ?Carbon $now = null): ?string
+    {
+        $schedule = $this->sittings->schedule($proposal);
+        if ($schedule === null) {
+            return null;
+        }
+
+        $closes = $schedule->scheduledFor()->copy()->subHours(self::REMARK_CLOSES_HOURS);
+
+        return ($now ?? now())->lessThan($closes)
+            ? null
+            : (string) __('proceeding.sitting.remark_closed', ['when' => $closes->format('d-m-Y H:i')]);
+    }
+
+    /** When Remarks close, or null before a sitting is set. */
+    public function remarkClosesAt(DpcProposal $proposal): ?Carbon
+    {
+        return $this->sittings->schedule($proposal)?->scheduledFor()->copy()->subHours(self::REMARK_CLOSES_HOURS);
+    }
+
+    /**
+     * This member's Remark on one candidate, for the DPC Chairman (MoM of 27 November
+     * 2026, point 8; it replaces Disagree). It never holds the DPC up and needs no
+     * Agree first. A member may add more than one, and every member reads them. No
+     * length limit, by instruction; the timeline, which people outside the committee
+     * read, records that it was given, not what it says.
      *
      * @throws WorkflowException
      */
-    public function disagree(DpcProposal $proposal, DpcEvaluationRow $row, User $member, string $remark): DpcCandidateReview
+    public function remark(DpcProposal $proposal, DpcEvaluationRow $row, User $member, string $remark): DpcMemberRemark
     {
-        if (($refusal = $this->okRefusal($proposal)) !== null) {
+        if (($refusal = $this->remarkRefusal($proposal)) !== null) {
             throw new WorkflowException($refusal);
         }
 
         $remark = trim($remark);
         if ($remark === '') {
-            throw new WorkflowException((string) __('proceeding.sitting.disagree_remark_required'));
+            throw new WorkflowException((string) __('proceeding.sitting.remark_required'));
         }
 
-        return DB::transaction(function () use ($proposal, $row, $member, $remark): DpcCandidateReview {
-            DpcEvaluationRow::query()->whereKey($row->id)->lockForUpdate()->first();
+        $saved = DpcMemberRemark::query()->create([
+            'dpc_proposal_id' => $proposal->id,
+            'dpc_evaluation_row_id' => $row->id,
+            'user_id' => $member->id,
+            'remarks' => $remark,
+        ]);
 
-            $review = DpcCandidateReview::query()
-                ->where('dpc_evaluation_row_id', $row->id)
-                ->where('user_id', $member->id)
-                ->whereNull('invalidated_at')
-                ->first();
+        $this->timeline->record('dpc_sitting.candidate_remark', $proposal, sprintf('%s gave a remark on %s', $member->name, $row->name), [
+            'dpc_evaluation_row_id' => $row->id,
+        ], $member);
 
-            if ($review === null) {
-                throw new WorkflowException((string) __('proceeding.sitting.agree_first'));
-            }
-            if ($review->disagreed_at !== null) {
-                throw new WorkflowException((string) __('proceeding.sitting.already_disagreed'));
-            }
-
-            $review->forceFill(['disagreed_at' => now(), 'disagree_remarks' => $remark])->save();
-
-            $this->timeline->record('dpc_sitting.candidate_disagreed', $proposal, sprintf('%s disagreed on %s', $member->name, $row->name), [
-                'dpc_evaluation_row_id' => $row->id,
-            ], $member);
-
-            return $review;
-        });
+        return $saved;
     }
 
     /**
-     * Every Disagree that counts, by candidate, for the DPC Chairman (2026-11-25).
+     * Remarks by candidate, oldest first. Every member of the committee reads every
+     * member's (MoM of 27 November 2026, point 8, as clarified on 30 November 2026).
      *
-     * @return Collection<int, Collection<int, DpcCandidateReview>>
+     * @return Collection<int, Collection<int, DpcMemberRemark>>
      */
-    public function disagreements(DpcProposal $proposal): Collection
+    public function remarks(DpcProposal $proposal): Collection
     {
-        return DpcCandidateReview::query()
+        return DpcMemberRemark::query()
             ->where('dpc_proposal_id', $proposal->id)
-            ->whereNull('invalidated_at')
-            ->whereNotNull('disagreed_at')
             ->with('user')
-            ->orderBy('disagreed_at')
+            ->orderBy('id')
             ->get()
             ->toBase()
             ->groupBy('dpc_evaluation_row_id');

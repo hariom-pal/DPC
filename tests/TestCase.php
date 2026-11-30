@@ -11,6 +11,9 @@ use App\Domain\Committee\Models\CgpscChairman;
 use App\Domain\Dpc\Models\DpcAdministrativeAcceptance;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\ClassMaster;
+use App\Domain\PreDpc\Models\PreDpcPromotionSource;
+use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Http\Controllers\Auth\ProfileController;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -122,6 +125,42 @@ abstract class TestCase extends BaseTestCase
         ClassMaster::flushCache();
 
         $this->ensureCgpscChairman();
+        $this->attachSeniorityListsAutomatically();
+    }
+
+    /**
+     * Whether every Pre-DPC post is given a seniority list on its own. Set false in a
+     * test of the requirement itself (MoM of 27 November 2026, point 1).
+     */
+    protected bool $autoSeniorityLists = true;
+
+    /**
+     * The seniority lists every Pre-DPC requires before it is submitted (MoM of
+     * 27 November 2026, point 1): one of the post promoted to and one of each post
+     * promoted from. Some fifty tests submit a Pre-DPC through half a dozen fixtures
+     * and the eSign screen; for the reason given above for the CGPSC Chairman, a
+     * precondition every one of them would have to remember is attached here, as a
+     * row naming a file on the faked disk, whenever a Pre-DPC names a post. A test of
+     * the requirement turns it off with `$autoSeniorityLists = false`.
+     */
+    private function attachSeniorityListsAutomatically(): void
+    {
+        if (! Schema::hasTable('pre_dpc_seniority_lists')) {
+            return;
+        }
+
+        $attach = function (int $proposalId, string $kind, ?int $postId): void {
+            if (! $this->autoSeniorityLists || $postId === null) {
+                return;
+            }
+            PreDpcSeniorityList::query()->firstOrCreate(
+                ['pre_dpc_proposal_id' => $proposalId, 'kind' => $kind, 'department_post_id' => $postId],
+                ['disk' => 'local', 'path' => 'pre-dpc-seniority/test-'.$kind.'-'.$postId.'.pdf', 'original_name' => 'seniority-'.$kind.'-'.$postId.'.pdf', 'sha256' => hash('sha256', $kind.$postId)],
+            );
+        };
+
+        PreDpcProposal::saved(fn (PreDpcProposal $p) => $attach($p->id, PreDpcSeniorityList::TO, $p->promotion_to_post_id));
+        PreDpcPromotionSource::created(fn (PreDpcPromotionSource $s) => $attach((int) $s->pre_dpc_proposal_id, PreDpcSeniorityList::FROM, (int) $s->promotion_from_post_id));
     }
 
     /**

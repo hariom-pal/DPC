@@ -7,6 +7,7 @@ namespace App\Domain\Cgpsc\Requests;
 use App\Domain\Authentication\Models\User;
 use App\Enums\Role;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -84,7 +85,14 @@ class AllotDpcRequest extends FormRequest
              | made tells the member nothing and would be swept straight back to the
              | Chairman by `returnExpired()`.
              */
-            'complete_by' => ['required', 'date', 'after_or_equal:today'],
+            /*
+             | MoM of 27 November 2026, point 7: an allotment runs for one month by
+             | default, with no date to pick — the controller sets it. A
+             | re-allotment picks its date on a calendar of the next month.
+             */
+            'complete_by' => $this->routeIs('cgpsc.allotments.reallot')
+                ? ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.self::reallotmentLatest()->toDateString()]
+                : ['prohibited'],
             'reallotment_reason' => [
                 Rule::requiredIf(fn (): bool => $this->routeIs('cgpsc.allotments.reallot')),
                 'nullable',
@@ -104,7 +112,21 @@ class AllotDpcRequest extends FormRequest
             'reallotment_reason.required' => 'A reason is required when re-allotting a DPC.',
             'complete_by.required' => 'State the date this DPC must be concluded by.',
             'complete_by.after_or_equal' => 'The completion date cannot be in the past.',
+            'complete_by.before_or_equal' => 'A re-allotment is completed within the next month.',
+            'complete_by.prohibited' => 'An allotment runs for one month; its date is not chosen.',
         ];
+    }
+
+    /** An allotment's date: one month from today (MoM of 27 November 2026, point 7). */
+    public static function defaultCompleteBy(): Carbon
+    {
+        return Carbon::today()->addMonthNoOverflow();
+    }
+
+    /** The last date a re-allotment's calendar offers: the next month. */
+    public static function reallotmentLatest(): Carbon
+    {
+        return Carbon::today()->addMonthNoOverflow();
     }
 
     /**

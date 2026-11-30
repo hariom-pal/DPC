@@ -91,8 +91,7 @@ class CommitteeSittingService
             return true;
         }
 
-        // A member only once the DPC Chairman opened it to the members, or their days
-        // passed and it opened on its own (2026-11-24).
+        // A member as soon as the DPC is allotted (MoM 27-11-2026, point 11).
         return DpcCommitteeMember::query()
             ->where('dpc_proposal_id', $proposal->id)
             ->serving()

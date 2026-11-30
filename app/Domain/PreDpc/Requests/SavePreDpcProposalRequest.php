@@ -151,6 +151,11 @@ class SavePreDpcProposalRequest extends FormRequest
             'declaration' => ['accepted'],
             // The Adyatan Vibhagiy Bharti Niyam itself (2026-10-30).
             'rules_document' => ['nullable', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'extensions:pdf', 'max:10240'],
+            // Its title, required with the PDF (MoM of 27 November 2026, point 3).
+            'rules_document_title' => [
+                Rule::requiredIf(fn (): bool => $this->hasFile('rules_document') || ($this->route('preDpc') instanceof PreDpcProposal && $this->route('preDpc')->hasRulesDocument())),
+                'nullable', 'string', 'max:255',
+            ],
         ];
     }
 

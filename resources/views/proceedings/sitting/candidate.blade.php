@@ -22,8 +22,8 @@
                 </div>
             </div>
 
-            {{-- This member's Agree or Disagree on this candidate (2026-11-25), and — for the
-                 DPC Chairman alone — every member's Disagree with its remark. --}}
+            {{-- This member's Agree on this candidate (2026-11-25), and the Remarks (MoM of
+                 27 November 2026, point 8): every member reads every member's. --}}
             <div class="card border-0 shadow-sm mb-3" id="candidate-ok">
                 <div class="card-body">
                     @error('ok')<div class="text-danger small mb-1">{{ $message }}</div>@enderror
@@ -36,14 +36,10 @@
                     @else
                         @include('proceedings.sitting._agree-state', ['review' => $mine, 'compact' => false])
                     @endif
-                    @if ($disagreements->isNotEmpty())
-                        <div class="mt-2" id="candidate-disagreements">
-                            <div class="small fw-semibold">{{ __('proceeding.sitting.disagreements_heading') }}</div>
-                            @foreach ($disagreements as $disagreement)
-                                <div class="small text-danger" data-disagreement="{{ $row->id }}"><strong>{{ $disagreement->user?->name ?? '—' }}</strong> ({{ $disagreement->disagreed_at->format('d-m-Y H:i') }}): <span class="text-break" style="white-space: pre-line">{{ $disagreement->disagree_remarks }}</span></div>
-                            @endforeach
-                        </div>
-                    @endif
+                    <div class="mt-2" id="candidate-remarks">
+                        <div class="small fw-semibold">{{ __('proceeding.sitting.remarks_heading') }}</div>
+                        @include('proceedings.sitting._remarks', ['rowRemarks' => $remarks, 'compact' => false])
+                    </div>
                 </div>
             </div>
 

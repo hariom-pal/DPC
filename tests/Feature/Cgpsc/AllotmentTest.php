@@ -15,6 +15,8 @@ use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\DpcType;
+use App\Domain\Proceeding\Enums\DpcProceedingStatus;
+use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Services\SealedCoverService;
 use App\Domain\Shared\Events\WorkflowTransitioned;
 use App\Domain\Shared\Models\ActivityTimeline;
@@ -120,17 +122,14 @@ class AllotmentTest extends TestCase
     }
 
     /**
-     * `complete_by` is supplied on every allotment because the change register of
-     * 2026-08-26 makes it mandatory — the DPC Chairman states the date the DPC must
-     * be concluded by, and the return-to-Chairman rule depends on it. Far enough
-     * ahead that no test is accidentally testing an overdue allotment.
+     * `complete_by` is no longer supplied: an allotment runs for one month by default
+     * (MoM of 27 November 2026, point 7) — 01-08-2026 on this class's frozen clock.
      */
-    private function allot(?User $to = null, ?string $date = '2026-07-10', ?string $completeBy = '2026-09-30')
+    private function allot(?User $to = null, ?string $date = '2026-07-10')
     {
         return $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), array_filter([
             'allotted_to' => ($to ?? $this->memberOne)->id,
             'default_dpc_date' => $date,
-            'complete_by' => $completeBy,
         ]));
     }
 
@@ -146,7 +145,6 @@ class AllotmentTest extends TestCase
     {
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-09-30',
         ])->assertSessionHasNoErrors();
 
         $covers = app(SealedCoverService::class);
@@ -159,7 +157,7 @@ class AllotmentTest extends TestCase
         // Re-allotted: the new allottee presides, the old one no longer does.
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
             'allotted_to' => $this->memberTwo->id,
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'reallotment_reason' => 'On leave.',
         ])->assertSessionHasNoErrors();
         $this->assertTrue($covers->isDpcChairman($this->proposal, $this->memberTwo));
@@ -207,7 +205,6 @@ class AllotmentTest extends TestCase
     {
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-09-30',
             'default_dpc_date' => '2026-07-10',
         ])->assertSessionHasNoErrors();
 
@@ -226,7 +223,6 @@ class AllotmentTest extends TestCase
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $plain->id,
-            'complete_by' => '2026-09-30',
         ])->assertSessionHasErrors('allotted_to');
 
         $this->assertSame(0, DpcAllotment::query()->count());
@@ -239,7 +235,6 @@ class AllotmentTest extends TestCase
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $member->id,
-            'complete_by' => '2026-09-30',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame($member->id, DpcAllotment::query()->sole()->allotted_to);
@@ -276,7 +271,6 @@ class AllotmentTest extends TestCase
     public function test_a_dpc_cannot_be_allotted_to_a_non_cgpsc_user(): void
     {
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
-            'complete_by' => '2026-09-30',
             'allotted_to' => $this->ao->id,
         ])->assertSessionHasErrors('allotted_to');
 
@@ -417,7 +411,7 @@ class AllotmentTest extends TestCase
         $first = DpcAllotment::query()->firstOrFail();
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
             'reallotment_reason' => 'Member One is on leave.',
         ])->assertSessionHasNoErrors();
@@ -441,7 +435,7 @@ class AllotmentTest extends TestCase
         $this->allot();
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
         ])->assertSessionHasErrors('reallotment_reason');
 
@@ -453,7 +447,7 @@ class AllotmentTest extends TestCase
         $this->allot();
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-08-01',
             'allotted_to' => $this->memberOne->id,
             'reallotment_reason' => 'No change.',
         ])->assertSessionHasErrors('allotment');
@@ -462,7 +456,7 @@ class AllotmentTest extends TestCase
     public function test_an_unallotted_dpc_cannot_be_re_allotted(): void
     {
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
             'reallotment_reason' => 'Nothing to move.',
         ])->assertSessionHasErrors('allotment');
@@ -531,7 +525,7 @@ class AllotmentTest extends TestCase
         // state. This asserts the timeline carries enough on its own.
         $this->allot();
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
             'reallotment_reason' => 'Member One is on leave.',
         ]);
@@ -555,7 +549,7 @@ class AllotmentTest extends TestCase
     {
         $this->allot();
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
             'reallotment_reason' => 'Member One is on leave.',
         ]);
@@ -598,7 +592,7 @@ class AllotmentTest extends TestCase
         Event::fake([WorkflowTransitioned::class]);
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'allotted_to' => $this->memberTwo->id,
             'reallotment_reason' => 'Member One is on leave.',
         ]);
@@ -623,7 +617,6 @@ class AllotmentTest extends TestCase
     public function test_a_member_who_is_not_this_dpcs_chairman_cannot_allot(): void
     {
         $this->actingAs($this->memberOne)->post(route('cgpsc.allotments.store', $this->proposal), [
-            'complete_by' => '2026-09-30',
             'allotted_to' => $this->memberTwo->id,
         ])->assertSessionHasErrors('allotment');
 
@@ -634,7 +627,6 @@ class AllotmentTest extends TestCase
     {
         $this->actingAs($this->ao)->get(route('cgpsc.allotments.index'))->assertForbidden();
         $this->actingAs($this->ao)->post(route('cgpsc.allotments.store', $this->proposal), [
-            'complete_by' => '2026-09-30',
             'allotted_to' => $this->memberOne->id,
         ])->assertForbidden();
     }
@@ -658,8 +650,55 @@ class AllotmentTest extends TestCase
             ->assertSee('DPC-2026-HE-0001')
             ->assertSee('Member One')
             ->assertSee('Pending')
-            // The deadline, which is the only date an allotment now carries.
-            ->assertSee('30/09/2026');
+            // The deadline, which is the only date an allotment now carries: one month (MoM 27-11-2026).
+            ->assertSee('01/08/2026');
+    }
+
+    /**
+     * MoM of 27 November 2026, point 6: the CGPSC Chairman's dashboard has Pending for
+     * Allotment; Allotted, which is In Process or Completed; and Cancelled on its own.
+     */
+    public function test_the_chairman_dashboard_lists_pending_in_process_and_completed(): void
+    {
+        $list = fn (string $name): string => (string) str((string) $this->actingAs($this->chairman)->get(route('dashboard'))->assertOk()->getContent())
+            ->after('data-board-list="'.$name.'"')->before('</table>');
+
+        $this->assertStringContainsString('DPC-2026-HE-0001', $list('pending'));
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('in_process'));
+
+        $this->allot();
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('pending'));
+        $this->assertStringContainsString('DPC-2026-HE-0001', $list('in_process'));
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('completed'));
+
+        DpcProceeding::query()->create([
+            'dpc_proposal_id' => $this->proposal->id,
+            'status' => DpcProceedingStatus::ResultApproved->value,
+            'promotion_as_on_year' => 2026,
+            'conducted_by' => $this->memberOne->id,
+            'conducted_by_name' => $this->memberOne->name,
+            'proposal_version' => str_repeat('0', 64),
+            'opened_at' => now(),
+        ]);
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('in_process'));
+        $this->assertStringContainsString('DPC-2026-HE-0001', $list('completed'));
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('cancelled'));
+
+        // Cancelled by the Commission at the result: its own tab, nowhere else.
+        DpcProceeding::query()->where('dpc_proposal_id', $this->proposal->id)->update(['status' => DpcProceedingStatus::Cancelled->value]);
+        $this->assertStringContainsString('DPC-2026-HE-0001', $list('cancelled'));
+        foreach (['pending', 'in_process', 'completed'] as $other) {
+            $this->assertStringNotContainsString('DPC-2026-HE-0001', $list($other));
+        }
+
+        // A proposal cancelled outright after it was forwarded: the same tab.
+        DpcProceeding::query()->where('dpc_proposal_id', $this->proposal->id)->delete();
+        $this->proposal->forceFill(['status' => DpcProposalStatus::Cancelled->value])->save();
+        $this->assertStringContainsString('DPC-2026-HE-0001', $list('cancelled'));
+        $this->assertStringNotContainsString('DPC-2026-HE-0001', $list('in_process'));
+
+        // Nobody else has the board.
+        $this->actingAs($this->memberOne)->get(route('dashboard'))->assertOk()->assertDontSee('id="chairman-board"', false);
     }
 
     public function test_an_unforwarded_proposal_does_not_appear_at_all(): void

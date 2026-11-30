@@ -11,6 +11,7 @@ use App\Domain\Master\Models\PayScale;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowTransition;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
@@ -18,6 +19,7 @@ use App\Enums\ServiceClass;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\OpensPreDpcs;
@@ -420,6 +422,84 @@ class PreDpcWorkflowTest extends TestCase
      * The Bharti Niyam PDF is uploaded with the Pre-DPC, and the AO's declaration is
      * on the Pre-DPC page itself, carried to the eSign screen (2026-10-30).
      */
+    /**
+     * MoM of 27 November 2026, point 3: the Updated Recruitment Rules PDF carries its
+     * title — required with the PDF, and before submitting.
+     */
+    public function test_the_rules_document_needs_its_title(): void
+    {
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $proposal = $this->draft();
+
+        // A PDF without a title: refused.
+        $this->actingAs($this->ao)->put(route('pre-dpc.update', $proposal), $this->payload([
+            'rules_document' => UploadedFile::fake()->create('bharti-niyam.pdf', 30, 'application/pdf'),
+        ]))->assertSessionHasErrors('rules_document_title');
+        $this->assertNull($proposal->fresh()->rules_document_path);
+
+        $this->put(route('pre-dpc.update', $proposal), $this->payload([
+            'rules_document' => UploadedFile::fake()->create('bharti-niyam.pdf', 30, 'application/pdf'),
+            'rules_document_title' => 'Chhattisgarh Secretariat Service Recruitment Rules, 2024',
+        ]))->assertSessionHasNoErrors();
+        $this->assertSame('Chhattisgarh Secretariat Service Recruitment Rules, 2024', $proposal->fresh()->rules_document_title);
+        $this->get(route('pre-dpc.show', $proposal))->assertOk()->assertSee('Chhattisgarh Secretariat Service Recruitment Rules, 2024');
+
+        // Once the PDF is on file, a later save still needs the title.
+        $this->put(route('pre-dpc.update', $proposal), $this->payload(['rules_document_title' => '']))->assertSessionHasErrors('rules_document_title');
+
+        // A PDF on file from before the title existed: the submission says so.
+        DB::table('pre_dpc_proposals')->where('id', $proposal->id)->update(['rules_document_title' => null]);
+        $this->assertContains(__('predpc.form.rules_document_title_required'), app(PreDpcProposalService::class)->submitBlockers($proposal->fresh()));
+    }
+
+    /**
+     * MoM of 27 November 2026, point 1: the seniority list of the post promoted to and
+     * of each post promoted from are uploaded on the Pre-DPC, and it is not submitted
+     * without every one of them.
+     */
+    public function test_the_seniority_lists_are_required_one_per_post(): void
+    {
+        $this->autoSeniorityLists = false;
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $proposal = $this->draft();
+        $fromPost = $proposal->promotionSources()->sole()->promotionFromPost;
+
+        $blockers = app(PreDpcProposalService::class)->submitBlockers($proposal->fresh());
+        $this->assertContains(__('predpc.seniority.missing_to', ['post' => $this->toPost->name]), $blockers);
+        $this->assertContains(__('predpc.seniority.missing_from', ['post' => $fromPost->name]), $blockers);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
+            ->assertSee('id="seniority-lists"', false)
+            ->assertSee('data-seniority-row="to-'.$this->toPost->id.'"', false)
+            ->assertSee('data-seniority-row="from-'.$fromPost->id.'"', false);
+        $this->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
+
+        // Only a PDF, and only of a post this Pre-DPC names.
+        $this->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'to', 'department_post_id' => $this->toPost->id,
+            'seniority_list' => UploadedFile::fake()->create('list.xlsx', 30, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')])->assertSessionHasErrors('seniority_list');
+        $this->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'to', 'department_post_id' => $fromPost->id,
+            'seniority_list' => UploadedFile::fake()->create('wrong.pdf', 30, 'application/pdf')])->assertStatus(422);
+
+        $this->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'to', 'department_post_id' => $this->toPost->id,
+            'seniority_list' => UploadedFile::fake()->create('seniority-to.pdf', 30, 'application/pdf')])->assertSessionHasNoErrors();
+        $this->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'from', 'department_post_id' => $fromPost->id,
+            'seniority_list' => UploadedFile::fake()->create('seniority-from.pdf', 30, 'application/pdf')])->assertSessionHasNoErrors();
+        // Replaced, not added.
+        $this->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'from', 'department_post_id' => $fromPost->id,
+            'seniority_list' => UploadedFile::fake()->create('seniority-from-v2.pdf', 30, 'application/pdf')])->assertSessionHasNoErrors();
+        $this->assertSame(2, $proposal->seniorityLists()->count());
+
+        $this->assertSame([], array_values(array_filter(app(PreDpcProposalService::class)->submitBlockers($proposal->fresh()), fn (string $b): bool => str_contains($b, 'seniority'))));
+        $list = $proposal->seniorityLists()->where('kind', 'from')->sole();
+        $this->assertSame('seniority-from-v2.pdf', $list->original_name);
+        $this->get(route('pre-dpc.seniority-list', [$proposal, $list]))->assertOk();
+        $this->get(route('pre-dpc.show', $proposal))->assertSee('seniority-from-v2.pdf')->assertDontSee('data-seniority-missing', false);
+
+        // Somebody outside the Pre-DPC uploads nothing.
+        $this->actingAs(User::factory()->create())->post(route('pre-dpc.seniority-lists.store', $proposal), ['kind' => 'to', 'department_post_id' => $this->toPost->id,
+            'seniority_list' => UploadedFile::fake()->create('x.pdf', 30, 'application/pdf')])->assertForbidden();
+    }
+
     public function test_the_rules_document_is_uploaded_and_the_declaration_is_on_the_page(): void
     {
         Storage::fake((string) config('dpc.documents.disk', 'local'));
@@ -427,6 +507,7 @@ class PreDpcWorkflowTest extends TestCase
 
         $this->actingAs($this->ao)->put(route('pre-dpc.update', $proposal), $this->payload([
             'rules_document' => UploadedFile::fake()->create('bharti-niyam.pdf', 30, 'application/pdf'),
+            'rules_document_title' => 'Bharti Niyam',
         ]))->assertSessionHasNoErrors();
 
         $proposal->refresh();
@@ -743,6 +824,13 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertNotSame($approved->pre_dpc_number, $draft->pre_dpc_number);
         $this->assertFalse($draft->isActive());
         $this->assertTrue($approved->refresh()->isActive(), 'The approved order stays in force until the amendment is approved.');
+
+        // Its seniority lists go with it, file for file (MoM of 27 November 2026, point 1).
+        $this->assertEqualsCanonicalizing(
+            $approved->seniorityLists()->get()->map(fn ($l) => [$l->kind, $l->department_post_id, $l->sha256])->all(),
+            $draft->seniorityLists()->get()->map(fn ($l) => [$l->kind, $l->department_post_id, $l->sha256])->all(),
+        );
+        $this->assertSame([], array_values(array_filter(app(PreDpcProposalService::class)->submitBlockers($draft->fresh()), fn (string $b): bool => str_contains($b, 'seniority'))));
     }
 
     public function test_an_ah_cannot_author_and_an_ao_cannot_approve(): void

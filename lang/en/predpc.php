@@ -19,6 +19,24 @@ declare(strict_types=1);
 */
 
 return [
+    // MoM of 27 November 2026, point 1.
+    'seniority' => [
+        'heading' => 'Seniority lists',
+        'help' => 'The seniority list of the post promoted to, and of each post promoted from (PDF, up to 10 MB). All are required before the Pre-DPC is submitted. The candidates read them in their login.',
+        'list' => 'List',
+        'post' => 'Post',
+        'file' => 'File',
+        'kind_to' => 'Post promoted to',
+        'kind_from' => 'Post promoted from',
+        'not_uploaded' => 'Not uploaded',
+        'upload' => 'Upload',
+        'replace' => 'Replace',
+        'no_posts' => 'Choose the Promotion To post and the Promotion From posts first.',
+        'file_required' => 'Choose the seniority list (PDF).',
+        'uploaded' => 'The seniority list of :post is uploaded.',
+        'missing_to' => 'Upload the seniority list of the post promoted to (:post) before submitting.',
+        'missing_from' => 'Upload the seniority list of the post promoted from (:post) before submitting.',
+    ],
     'declaration_required' => 'Tick the declaration to go on.',
     // Found before submission rather than when finalizing Vacancy Management (2026-11-03).
     'blockers' => [
@@ -41,6 +59,9 @@ return [
         'rules_document' => 'Adyatan Vibhagiy Bharti Niyam (PDF)',
         'rules_document_hint' => 'PDF, up to 10 MB.',
         'rules_document_current' => 'Uploaded:',
+        'rules_document_title' => 'Title of the Updated Recruitment Rules',
+        'rules_document_title_hint' => 'Required when the PDF is uploaded.',
+        'rules_document_title_required' => 'Give the title of the Updated Recruitment Rules PDF before submitting.',
         'all_fields_required' => 'Every field marked * is required.',
         'share_total_ok' => 'The feeder shares total 100% of the promotion quota.',
         'share_total_short' => 'The feeder shares total :total%. They must total exactly 100% — :short% is unaccounted for, so the proposal cannot be saved.',
@@ -56,9 +77,9 @@ return [
         'experience_unit_label' => '<label class="form-label" for="experience_unit">Unit <span class="text-danger">*</span></label>',
         'cr_channel_count' => 'Total no. of officers in the CR channel',
         'cr_channel_options' => [
-            1 => '1 — Reporting',
-            2 => '2 — Reporting, Reviewing',
-            3 => '3 — Reporting, Reviewing, Accepting',
+            1 => '1 — Officer 1',
+            2 => '2 — Officer 1, Officer 2',
+            3 => '3 — Officer 1, Officer 2, Officer 3',
         ],
         'government_order_number' => 'Adyatan Vibhagiy Bharti Niyam',
         'hint_from_post' => 'The post officers are promoted <strong>out of</strong>.',

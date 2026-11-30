@@ -289,6 +289,14 @@
                             {{ __('predpc.form.rules_document_hint') }}
                         </div>
                     </div>
+                    {{-- Its title (MoM of 27 November 2026, point 3). --}}
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label" for="rules_document_title">{{ __('predpc.form.rules_document_title') }}</label>
+                        <div class="form-text mt-0 mb-1">{{ __('predpc.form.rules_document_title_hint') }}</div>
+                        <input type="text" class="form-control @error('rules_document_title') is-invalid @enderror" id="rules_document_title" name="rules_document_title"
+                               maxlength="255" value="{{ old('rules_document_title', $proposal->rules_document_title) }}">
+                        @error('rules_document_title')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
                 </div>
                 <p class="text-muted small mb-0">
                     {{ __('predpc.form.both_are_required_before_the_proposal_can_be_sub') }}

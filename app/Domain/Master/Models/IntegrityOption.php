@@ -65,15 +65,15 @@ class IntegrityOption extends Model implements Auditable
     public const NOT_MENTIONED = 'not_mentioned';
 
     /**
-     * Whether the Department's letter is asked (2026-11-30): always for Not mentioned;
-     * for Certified or Not certified, only when the Department's decision says the
-     * opposite. An option recorded before the three (no `certification`) asks it with
+     * Whether the Department's letter is asked (MoM 27-11-2026, point 5): Certified
+     * decided Not certified, Not certified decided Certified, and Not mentioned decided
+     * Certified. No other combination asks it. An option recorded before the three (no `certification`) asks it with
      * its departmental view, as it did.
      */
     public function letterRequired(?string $departmentalView): bool
     {
         return match ($this->certification) {
-            self::NOT_MENTIONED => true,
+            self::NOT_MENTIONED => $departmentalView === 'certified',
             self::CERTIFIED => $departmentalView === 'not_certified',
             self::NOT_CERTIFIED => $departmentalView === 'certified',
             default => (bool) $this->needs_departmental_view,

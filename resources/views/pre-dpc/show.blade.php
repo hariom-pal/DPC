@@ -62,11 +62,12 @@
                         <dt class="col-sm-3">{{ __('predpc.form.rules_document') }}</dt>
                         <dd class="col-sm-9">
                             @if ($proposal->hasRulesDocument())
-                                <a href="{{ route('pre-dpc.rules-document', $proposal) }}">{{ $proposal->rules_document_name }}</a>
+                                <a href="{{ route('pre-dpc.rules-document', $proposal) }}">{{ $proposal->rules_document_title ?? $proposal->rules_document_name }}</a>
                             @else
                                 —
                             @endif
                         </dd>
+                        <dt class="col-sm-3">{{ __('predpc.form.rules_document_title') }}</dt><dd class="col-sm-9" data-rules-title>{{ $proposal->rules_document_title ?? '—' }}</dd>
                         @if ($proposal->parentVersion)
                             <dt class="col-sm-3">{{ __('predpc.show.amends') }}</dt>
                             <dd class="col-sm-9">
@@ -149,6 +150,8 @@
                     </dl>
                 </div>
             </div>
+
+            @include('pre-dpc._seniority-lists')
 
             {{-- The posts officers may be promoted from.
 

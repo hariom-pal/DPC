@@ -61,10 +61,9 @@
                                                             @endif
                                                         </div>
                                                         <div class="col-4 align-self-end"><button class="btn btn-primary btn-sm w-100">{{ __('cgpsc.allotments.index.allot') }}</button></div>
-                                                        <div class="col-12">
-                                                            <label class="form-label small mb-0">{{ __('cgpsc.allotments.index.complete_by') }}</label>
-                                                            <input type="date" name="complete_by" class="form-control form-control-sm"
-                                                                   title="{{ __('cgpsc.allotments.index.complete_by_hint') }}" required>
+                                                        {{-- One month, not chosen (MoM of 27 November 2026, point 7). --}}
+                                                        <div class="col-12 small text-muted" data-default-complete-by>
+                                                            {{ __('cgpsc.allotments.index.complete_by_default', ['date' => \App\Domain\Cgpsc\Requests\AllotDpcRequest::defaultCompleteBy()->format('d/m/Y')]) }}
                                                         </div>
                                                     </form>
                                                 @else
@@ -114,7 +113,9 @@
                                                             <div class="col-4"><button class="btn btn-outline-warning btn-sm w-100">{{ __('cgpsc.allotments.index.re_allot') }}</button></div>
                                                             <div class="col-12">
                                                                 <label class="form-label small mb-0">{{ __('cgpsc.allotments.index.complete_by') }}</label>
-                                                                <input type="date" name="complete_by" class="form-control form-control-sm" required>
+                                                                {{-- A calendar of the next month (MoM of 27 November 2026, point 7). --}}
+                                                                <input type="date" name="complete_by" class="form-control form-control-sm" required
+                                                                       min="{{ today()->toDateString() }}" max="{{ \App\Domain\Cgpsc\Requests\AllotDpcRequest::reallotmentLatest()->toDateString() }}">
                                                             </div>
                                                             <div class="col-12">
                                                                 <input type="text" name="reallotment_reason" class="form-control form-control-sm"

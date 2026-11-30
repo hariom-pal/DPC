@@ -46,6 +46,12 @@ class DpcProposalPolicy
             return true;
         }
 
+        // Its committee, once the DPC is allotted, reads what the Secretary reads (MoM
+        // of 27 November 2026, point 11).
+        if ($proposal->status !== DpcProposalStatus::Draft && app(CommitteeSittingService::class)->isSeatedOn($proposal, $user)) {
+            return true;
+        }
+
         return $this->allotments->isAllottedInAnyRole($user, $proposal);
     }
 
@@ -211,7 +217,7 @@ class DpcProposalPolicy
 
     /**
      * Send an accepted DPC back to the Secretary (2026-11-25): its DPC Chairman, at any
-     * time until the result is approved — say on a member's Disagree. It then goes the
+     * time until the result is approved — say on a member's Remark. It then goes the
      * way a rejected DPC goes: the Secretary marks, the AH opens, the AO corrects.
      */
     public function committeeReturn(User $user, DpcProposal $proposal): bool

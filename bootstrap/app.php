@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Middleware\ResolveActiveRole;
+use App\Http\Middleware\RoleOrCommitteeReader;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
@@ -52,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
+            // The proposal screens, readable by the DPC's committee (MoM 27-11-2026, point 11).
+            'role_or_committee_reader' => RoleOrCommitteeReader::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

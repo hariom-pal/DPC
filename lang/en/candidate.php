@@ -69,6 +69,9 @@ return [
             'not_promoted' => 'Not promoted',
             'view' => 'View record',
             'read_only' => 'Read only: nothing can be accepted or raised for this DPC here.',
+            'seniority_lists' => 'Seniority lists',
+            'seniority_to' => ':post (post promoted to)',
+            'seniority_from' => ':post (post promoted from)',
         ],
         'sections' => [
             'seniority' => 'Seniority, Basic Details & DPC Details',

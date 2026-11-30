@@ -75,7 +75,7 @@ final class CandidateSession
 
         return DpcEvaluationRow::query()->whereIn('id', array_map('intval', (array) $state['rows']))
             ->whereHas('proposal', fn ($q) => $q->whereIn('status', self::VISIBLE))
-            ->with(['proposal.department', 'proposal.promotionToPost', 'proposal.promotionFromPost'])
+            ->with(['proposal.department', 'proposal.promotionToPost', 'proposal.promotionFromPost', 'proposal.preDpcProposal.seniorityLists.post'])
             ->get()
             ->sortByDesc(fn (DpcEvaluationRow $row): string => sprintf('%04d-%010d', (int) $row->proposal->dpc_year, (int) $row->proposal->id))
             ->values();

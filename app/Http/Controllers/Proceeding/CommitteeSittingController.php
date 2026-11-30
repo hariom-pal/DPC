@@ -8,7 +8,6 @@ use App\Domain\Dpc\Models\DpcEvaluationRow;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Proceeding\Services\ChairmanSittingEdit;
 use App\Domain\Proceeding\Services\CommitteeSittingService;
-use App\Domain\Proceeding\Services\MemberViewService;
 use App\Domain\Proceeding\Services\SealedCoverService;
 use App\Domain\Proceeding\Services\SittingMeetingService;
 use App\Domain\Shared\Workflow\WorkflowException;
@@ -70,9 +69,12 @@ class CommitteeSittingController extends Controller
             // What this member's one Agree would still cover, and whether they may give it now (2026-11-25).
             'awaitingAgree' => app(SittingMeetingService::class)->candidatesAwaitingOk($dpcProposal, (int) $request->user()->id),
             'agreeRefusal' => app(SittingMeetingService::class)->okRefusal($dpcProposal),
-            // The Disagrees and their remarks: the DPC Chairman's alone to read.
-            'disagreements' => app(SealedCoverService::class)->isDpcChairman($dpcProposal, $request->user())
-                ? app(SittingMeetingService::class)->disagreements($dpcProposal) : collect(),
+            // The Remarks (MoM 27-11-2026, point 8): every member reads every member's;
+            // and whether Remarks are still open.
+            'remarks' => app(SittingMeetingService::class)->remarks($dpcProposal),
+            'remarkRefusal' => app(SittingMeetingService::class)->remarkRefusal($dpcProposal),
+            'remarkClosesAt' => app(SittingMeetingService::class)->remarkClosesAt($dpcProposal),
+            'isDpcChairman' => app(SealedCoverService::class)->isDpcChairman($dpcProposal, $request->user()),
         ]);
     }
 
@@ -106,12 +108,13 @@ class CommitteeSittingController extends Controller
             'result' => $this->sittings->resultFor($dpcProposal, $row),
 
             'schedule' => $this->sittings->schedule($dpcProposal),
-            // Each member's Agree on this record (2026-11-18), and the Disagrees with their
-            // remarks — the DPC Chairman's alone to read (2026-11-25).
+            // Each member's Agree on this record (2026-11-18), and the Remarks (MoM 27-11-2026).
             'reviews' => app(SittingMeetingService::class)->reviews($dpcProposal)->get($row->id, collect()),
             'agreeRefusal' => app(SittingMeetingService::class)->okRefusal($dpcProposal),
-            'disagreements' => app(SealedCoverService::class)->isDpcChairman($dpcProposal, $request->user())
-                ? app(SittingMeetingService::class)->disagreements($dpcProposal)->get($row->id, collect()) : collect(),
+            'remarks' => app(SittingMeetingService::class)->remarks($dpcProposal)->get($row->id, collect()),
+            'remarkRefusal' => app(SittingMeetingService::class)->remarkRefusal($dpcProposal),
+            'remarkClosesAt' => app(SittingMeetingService::class)->remarkClosesAt($dpcProposal),
+            'isDpcChairman' => app(SealedCoverService::class)->isDpcChairman($dpcProposal, $request->user()),
             // The DPC Chairman's grading changes, with their reasons (2026-11-22).
             'gradeChanges' => app(ChairmanSittingEdit::class)->gradeChanges($row->setRelation('proposal', $dpcProposal)),
         ]);
@@ -132,23 +135,6 @@ class CommitteeSittingController extends Controller
         }
 
         return back()->with('status', __('proceeding.sitting.meeting_started'));
-    }
-
-    /**
-     * Open the DPC to the committee members (2026-11-24): its DPC Chairman alone, while
-     * it is still closed to them.
-     */
-    public function activateMemberView(Request $request, DpcProposal $dpcProposal): RedirectResponse
-    {
-        $this->assertSeated($request, $dpcProposal);
-
-        try {
-            app(MemberViewService::class)->activate($dpcProposal, $request->user());
-        } catch (WorkflowException $e) {
-            return back()->withErrors(['member_view' => $e->getMessage()]);
-        }
-
-        return back()->with('status', __('proceeding.member_view.activated'));
     }
 
     /**
@@ -191,26 +177,26 @@ class CommitteeSittingController extends Controller
     }
 
     /**
-     * This member disagrees on one candidate, with a remark for the DPC Chairman
-     * (2026-11-25). The remark has no length limit, by instruction.
+     * This member's Remark on one candidate, for the DPC Chairman (MoM of 27 November
+     * 2026, point 8). No length limit, by instruction.
      */
-    public function disagree(Request $request, DpcProposal $dpcProposal, DpcEvaluationRow $row): RedirectResponse
+    public function remark(Request $request, DpcProposal $dpcProposal, DpcEvaluationRow $row): RedirectResponse
     {
         $this->assertSeated($request, $dpcProposal);
         $this->assertBelongs($dpcProposal, $row);
 
         $data = $request->validate(
             ['remarks' => ['required', 'string']],
-            ['remarks.required' => __('proceeding.sitting.disagree_remark_required')],
+            ['remarks.required' => __('proceeding.sitting.remark_required')],
         );
 
         try {
-            app(SittingMeetingService::class)->disagree($dpcProposal, $row, $request->user(), (string) $data['remarks']);
+            app(SittingMeetingService::class)->remark($dpcProposal, $row, $request->user(), (string) $data['remarks']);
         } catch (WorkflowException $e) {
-            return back()->withErrors(['ok' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['remarks' => $e->getMessage()]);
         }
 
-        return back()->with('status', __('proceeding.sitting.disagree_recorded', ['name' => $row->name]));
+        return back()->with('status', __('proceeding.sitting.remark_recorded', ['name' => $row->name]));
     }
 
     private function assertSeated(Request $request, DpcProposal $proposal): void

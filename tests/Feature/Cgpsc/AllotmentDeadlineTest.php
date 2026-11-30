@@ -20,6 +20,7 @@ use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\Concerns\SeatsDpcCommittees;
 use Tests\TestCase;
@@ -111,41 +112,66 @@ class AllotmentDeadlineTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * Allot, then — for the scenarios about a deadline — set the allotment's date as
+     * the test needs it. The form does not choose it since the MoM of 27 November 2026
+     * (point 7: one month by default).
+     */
     private function allot(?string $completeBy = '2026-09-30', ?User $to = null): TestResponse
     {
-        return $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), array_filter([
+        $response = $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), array_filter([
             'allotted_to' => ($to ?? $this->memberOne)->id,
             'dpc_chairman_member_id' => $this->presidingSeatId($this->proposal),
-            'complete_by' => $completeBy,
         ]));
+
+        if ($completeBy !== null) {
+            DB::table('dpc_allotments')->where('dpc_proposal_id', $this->proposal->id)->whereNull('superseded_by_id')->whereNull('returned_at')->update(['complete_by' => $completeBy]);
+        }
+
+        return $response;
     }
 
     // -------------------------------------------------------------- the deadline
 
-    public function test_the_completion_date_is_required(): void
+    /** MoM of 27 November 2026, point 7: one month by default, with no date to choose. */
+    public function test_an_allotment_runs_for_one_month_and_its_date_is_not_chosen(): void
     {
-        $this->allot(completeBy: null)->assertSessionHasErrors('complete_by');
-
+        $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
+            'allotted_to' => $this->memberOne->id,
+            'complete_by' => '2026-09-30',
+        ])->assertSessionHasErrors('complete_by');
         $this->assertSame(0, DpcAllotment::query()->count());
-    }
 
-    public function test_the_completion_date_is_recorded_alongside_the_allotment_date(): void
-    {
-        $this->allot()->assertSessionHasNoErrors();
+        $this->actingAs($this->chairman)->get(route('cgpsc.allotments.index'))->assertOk()
+            ->assertSee('data-default-complete-by', false)->assertSee('01/08/2026');
+
+        $this->allot(completeBy: null)->assertSessionHasNoErrors();
 
         $allotment = DpcAllotment::query()->sole();
-
-        $this->assertSame('30-09-2026', $allotment->complete_by?->format('d-m-Y'));
+        $this->assertSame('01-08-2026', $allotment->complete_by?->format('d-m-Y'));
         $this->assertNotNull($allotment->allotted_at);
         $this->assertNull($allotment->returned_at);
     }
 
-    public function test_a_completion_date_in_the_past_is_refused(): void
+    /** MoM of 27 November 2026, point 7: a re-allotment's calendar is the next month. */
+    public function test_a_re_allotment_date_falls_within_the_next_month(): void
     {
-        // An allotment overdue the moment it is made tells the member nothing and
-        // would be swept straight back, producing a loop nobody asked for.
-        $this->allot(completeBy: Carbon::yesterday()->toDateString())
-            ->assertSessionHasErrors('complete_by');
+        $this->allot()->assertSessionHasNoErrors();
+        $reallot = fn (string $date) => $this->actingAs($this->chairman)->post(route('cgpsc.allotments.reallot', $this->proposal), [
+            'allotted_to' => $this->memberTwo->id,
+            'complete_by' => $date,
+            'reallotment_reason' => 'On leave.',
+        ]);
+
+        // Not in the past (an allotment overdue the moment it is made would be swept straight back),
+        $reallot(Carbon::yesterday()->toDateString())->assertSessionHasErrors('complete_by');
+        // nor beyond the next month.
+        $reallot('2026-08-02')->assertSessionHasErrors('complete_by');
+        $this->actingAs($this->chairman)->get(route('cgpsc.allotments.index'))->assertOk()
+            ->assertSee('min="2026-07-01" max="2026-08-01"', false);
+
+        $reallot('2026-08-01')->assertSessionHasNoErrors();
+        $this->assertSame('01-08-2026', DpcAllotment::query()->current()->sole()->complete_by?->format('d-m-Y'));
     }
 
     public function test_the_deadline_cannot_be_edited_afterwards(): void
@@ -180,7 +206,6 @@ class AllotmentDeadlineTest extends TestCase
 
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-09-30',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(1, DpcAllotment::query()->count());
@@ -199,7 +224,7 @@ class AllotmentDeadlineTest extends TestCase
         // allot"; the service answers "may they allot *this* one".
         $this->actingAs($this->memberTwo)->post(route('cgpsc.allotments.reallot', $this->proposal), [
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-09-30',
+            'complete_by' => '2026-07-30',
             'reallotment_reason' => 'Handing over.',
         ])->assertSessionHasNoErrors();
 
@@ -217,7 +242,6 @@ class AllotmentDeadlineTest extends TestCase
 
         $this->actingAs($other)->post(route('cgpsc.allotments.store', $this->proposal), [
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-09-30',
         ])->assertSessionHasErrors('allotment');
 
         $this->assertSame(0, DpcAllotment::query()->count());
@@ -237,7 +261,6 @@ class AllotmentDeadlineTest extends TestCase
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $second), [
             'dpc_chairman_member_id' => $this->presidingSeatId($second),
             'allotted_to' => $this->memberOne->id,
-            'complete_by' => '2026-10-31',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(2, DpcAllotment::query()->where('allotted_to', $this->memberOne->id)->count());
@@ -271,7 +294,6 @@ class AllotmentDeadlineTest extends TestCase
         $this->actingAs($this->chairman)->post(route('cgpsc.allotments.store', $this->proposal), [
             'dpc_chairman_member_id' => $this->presidingSeatId($this->proposal),
             'allotted_to' => $this->memberTwo->id,
-            'complete_by' => '2026-12-31',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(2, DpcAllotment::query()->count());

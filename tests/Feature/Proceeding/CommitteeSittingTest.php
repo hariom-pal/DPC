@@ -13,6 +13,7 @@ use App\Domain\Dpc\Services\DpcRevisionService;
 use App\Domain\Dpc\Services\DpcStageService;
 use App\Domain\Proceeding\Enums\CorrectableField;
 use App\Domain\Proceeding\Models\DpcCandidateReview;
+use App\Domain\Proceeding\Models\DpcMemberRemark;
 use App\Domain\Proceeding\Models\DpcSittingMeeting;
 use App\Domain\Proceeding\Services\CalculationGate;
 use App\Domain\Proceeding\Services\ChairmanSittingEdit;
@@ -273,7 +274,7 @@ final class CommitteeSittingTest extends TestCase
             ->assertSee((string) $orphanYear);
     }
 
-    // --------------------------------- the meeting, and each member's Agree / Disagree
+    // ------------------------------------ the meeting, and each member's Agree / Remark
 
     /**
      * 2026-11-25: a member agrees once with the whole DPC — no OK, and no Agree, candidate
@@ -291,7 +292,7 @@ final class CommitteeSittingTest extends TestCase
             ->assertDontSee('id="record-agree"', false)->assertSee(__('proceeding.sitting.agree_on_list'))
             ->assertDontSee(__('proceeding.sitting.call'))->assertDontSee(__('proceeding.sitting.waiting_badge'));
         $this->get(route('sitting.show', $this->proposal))->assertOk()->assertSee('id="record-agree"', false)
-            ->assertDontSee('data-disagree-form', false);
+            ->assertDontSee('data-remark-form', false);
 
         $this->post(route('sitting.agree', $this->proposal))->assertSessionHas('status', __('proceeding.sitting.agree_recorded', ['count' => $candidates]));
         $this->assertSame($candidates, DpcCandidateReview::query()->where('user_id', $member->id)->count(), 'One Agree, every candidate.');
@@ -301,10 +302,9 @@ final class CommitteeSittingTest extends TestCase
         $this->post(route('sitting.agree', $this->proposal))->assertSessionHasErrors(['ok' => __('proceeding.sitting.already_agreed')]);
         $this->assertSame($candidates, DpcCandidateReview::query()->where('user_id', $member->id)->count());
 
-        // Agreed: the Agree button is gone, and each candidate now offers only Disagree.
+        // Agreed: the Agree button is gone.
         $this->get(route('sitting.show', $this->proposal))->assertSee('id="agreed-badge"', false)->assertDontSee('id="record-agree"', false)
-            ->assertSee('data-disagree-form="'.$row->id.'"', false)->assertSee('data-my-state="agreed"', false);
-        $this->get(route('sitting.candidate', [$this->proposal, $row]))->assertSee('data-disagree-form="'.$row->id.'"', false);
+            ->assertSee('data-my-state="agreed"', false);
 
         // Nobody off the committee records one.
         $this->actingAs(User::factory()->create())->post(route('sitting.agree', $this->proposal))->assertForbidden();
@@ -312,53 +312,60 @@ final class CommitteeSittingTest extends TestCase
     }
 
     /**
-     * 2026-11-25: after the Agree, a member disagrees on any candidate with a remark of
-     * any length; once, never withdrawn; read by the DPC Chairman alone. A Disagree does
-     * not hold up Calculate — the DPC Chairman decides what to do with it.
+     * MoM of 27 November 2026, point 8: Disagree is now a Remark. A member gives it on any
+     * candidate, without an Agree first, until 24 hours before the sitting; any length;
+     * more than one; read by every member of the committee. It never holds the DPC up.
      */
-    public function test_a_member_disagrees_on_a_candidate_with_a_remark_for_the_dpc_chairman(): void
+    public function test_a_member_gives_a_remark_for_the_dpc_chairman_until_24_hours_before_the_sitting(): void
     {
-        Carbon::setTestNow($this->atTheSitting());
+        $sitting = $this->atTheSitting();
+        Carbon::setTestNow($sitting->copy()->subDays(2));
         $member = $this->seatedMember();
         $other = User::factory()->create(['name' => 'Shri Other Member']);
         $this->seatAccountOnCommittee($this->proposal, $other);
         $row = $this->firstCandidate();
         $remark = 'The 2024 CR is not on the file. '.str_repeat('विस्तृत टिप्पणी। ', 800);
 
-        // Not before the Agree.
-        $this->actingAs($member)->post(route('sitting.candidate.disagree', [$this->proposal, $row]), ['remarks' => 'x'])
-            ->assertSessionHasErrors(['ok' => __('proceeding.sitting.agree_first')]);
-
-        $this->post(route('sitting.agree', $this->proposal));
+        // Before the sitting, with no Agree: the Remark is open.
+        $this->actingAs($member)->get(route('sitting.show', $this->proposal))->assertOk()
+            ->assertSee('data-remark-form="'.$row->id.'"', false)
+            ->assertSee(__('proceeding.sitting.remark_open_until', ['when' => $sitting->copy()->subDay()->format('d-m-Y H:i')]));
 
         // The remark is required — and has no length limit.
-        $this->post(route('sitting.candidate.disagree', [$this->proposal, $row]), ['remarks' => '  '])->assertSessionHasErrors('remarks');
-        $this->post(route('sitting.candidate.disagree', [$this->proposal, $row]), ['remarks' => $remark])
-            ->assertSessionHas('status', __('proceeding.sitting.disagree_recorded', ['name' => $row->name]));
+        $this->post(route('sitting.candidate.remark', [$this->proposal, $row]), ['remarks' => '  '])->assertSessionHasErrors('remarks');
+        $this->post(route('sitting.candidate.remark', [$this->proposal, $row]), ['remarks' => $remark])
+            ->assertSessionHas('status', __('proceeding.sitting.remark_recorded', ['name' => $row->name]));
+        $this->assertSame(trim($remark), DpcMemberRemark::query()->sole()->remarks, 'Kept whole, however long.');
 
-        $review = DpcCandidateReview::query()->where('user_id', $member->id)->where('dpc_evaluation_row_id', $row->id)->sole();
-        $this->assertNotNull($review->disagreed_at);
-        $this->assertSame(trim($remark), $review->disagree_remarks, 'Kept whole, however long.');
+        // A second one is added, not written over; no Agree is made of it.
+        $this->post(route('sitting.candidate.remark', [$this->proposal, $row]), ['remarks' => 'One more point.'])->assertSessionHasNoErrors();
+        $this->assertSame(2, DpcMemberRemark::query()->where('user_id', $member->id)->count());
+        $this->assertSame(0, DpcCandidateReview::query()->count());
 
-        // Once, and never withdrawn or changed.
-        $this->post(route('sitting.candidate.disagree', [$this->proposal, $row]), ['remarks' => 'Changed my mind.'])
-            ->assertSessionHasErrors(['ok' => __('proceeding.sitting.already_disagreed')]);
-        $this->assertSame(trim($remark), $review->fresh()->disagree_remarks);
-
-        // The member sees their own; the remark stays off the timeline.
-        $this->get(route('sitting.show', $this->proposal))->assertSee('data-my-state="disagreed"', false)->assertDontSee('data-disagree-form="'.$row->id.'"', false);
-        $this->assertSame(1, ActivityTimeline::query()->where('event', 'dpc_sitting.candidate_disagreed')->count());
+        // The member sees their own; the timeline says one was given, not what it says.
+        $this->get(route('sitting.show', $this->proposal))->assertSee('data-remark="'.$row->id.'"', false)->assertSee('One more point.');
+        $this->assertSame(2, ActivityTimeline::query()->where('event', 'dpc_sitting.candidate_remark')->count());
         $this->assertFalse(ActivityTimeline::query()->where('description', 'like', '%2024 CR is not on the file%')->exists());
 
-        // Another member does not read it; the DPC Chairman does, on the list and the record.
-        $this->actingAs($other)->get(route('sitting.show', $this->proposal))->assertDontSee('2024 CR is not on the file')->assertDontSee('data-disagreement=', false);
-        $this->get(route('sitting.candidate', [$this->proposal, $row]))->assertDontSee('2024 CR is not on the file');
+        // Every member reads it; the DPC Chairman too, and is not offered the form. Nobody
+        // off the committee does.
+        $this->actingAs($other)->get(route('sitting.show', $this->proposal))->assertSee('2024 CR is not on the file')->assertSee('data-remark="'.$row->id.'"', false);
+        $this->actingAs(User::factory()->create())->get(route('sitting.show', $this->proposal))->assertForbidden();
         $this->memberOne->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();
-        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertSee('data-disagreement="'.$row->id.'"', false)->assertSee('2024 CR is not on the file');
-        $this->get(route('sitting.candidate', [$this->proposal, $row]))->assertSee('id="candidate-disagreements"', false)->assertSee('2024 CR is not on the file');
+        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertSee('data-remark="'.$row->id.'"', false)
+            ->assertSee('2024 CR is not on the file')->assertDontSee('data-remark-form=', false);
+        $this->get(route('sitting.candidate', [$this->proposal, $row]))->assertSee('id="candidate-remarks"', false)->assertSee('2024 CR is not on the file');
 
-        // A Disagree is not an Agree still awaited: it does not hold up Calculate.
-        $this->assertNotContains($member->id, array_column(app(CalculationGate::class)->pendingMembers($this->proposal->fresh()), 'user_id'));
+        // It does not hold up the DPC: the member still owes only their Agree.
+        $this->assertContains($member->id, array_column(app(CalculationGate::class)->pendingMembers($this->proposal->fresh()), 'user_id'));
+
+        // From 24 hours before the sitting, Remarks are closed.
+        Carbon::setTestNow($sitting->copy()->subDay());
+        $closed = __('proceeding.sitting.remark_closed', ['when' => $sitting->copy()->subDay()->format('d-m-Y H:i')]);
+        $this->actingAs($member)->post(route('sitting.candidate.remark', [$this->proposal, $row]), ['remarks' => 'Late.'])
+            ->assertSessionHasErrors(['remarks' => $closed]);
+        $this->get(route('sitting.show', $this->proposal))->assertDontSee('data-remark-form=', false)->assertSee($closed);
+        $this->assertSame(2, DpcMemberRemark::query()->count());
     }
 
     /**
@@ -454,7 +461,6 @@ final class CommitteeSittingTest extends TestCase
         Carbon::setTestNow($this->atTheSitting());
         DpcCommitteeDecision::query()->delete();
         $this->post(route('sitting.agree', $this->proposal))->assertSessionHasErrors(['ok' => __('proceeding.sitting.ok_after_accept')]);
-        $this->post(route('sitting.candidate.disagree', [$this->proposal, $row]), ['remarks' => 'x'])->assertSessionHasErrors(['ok' => __('proceeding.sitting.ok_after_accept')]);
         $this->assertSame(0, DpcCandidateReview::query()->count());
 
         // Accepted: the Agree is taken.
@@ -506,7 +512,8 @@ final class CommitteeSittingTest extends TestCase
         // The day before: not even the DPC Chairman.
         Carbon::setTestNow($this->atTheSitting()->copy()->subDay());
         $this->actingAs($this->memberOne)->get(route('sitting.candidate', [$this->proposal, $row]))->assertOk()->assertDontSee('id="chairman-edit-link"', false);
-        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $row]))->assertForbidden();
+        // The record is read, as the Secretary reads it (MoM 27-11-2026, point 11); not edited.
+        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $row]))->assertOk();
         $this->put(route('dpc-proposals.employees.basic', [$this->proposal, $row]), $basic)->assertForbidden();
 
         // At the sitting: a member agrees, then the DPC Chairman edits.
@@ -525,7 +532,8 @@ final class CommitteeSittingTest extends TestCase
 
         // Any other member: no edit.
         $this->actingAs($member)->get(route('sitting.candidate', [$this->proposal, $row]))->assertDontSee('id="chairman-edit-link"', false);
-        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $row]))->assertForbidden();
+        // The record is read, as the Secretary reads it (MoM 27-11-2026, point 11); not edited.
+        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $row]))->assertOk();
         $this->put(route('dpc-proposals.employees.basic', [$this->proposal, $row]), $basic)->assertForbidden();
 
         // Not once the DPC Chairman's Accept is gone (a rejection reopens the department's correction instead).

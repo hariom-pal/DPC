@@ -14,6 +14,8 @@ use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Eligibility\Enums\ListType;
 use App\Domain\Eligibility\Models\DpcCalculationResult;
 use App\Domain\Eligibility\Models\DpcCalculationRun;
+use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\Proceeding\Enums\DpcProceedingStatus;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Signature\Models\SignatureAttempt;
@@ -21,6 +23,7 @@ use App\Enums\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Feature\CandidateVerification\Concerns\BuildsVerification;
 use Tests\TestCase;
@@ -73,6 +76,45 @@ class CandidatePortalAccessTest extends TestCase
         // Without a number entered first: back to the start.
         $this->app['session.store']->flush();
         $this->post(route('candidate-verification.code.resend'))->assertRedirect(route('candidate-verification.login'));
+    }
+
+    /**
+     * MoM of 27 November 2026, point 1: the seniority lists the Department uploaded on
+     * the Pre-DPC are linked in the candidate's login — for their own DPC only.
+     */
+    public function test_the_candidate_sees_the_seniority_lists_of_their_dpc(): void
+    {
+        $this->autoSeniorityLists = false;
+        Storage::disk('local')->put('pre-dpc-seniority/to.pdf', '%PDF-1.4 to');
+        $preDpcId = $this->proposal->pre_dpc_proposal_id ?? PreDpcProposal::query()->where('department_id', $this->proposal->department_id)->value('id');
+        $this->assertNotNull($preDpcId);
+        DB::table('dpc_proposals')->where('id', $this->proposal->id)->update(['pre_dpc_proposal_id' => $preDpcId]);
+        PreDpcSeniorityList::query()->where('pre_dpc_proposal_id', $preDpcId)->delete();
+        $list = PreDpcSeniorityList::query()->create([
+            'pre_dpc_proposal_id' => $preDpcId, 'kind' => 'to', 'department_post_id' => $this->proposal->promotion_to_post_id,
+            'disk' => 'local', 'path' => 'pre-dpc-seniority/to.pdf', 'original_name' => 'seniority-to.pdf', 'sha256' => hash('sha256', '%PDF-1.4 to'),
+        ]);
+        $foreign = PreDpcSeniorityList::query()->create([
+            'pre_dpc_proposal_id' => PreDpcProposal::query()->create([
+                'department_id' => $this->proposal->department_id, 'promotion_to_post_id' => $this->proposal->promotion_to_post_id,
+                'dpc_year' => 2019, 'status' => 'draft', 'version' => 1, 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
+            ])->id,
+            'kind' => 'to', 'department_post_id' => $this->proposal->promotion_to_post_id,
+            'disk' => 'local', 'path' => 'pre-dpc-seniority/to.pdf', 'original_name' => 'other.pdf', 'sha256' => hash('sha256', 'x'),
+        ]);
+
+        $this->approveByAh()->assertSessionHasNoErrors();
+        $this->toSignIn(1);
+        Carbon::setTestNow(now()->addMinutes(2));
+        $this->post(route('candidate-verification.sign-in.store'), ['decision' => 'sign', 'name' => $this->row(1)->name]);
+
+        $this->get(route('candidate-verification.dashboard'))->assertOk()
+            ->assertSee('data-seniority-link="to"', false)->assertDontSee('data-seniority-link="from"', false)
+            ->assertSee(__('candidate.verification.dashboard.seniority_lists'));
+        $this->get(route('candidate-verification.seniority-list', [$this->row(1)->id, $list->id]))->assertOk();
+        // Another Pre-DPC's list: 404. Another officer's DPC row: 404.
+        $this->get(route('candidate-verification.seniority-list', [$this->row(1)->id, $foreign->id]))->assertNotFound();
+        $this->get(route('candidate-verification.seniority-list', [$this->row(2)->id, $list->id]))->assertNotFound();
     }
 
     public function test_the_portal_opens_only_after_the_esign_matches_the_name(): void

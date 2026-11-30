@@ -812,7 +812,7 @@ return [
         'view_label' => 'Ask for the Final Departmental View Regarding Integrity',
         'view_help' => 'For an answer that does not settle Integrity by itself. The department records Integrity Certified (Fit) or Integrity Not Certified (Unfit) with a document, and that view decides; Fit/Unfit above is then not used.',
         'certification_label' => 'Which integrity answer this is',
-        'certification_help' => 'Certified, Not certified or Not mentioned. The Department\'s letter is asked for Not mentioned, and when the Department\'s decision says the opposite of the CR.',
+        'certification_help' => 'Certified, Not certified or Not mentioned. The Department\'s letter is asked when its decision says the opposite of the CR, and for Not mentioned decided Certified.',
         'certifications' => [
             'certified' => 'Certified',
             'not_certified' => 'Not certified',

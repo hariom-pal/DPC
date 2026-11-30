@@ -13,6 +13,7 @@ use App\Domain\Master\Services\PostAttributeResolver;
 use App\Domain\Master\Services\PostAttributes;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\PreDpc\Requests\ReturnPreDpcProposalRequest;
 use App\Domain\PreDpc\Requests\SavePreDpcProposalRequest;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
@@ -23,6 +24,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PreDpcProposalController extends Controller
@@ -71,7 +73,7 @@ class PreDpcProposalController extends Controller
     {
         $this->authorize('update', $preDpc);
 
-        $this->service->updateDraft($preDpc, $request->safe()->except(['rules_document', 'declaration']));
+        $this->service->updateDraft($preDpc, $request->safe()->except(['rules_document', 'rules_document_title', 'declaration']));
 
         // Who declared the proposal prepared to the Bharti Niyam, and when (2026-10-30).
         $preDpc->forceFill(['prepared_declaration_at' => now(), 'prepared_declaration_by' => $request->user()?->id])->save();
@@ -84,6 +86,10 @@ class PreDpcProposalController extends Controller
                 'rules_document_name' => $stored['document_name'], 'rules_document_sha256' => $stored['document_sha256'],
             ])->save();
         }
+
+        // Its title (MoM of 27 November 2026, point 3).
+        $title = trim((string) $request->validated('rules_document_title', ''));
+        $preDpc->forceFill(['rules_document_title' => $title === '' ? null : $title])->save();
 
         // The Department Admin goes on to the last step — the AO and AH — while the
         // Pre-DPC has none (2026-10-28).
@@ -102,6 +108,43 @@ class PreDpcProposalController extends Controller
         $this->authorize('view', $preDpc);
 
         return app(SupportingDocumentStore::class)->download($preDpc->rules_document_disk, $preDpc->rules_document_path, $preDpc->rules_document_name);
+    }
+
+    /**
+     * Upload the seniority list of one post (MoM of 27 November 2026, point 1): the post
+     * promoted to, or one post promoted from. Replaces any earlier list of that post.
+     */
+    public function uploadSeniorityList(Request $request, PreDpcProposal $preDpc): RedirectResponse
+    {
+        $this->authorize('update', $preDpc);
+
+        $data = $request->validate([
+            'kind' => ['required', Rule::in([PreDpcSeniorityList::TO, PreDpcSeniorityList::FROM])],
+            'department_post_id' => ['required', 'integer'],
+            'seniority_list' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'extensions:pdf', 'max:10240'],
+        ], ['seniority_list.required' => __('predpc.seniority.file_required')]);
+
+        // Only a post this Pre-DPC requires a list of.
+        $required = collect($preDpc->requiredSeniorityLists())
+            ->first(fn (array $r): bool => $r['kind'] === $data['kind'] && (int) $r['post']->id === (int) $data['department_post_id']);
+        abort_if($required === null, 422);
+
+        $stored = app(SupportingDocumentStore::class)->store($request->file('seniority_list'), 'pre-dpc-seniority');
+        PreDpcSeniorityList::query()->updateOrCreate(
+            ['pre_dpc_proposal_id' => $preDpc->id, 'kind' => $data['kind'], 'department_post_id' => (int) $data['department_post_id']],
+            ['disk' => $stored['document_disk'], 'path' => $stored['document_path'], 'original_name' => $stored['document_name'], 'sha256' => $stored['document_sha256'], 'uploaded_by' => $request->user()?->id],
+        );
+
+        return redirect()->to(route('pre-dpc.show', $preDpc).'#seniority-lists')->with('status', __('predpc.seniority.uploaded', ['post' => $required['post']->name]));
+    }
+
+    /** One seniority list (MoM of 27 November 2026, point 1), to whoever may read the Pre-DPC. */
+    public function seniorityList(PreDpcProposal $preDpc, PreDpcSeniorityList $list): StreamedResponse
+    {
+        $this->authorize('view', $preDpc);
+        abort_unless((int) $list->pre_dpc_proposal_id === (int) $preDpc->id, 404);
+
+        return app(SupportingDocumentStore::class)->download($list->disk, $list->path, $list->original_name);
     }
 
     public function show(Request $request, PreDpcProposal $preDpc): View

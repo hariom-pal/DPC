@@ -17,6 +17,24 @@ declare(strict_types=1);
 */
 
 return [
+    // MoM of 27 November 2026, point 1.
+    'seniority' => [
+        'heading' => 'वरिष्ठता सूचियाँ',
+        'help' => 'जिस पद पर पदोन्नति होनी है उसकी, तथा जिस प्रत्येक पद से पदोन्नति होनी है उसकी वरिष्ठता सूची (PDF, अधिकतम 10 MB)। प्रस्तुत करने से पहले सभी अनिवार्य हैं। अभ्यर्थी इन्हें अपने लॉगिन में देखते हैं।',
+        'list' => 'सूची',
+        'post' => 'पद',
+        'file' => 'फ़ाइल',
+        'kind_to' => 'जिस पद पर पदोन्नति',
+        'kind_from' => 'जिस पद से पदोन्नति',
+        'not_uploaded' => 'अपलोड नहीं',
+        'upload' => 'अपलोड करें',
+        'replace' => 'बदलें',
+        'no_posts' => 'पहले पदोन्नति-पश्चात पद और पदोन्नति-पूर्व पद चुनें।',
+        'file_required' => 'वरिष्ठता सूची (PDF) चुनें।',
+        'uploaded' => ':post की वरिष्ठता सूची अपलोड हो गई।',
+        'missing_to' => 'प्रस्तुत करने से पहले जिस पद पर पदोन्नति होनी है (:post), उसकी वरिष्ठता सूची अपलोड करें।',
+        'missing_from' => 'प्रस्तुत करने से पहले जिस पद से पदोन्नति होनी है (:post), उसकी वरिष्ठता सूची अपलोड करें।',
+    ],
     'declaration_required' => 'आगे बढ़ने हेतु घोषणा पर टिक करें।',
     // Found before submission rather than when finalizing Vacancy Management (2026-11-03).
     'blockers' => [
@@ -39,6 +57,9 @@ return [
         'rules_document' => 'अद्यतन विभागीय भर्ती नियम (PDF)',
         'rules_document_hint' => 'PDF, अधिकतम 10 MB।',
         'rules_document_current' => 'अपलोड किया गया:',
+        'rules_document_title' => 'अद्यतन भर्ती नियम का शीर्षक',
+        'rules_document_title_hint' => 'PDF अपलोड होने पर अनिवार्य।',
+        'rules_document_title_required' => 'प्रस्तुत करने से पहले अद्यतन भर्ती नियम PDF का शीर्षक दें।',
         'all_fields_required' => '* चिह्नित प्रत्येक फ़ील्ड आवश्यक है।',
         'share_total_ok' => 'फीडर पदों का अंश पदोन्नति कोटे का पूर्ण 100% है।',
         'share_total_short' => 'फीडर पदों का अंश :total% है। यह ठीक 100% होना चाहिए — :short% शेष है, अतः प्रस्ताव सहेजा नहीं जा सकता।',
@@ -54,9 +75,9 @@ return [
         'experience_unit_label' => '<label class="form-label" for="experience_unit">इकाई <span class="text-danger">*</span></label>',
         'cr_channel_count' => 'सीआर चैनल में अधिकारियों की कुल संख्या',
         'cr_channel_options' => [
-            1 => '1 — प्रतिवेदक',
-            2 => '2 — प्रतिवेदक, समीक्षक',
-            3 => '3 — प्रतिवेदक, समीक्षक, स्वीकारकर्ता',
+            1 => '1 — अधिकारी 1',
+            2 => '2 — अधिकारी 1, अधिकारी 2',
+            3 => '3 — अधिकारी 1, अधिकारी 2, अधिकारी 3',
         ],
         'government_order_number' => 'अद्यतन विभागीय भर्ती नियम',
         'hint_from_post' => 'वह पद जिससे अधिकारियों की पदोन्नति <strong>होती है</strong>।',

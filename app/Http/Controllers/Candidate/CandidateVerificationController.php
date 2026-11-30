@@ -19,6 +19,7 @@ use App\Domain\CandidateVerification\Services\CandidateSession;
 use App\Domain\CandidateVerification\Services\CandidateSignIn;
 use App\Domain\CandidateVerification\Services\CandidateVerificationService;
 use App\Domain\Dpc\Models\DpcEvaluationRow;
+use App\Domain\Identity\Services\SupportingDocumentStore;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Enums\Feature;
 use App\Http\Controllers\Controller;
@@ -399,6 +400,23 @@ class CandidateVerificationController extends Controller
         abort_if($grievance === null || ! Storage::disk($grievance->disk)->exists($grievance->path), 404);
 
         return Storage::disk($grievance->disk)->download($grievance->path, $grievance->original_name);
+    }
+
+    /**
+     * One seniority list of a DPC of the candidate's own (MoM of 27 November 2026,
+     * point 1). Another officer's DPC, or another Pre-DPC's list, is a 404.
+     */
+    public function seniorityList(Request $request, int $row, int $list): StreamedResponse|RedirectResponse
+    {
+        $rows = $this->session->rows($request);
+        if ($rows === null) {
+            return $this->expired();
+        }
+
+        $seniorityList = $rows->firstWhere('id', $row)?->proposal?->preDpcProposal?->seniorityLists->firstWhere('id', $list);
+        abort_if($seniorityList === null, 404);
+
+        return app(SupportingDocumentStore::class)->download($seniorityList->disk, $seniorityList->path, $seniorityList->original_name);
     }
 
     public function review(Request $request, string $participant): View|RedirectResponse

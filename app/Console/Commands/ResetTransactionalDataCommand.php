@@ -84,6 +84,8 @@ class ResetTransactionalDataCommand extends Command
         'dpc_evaluation_documents',
         // Each member's OK on a candidate's record (2026-11-18): before the rows it cites.
         'dpc_candidate_reviews',
+        'dpc_member_remarks',
+        'dpc_administrative_acceptances',
 
         'dpc_evaluation_rows',
 
@@ -160,6 +162,7 @@ class ResetTransactionalDataCommand extends Command
          | The `qualifications` **master** is preserved; this is only the join that
          | records which of them one order's feeder accepted.
          */
+        'pre_dpc_seniority_lists',
         'pre_dpc_source_qualifications',
         'pre_dpc_promotion_sources',
 

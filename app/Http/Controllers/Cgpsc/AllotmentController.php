@@ -85,7 +85,8 @@ class AllotmentController extends Controller
             $request->user(),
             $request,
             $this->defaultDpcDate($request),
-            $this->completeBy($request),
+            // One month, not chosen (MoM of 27 November 2026, point 7).
+            AllotDpcRequest::defaultCompleteBy(),
         ), 'DPC allotted.');
     }
 

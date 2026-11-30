@@ -102,12 +102,11 @@ class AuthorizationCoverageTest extends TestCase
         'dpc-proposals.originals.download' => 'As above, and the batch must be a committed list of this proposal or it is a 404.',
         'sitting.candidate' => 'As above, and the row must belong to the proposal or it is a 404.',
         // 2026-11-18: no candidate is called; the DPC Chairman starts the meeting. Each
-        // member agrees once with the DPC, then disagrees on a candidate (2026-11-25).
+        // member agrees once with the DPC (2026-11-25), and gives Remarks (MoM 27-11-2026).
         'sitting.agree' => 'As above (a seat on the committee); SittingMeetingService takes it only after the DPC Chairman\'s Accept, at the sitting.',
-        'sitting.candidate.disagree' => 'As above, and the row must belong to the proposal or it is a 404; only on the member\'s own Agree.',
+        'sitting.candidate.remark' => 'As above, and the row must belong to the proposal or it is a 404; SittingMeetingService closes it 24 hours before the sitting.',
         'sitting.meeting' => 'As above (a seat on the committee); sent on to the room only once started.',
         'sitting.meeting.initiate' => 'As above, and SittingMeetingService refuses anybody but the DPC Chairman.',
-        'sitting.member-view.activate' => 'As above, and MemberViewService refuses anybody but the DPC Chairman, while the DPC is still closed to the members.',
         // The DPC's Chairman is a committee seat, not an office (2026-11-06).
         'cgpsc.proceedings.sealed-covers' => 'Guarded by SealedCoverService::isDpcChairman() on this proceeding\'s proposal.',
         'cgpsc.proceedings.sealed-covers.open' => 'As above, in the Form Request and again in the service.',

@@ -390,6 +390,8 @@ class PreDpcProposalService
                 'rules_document_path',
                 'rules_document_name',
                 'rules_document_sha256',
+                // So does its title (MoM of 27 November 2026, point 3).
+                'rules_document_title',
             ]));
 
             $draft->fill([
@@ -422,6 +424,14 @@ class PreDpcProposalService
 
             // The amendment stays with the officers the order was allotted to (A2).
             $this->allotments->inherit($draft, $proposal, $actor);
+
+            // The seniority lists go with it until replaced (MoM of 27 November 2026, point 1).
+            foreach ($proposal->seniorityLists as $list) {
+                $draft->seniorityLists()->updateOrCreate(
+                    ['kind' => $list->kind, 'department_post_id' => $list->department_post_id],
+                    $list->only(['disk', 'path', 'original_name', 'sha256', 'uploaded_by']),
+                );
+            }
 
             // Every feeder the approved order named, with its terms as sanctioned.
             // An amendment starts from what is in force and is edited from there.
@@ -671,6 +681,18 @@ class PreDpcProposalService
 
         if (trim((string) $proposal->government_order_number) === '' || $proposal->effective_from === null) {
             $blockers[] = 'The Adyatan Vibhagiy Bharti Niyam and its Publish Date are required before submitting.';
+        }
+
+        // The Updated Recruitment Rules PDF carries its title (MoM of 27 November 2026, point 3).
+        if ($proposal->hasRulesDocument() && trim((string) $proposal->rules_document_title) === '') {
+            $blockers[] = (string) __('predpc.form.rules_document_title_required');
+        }
+
+        // The seniority lists of the post promoted to and of each post promoted from (point 1).
+        foreach ($proposal->requiredSeniorityLists() as $required) {
+            if ($required['list'] === null) {
+                $blockers[] = (string) __('predpc.seniority.missing_'.$required['kind'], ['post' => $required['post']->name]);
+            }
         }
 
         // The Vacancy Management record goes to the AH with it (2026-11-19).

@@ -130,12 +130,12 @@
                     var view = box.querySelector('select[name="integrity_departmental_view"]');
                     if (view) { view.required = shown; }
 
-                    // The Department's letter (2026-11-30): always for Not mentioned; for
-                    // Certified or Not certified only when the decision says the opposite.
+                    // The Department's letter (MoM 27-11-2026, point 5): Certified decided
+                    // Not certified, Not certified decided Certified, Not mentioned decided Certified.
                     // An earlier option (no certification) asks it as it did.
                     var kind = option ? (option.getAttribute('data-certification') || '') : '';
                     var decided = view ? view.value : '';
-                    var letter = kind === 'not_mentioned'
+                    var letter = (kind === 'not_mentioned' && decided === 'certified')
                         || (kind === 'certified' && decided === 'not_certified')
                         || (kind === 'not_certified' && decided === 'certified')
                         || (kind === '' && needsView);

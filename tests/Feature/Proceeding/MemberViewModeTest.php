@@ -6,23 +6,20 @@ namespace Tests\Feature\Proceeding;
 
 use App\Domain\Authentication\Models\User;
 use App\Domain\Cgpsc\Models\DpcAllotment;
-use App\Domain\Dpc\Enums\DpcStage;
 use App\Domain\Dpc\Models\DpcProposal;
-use App\Domain\Dpc\Models\WorkflowStageTimeline;
 use App\Domain\Dpc\Services\DpcStageService;
 use App\Domain\Proceeding\Services\CalculationGate;
 use App\Domain\Proceeding\Services\CommitteeSittingService;
 use App\Domain\Proceeding\Services\MemberViewService;
-use App\Domain\Shared\Models\ActivityTimeline;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Proceeding\Concerns\BuildsProceedings;
 use Tests\TestCase;
 
 /**
- * The committee members' view of an allotted DPC (2026-11-24): its DPC Chairman sees it
- * once allotted; the members only once the DPC Chairman opens it to them, or once the
- * days the Administrator sets (two when none) pass after the allotment. Calculate is
- * offered only at the sitting, its day from its hour, and to the DPC Chairman alone.
+ * The committee members' view of an allotted DPC: every member sees it as soon as it is
+ * allotted (MoM of 27 November 2026, point 11). Calculate is offered only at the
+ * sitting, its day from its hour, and to the DPC Chairman alone.
  */
 final class MemberViewModeTest extends TestCase
 {
@@ -58,67 +55,38 @@ final class MemberViewModeTest extends TestCase
         $this->assertSame([], array_filter(app(DpcStageService::class)->pendingAt($this->member), fn (array $entry): bool => $entry['proposal']->id === $this->proposal->id));
     }
 
-    public function test_the_members_see_nothing_until_the_dpc_chairman_opens_it(): void
+    /**
+     * MoM of 27 November 2026, point 11: the members see the DPC as soon as it is
+     * allotted. Nobody opens it to them, and nothing waits for days to pass.
+     */
+    public function test_the_members_see_the_dpc_as_soon_as_it_is_allotted(): void
     {
+        $chairman = $this->allotment()->allotted_to;
+        DB::table('dpc_allotments')->where('dpc_proposal_id', $this->proposal->id)->delete();
         $this->assertMemberSeesNothing();
 
-        // The DPC Chairman sees it, with the deadline, and opens it.
-        $deadline = $this->allotment()->allotted_at->copy()->addDays(2)->format('d-m-Y H:i');
-        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertOk()
-            ->assertSee('data-member-view="closed"', false)
-            ->assertSee(__('proceeding.member_view.closed', ['date' => $deadline]))
-            ->assertSee('id="activate-member-view"', false);
+        $this->allotForTest($this->proposal, User::query()->findOrFail($chairman), openToMembers: false);
 
-        // A member cannot open it.
-        $this->actingAs($this->member)->post(route('sitting.member-view.activate', $this->proposal))->assertForbidden();
-
-        $this->actingAs($this->memberOne)->post(route('sitting.member-view.activate', $this->proposal))->assertSessionHasNoErrors();
         $this->assertTrue(app(MemberViewService::class)->isActive($this->proposal->fresh()));
-        $this->assertSame($this->memberOne->id, (int) ActivityTimeline::query()->where('event', MemberViewService::EVENT_ACTIVATED)->sole()->causer_id);
-        $this->get(route('sitting.show', $this->proposal))->assertOk()->assertSee('data-member-view="open"', false)->assertDontSee('id="activate-member-view"', false);
-        // Not twice.
-        $this->post(route('sitting.member-view.activate', $this->proposal))->assertSessionHasErrors('member_view');
-
+        $this->assertTrue(app(CommitteeSittingService::class)->isSeatedOn($this->proposal->fresh(), $this->member));
         $this->actingAs($this->member)->get(route('sitting.index'))->assertOk()->assertSee($this->proposal->dpc_code);
         $this->get(route('sitting.show', $this->proposal))->assertOk();
-    }
+        $this->get(route('dpc-proposals.tabulation-chart', $this->proposal))->assertOk();
 
-    public function test_it_opens_on_its_own_once_the_days_pass_and_is_recorded_once(): void
-    {
-        $allottedAt = $this->allotment()->allotted_at;
-        Carbon::setTestNow($allottedAt->copy()->addDays(2)->subMinute());
-        $this->assertMemberSeesNothing();
-        $this->artisan('dpc:member-view-auto-activate')->expectsOutputToContain('0 DPC(s)')->assertSuccessful();
+        // The whole proposal, read-only, as the Secretary reads it (point 11) — and
+        // nothing of it is theirs to change.
+        $this->get(route('sitting.show', $this->proposal))->assertSee('id="sitting-proposal-link"', false);
+        $this->get(route('dpc-proposals.show', $this->proposal))->assertOk()->assertSee($this->proposal->dpc_code);
+        $this->get(route('dpc-proposals.edit', $this->proposal))->assertForbidden();
+        $this->put(route('dpc-proposals.update', $this->proposal), [])->assertForbidden();
+        $this->post(route('dpc-proposals.approve', $this->proposal))->assertForbidden();
 
-        Carbon::setTestNow($allottedAt->copy()->addDays(2));
-        $this->assertTrue(app(CommitteeSittingService::class)->isSeatedOn($this->proposal->fresh(), $this->member));
-        $this->actingAs($this->member)->get(route('sitting.show', $this->proposal))->assertOk();
+        // Somebody on no committee of this DPC reads nothing of it.
+        $this->actingAs(User::factory()->create())->get(route('dpc-proposals.show', $this->proposal))->assertForbidden();
 
-        $this->artisan('dpc:member-view-auto-activate')->expectsOutputToContain('1 DPC(s)')->assertSuccessful();
-        $this->artisan('dpc:member-view-auto-activate')->expectsOutputToContain('0 DPC(s)')->assertSuccessful();
-        $this->assertSame(1, ActivityTimeline::query()->where('event', MemberViewService::EVENT_AUTO)->count());
-        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertOk()->assertDontSee('id="activate-member-view"', false);
-    }
-
-    public function test_the_days_are_the_administrators_for_the_committee_view_stage(): void
-    {
-        WorkflowStageTimeline::query()->updateOrCreate(['stage' => DpcStage::CommitteeView->value], ['days' => 5]);
-        $allottedAt = $this->allotment()->allotted_at;
-
-        Carbon::setTestNow($allottedAt->copy()->addDays(3));
-        $this->assertFalse(app(MemberViewService::class)->isActive($this->proposal->fresh()));
-        Carbon::setTestNow($allottedAt->copy()->addDays(5));
-        $this->assertTrue(app(MemberViewService::class)->isActive($this->proposal->fresh()));
-    }
-
-    public function test_a_re_allotment_closes_it_to_the_members_again(): void
-    {
-        $this->actingAs($this->memberOne)->post(route('sitting.member-view.activate', $this->proposal))->assertSessionHasNoErrors();
-        $this->assertTrue(app(MemberViewService::class)->isActive($this->proposal->fresh()));
-
-        $this->allotForTest($this->proposal, $this->memberTwo, openToMembers: false);
-        $this->assertFalse(app(MemberViewService::class)->isActive($this->proposal->fresh()));
-        $this->assertTrue(app(MemberViewService::class)->mayActivate($this->proposal->fresh(), $this->memberTwo));
+        // The DPC Chairman has nothing to open.
+        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertOk()
+            ->assertDontSee('id="member-view"', false)->assertDontSee('id="activate-member-view"', false);
     }
 
     public function test_calculate_is_offered_only_at_the_sitting_and_to_the_dpc_chairman(): void

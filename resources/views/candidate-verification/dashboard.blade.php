@@ -48,6 +48,18 @@
                     </div>
                 @endif
             </div>
+            {{-- The seniority lists the Department uploaded on the Pre-DPC (MoM of 27 November 2026, point 1). --}}
+            @php
+                $seniorityLists = ($row->proposal->preDpcProposal?->seniorityLists ?? collect())->sortBy(fn ($l) => $l->kind === 'to' ? 0 : 1);
+            @endphp
+            @if ($seniorityLists->isNotEmpty())
+                <div class="small mt-2" data-seniority-lists>
+                    <span class="text-body-secondary">{{ __('candidate.verification.dashboard.seniority_lists') }}:</span>
+                    @foreach ($seniorityLists as $seniorityList)
+                        <a href="{{ route('candidate-verification.seniority-list', [$row->id, $seniorityList->id]) }}" class="ms-2" data-seniority-link="{{ $seniorityList->kind }}">{{ __('candidate.verification.dashboard.seniority_'.$seniorityList->kind, ['post' => $seniorityList->post?->name]) }}</a>
+                    @endforeach
+                </div>
+            @endif
             @if ($participant)
                 @include('candidate-verification.partials.progress', ['decisions' => $decisions[$participant->id] ?? []])
                 <a class="btn btn-sm {{ $actionable ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('candidate-verification.section', [$participant->uuid, 'seniority']) }}">
