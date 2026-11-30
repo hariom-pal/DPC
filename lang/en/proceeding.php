@@ -14,6 +14,36 @@ declare(strict_types=1);
 */
 
 return [
+    // MoM of 27 November 2026, point 12.
+    'generate' => [
+        'button' => 'Generate Proceeding',
+        'title' => 'Generate Proceeding',
+        'open_page' => 'Proceeding',
+        'back' => 'Back to the sitting',
+        'calculated_at' => 'calculated :when',
+        'generated' => 'The proceeding is generated. Write the CIR remarks, tick the instructions, and press Karyawahi Vivran.',
+        'stale' => 'Corrections were recorded after this calculation. Press Generate Proceeding again before Karyawahi Vivran.',
+        'result' => 'Result',
+        'list' => 'List',
+        'status' => 'Status',
+        'full_calculation' => 'The whole calculation, with its explanation',
+        'instructions_heading' => 'Instructions',
+        'none_of_the_above' => 'None of the Above',
+        'none_help' => 'Tick this only when none of the instructions above applies.',
+        'remark' => 'Remark (if any)',
+        'karyavahi_vivran' => 'Karyawahi Vivran',
+        'karyavahi_requested' => 'Karyawahi Vivran is recorded. The Secretary, CGPSC now generates the Karyawahi.',
+        'requested_on' => 'Karyawahi Vivran pressed by :name on :when.',
+        'awaiting_chairman' => 'The DPC Chairman ticks the instructions and presses Karyawahi Vivran.',
+        'instructions_not_configured' => 'The CGPSC Admin has not configured the Proceeding Instructions yet (Administration → Proceeding Instructions). Karyawahi Vivran is available once they are.',
+        'unknown_instruction' => 'An instruction ticked is not one of those offered.',
+        'choose_one' => 'Tick at least one instruction, or "None of the Above".',
+        'not_both' => '"None of the Above" cannot be ticked together with an instruction.',
+        'only_dpc_chairman' => 'Only the DPC Chairman presses Karyawahi Vivran.',
+        'not_open' => 'The proceeding is not open.',
+        'generate_first' => 'Press Generate Proceeding first.',
+        'documents_made' => 'The Karyawahi has already been generated for this proceeding; it cannot be generated again.',
+    ],
     // MoM of 27 November 2026, point 10.
     'cir' => [
         'heading' => 'CIR candidates',

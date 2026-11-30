@@ -205,6 +205,7 @@ return [
                 'email_settings' => 'ई-मेल (SMTP) सेटिंग',
                 'sealed_cover_reasons' => 'सीलबंद लिफ़ाफ़ा कारण',
                 'integrity_options' => 'सत्यनिष्ठा विकल्प',
+                'proceeding_instructions' => 'कार्यवाही निर्देश',
                 'review_reasons' => 'पुनरीक्षण कारण',
                 'user_management' => 'उपयोगकर्ता प्रबंधन',
                 'vacancy_types' => 'रिक्ति प्रकार',

@@ -87,6 +87,8 @@
                        href="{{ route('admin.sealed-cover-reasons.index') }}">{{ __('ui.layouts.admin.nav.sealed_cover_reasons') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.integrity-options.*') ? 'active' : '' }}"
                        href="{{ route('admin.integrity-options.index') }}">{{ __('ui.layouts.admin.nav.integrity_options') }}</a>
+                    <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.proceeding-instructions.*') ? 'active' : '' }}"
+                       href="{{ route('admin.proceeding-instructions.index') }}">{{ __('ui.layouts.admin.nav.proceeding_instructions') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.ph-types.*') ? 'active' : '' }}"
                        href="{{ route('admin.ph-types.index') }}">{{ __('ui.layouts.admin.nav.ph_types') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.stage-timelines.*') ? 'active' : '' }}"

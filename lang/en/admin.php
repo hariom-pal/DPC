@@ -796,6 +796,21 @@ return [
         'updated' => 'Reason updated.',
         'withdraw_confirm' => 'Withdraw this reason? Records already citing it keep it, but it can no longer be chosen.',
     ],
+    // MoM of 27 November 2026, point 12.
+    'proceeding_instructions' => [
+        'title' => 'Proceeding Instructions',
+        'intro' => 'The pre-written instructions the DPC Chairman ticks on Generate Proceeding, in Hindi and English. Only Active ones are offered. Their wording is the Commission\'s.',
+        'order' => 'Order',
+        'text_en' => 'Instruction (English)',
+        'text_hi' => 'Instruction (Hindi)',
+        'new_heading' => 'New instruction',
+        'edit_heading' => 'Edit instruction',
+        'none' => 'No instruction is configured yet.',
+        'created' => 'Instruction added.',
+        'updated' => 'Instruction updated.',
+        'deleted' => 'Instruction deleted.',
+        'delete_confirm' => 'Delete this instruction?',
+    ],
     'integrity_options' => [
         'title' => 'Integrity Options',
         'intro' => 'The Integrity (सत्यनिष्ठा) answer the Authorized Officer chooses beside each CR year\'s grade. Each option says whether the officer is Fit or Unfit on it; an Unfit answer in any year makes the officer Unfit in the DPC.',

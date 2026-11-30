@@ -210,6 +210,7 @@ return [
                 'email_settings' => 'E-mail (SMTP) Settings',
                 'sealed_cover_reasons' => 'Sealed Cover Reasons',
                 'integrity_options' => 'Integrity Options',
+                'proceeding_instructions' => 'Proceeding Instructions',
                 'review_reasons' => 'Review Reasons',
                 'user_management' => 'User Management',
                 'vacancy_types' => 'Vacancy Types',

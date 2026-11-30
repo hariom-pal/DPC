@@ -107,12 +107,16 @@
                         </div>
                         <div class="d-flex gap-2">
                             <a href="{{ route('dpc-proposals.calculations.index', $proposal) }}" class="btn btn-outline-secondary btn-sm">{{ __('ui.history') }}</a>
-                            {{-- The DPC Chairman alone, once every member has agreed (2026-11-18). --}}
+                            {{-- Generate Proceeding, in Calculate's place (MoM 27-11-2026, point 12): the
+                                 DPC Chairman alone, once every member has agreed (2026-11-18). --}}
                             @can('calculate', $proposal)
                                 <form method="POST" action="{{ route('dpc-proposals.calculate', $proposal) }}">
-                                    @csrf<button class="btn btn-primary btn-sm" id="committee-calculate">{{ __('ui.calculate') }}</button>
+                                    @csrf<button class="btn btn-primary btn-sm" id="committee-calculate">{{ __('proceeding.generate.button') }}</button>
                                 </form>
                             @endcan
+                            @if (app(\App\Domain\Proceeding\Services\CalculationGate::class)->proceeding($proposal)?->latest_calculation_run_id)
+                                <a href="{{ route('sitting.proceeding', $proposal) }}" class="btn btn-outline-primary btn-sm" id="open-proceeding">{{ __('proceeding.generate.open_page') }}</a>
+                            @endif
                         </div>
                     </div>
                     @cannot('calculate', $proposal)

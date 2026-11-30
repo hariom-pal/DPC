@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\PayScaleController;
 use App\Http\Controllers\Admin\PhTypeController;
 use App\Http\Controllers\Admin\PortalNoticeController;
 use App\Http\Controllers\Admin\PreDpcLinkController;
+use App\Http\Controllers\Admin\ProceedingInstructionController;
 use App\Http\Controllers\Admin\PromotionCrRuleController;
 use App\Http\Controllers\Admin\QualificationController;
 use App\Http\Controllers\Admin\RecordReasonController;
@@ -87,6 +88,7 @@ use App\Http\Controllers\HealthController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PreDpc\PreDpcProposalController;
 use App\Http\Controllers\Proceeding\CommitteeSittingController;
+use App\Http\Controllers\Proceeding\GenerateProceedingController;
 use App\Http\Controllers\Proceeding\ResultDocumentController;
 use App\Http\Controllers\ReportController;
 use App\Http\Middleware\EnsureAccountReady;
@@ -370,6 +372,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
             // any candidate for the DPC Chairman (MoM 27-11-2026, point 8).
             Route::post('/{dpcProposal}/agree', [CommitteeSittingController::class, 'agree'])->name('agree');
             Route::post('/{dpcProposal}/candidate/{row}/remark', [CommitteeSittingController::class, 'remark'])->name('candidate.remark');
+            // Generate Proceeding's page, and the DPC Chairman's Karyawahi Vivran (MoM 27-11-2026, point 12).
+            Route::get('/{dpcProposal}/proceeding', [GenerateProceedingController::class, 'show'])->name('proceeding');
+            Route::post('/{dpcProposal}/karyavahi', [GenerateProceedingController::class, 'karyavahi'])->middleware('throttle:10,1')->name('karyavahi');
             Route::post('/{dpcProposal}/meeting', [CommitteeSittingController::class, 'initiateMeeting'])->middleware('throttle:10,1')->name('meeting.initiate');
             Route::get('/{dpcProposal}/meeting', [CommitteeSittingController::class, 'joinMeeting'])->name('meeting');
             // MoM of 16 November 2026, points 2 and 3: a member's decision — agreed, or returned by section.
@@ -1021,6 +1026,10 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 // Integrity (सत्यनिष्ठा) per CR year, Fit or Unfit (2026-11-14).
                 Route::resource('integrity-options', IntegrityOptionController::class)
                     ->parameters(['integrity-options' => 'integrityOption'])
+                    ->except(['show']);
+                // The Generate Proceeding instructions (MoM of 27 November 2026, point 12).
+                Route::resource('proceeding-instructions', ProceedingInstructionController::class)
+                    ->parameters(['proceeding-instructions' => 'proceedingInstruction'])
                     ->except(['show']);
                 /*
                  | The Vacancy Type master has no screen (2026-10-17). The vacancy

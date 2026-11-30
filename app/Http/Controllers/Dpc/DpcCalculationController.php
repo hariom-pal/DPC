@@ -6,11 +6,10 @@ namespace App\Http\Controllers\Dpc;
 
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Eligibility\Models\DpcCalculationRun;
-use App\Domain\Eligibility\Services\DpcCalculationService;
 use App\Domain\Eligibility\Services\ExplainCalculationService;
 use App\Domain\Proceeding\Services\CalculationGate;
 use App\Domain\Proceeding\Services\CirRemarkService;
-use App\Domain\Proceeding\Services\ProceedingCalculationService;
+use App\Domain\Proceeding\Services\GenerateProceedingService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
@@ -35,7 +34,6 @@ use Illuminate\Http\Request;
 class DpcCalculationController extends Controller
 {
     public function __construct(
-        private readonly DpcCalculationService $calculations,
         private readonly ExplainCalculationService $explanations,
     ) {}
 
@@ -61,37 +59,27 @@ class DpcCalculationController extends Controller
         ]);
     }
 
+    /**
+     * Generate Proceeding (MoM of 27 November 2026, point 12): Calculate's place on the
+     * DPC Chairman's sitting, the same gate and the same calculation, run inside the
+     * sitting's proceeding (opened when none is). Then the proceeding's own page.
+     */
     public function store(Request $request, DpcProposal $dpcProposal): RedirectResponse
     {
         // The DPC Chairman alone, once every member has agreed (2026-11-18).
         $this->authorize('viewCalculation', $dpcProposal);
-        $gate = app(CalculationGate::class);
 
         try {
-            // Re-checked under a lock, so two presses at once cannot both calculate.
-            // With a proceeding open, the result is the proceeding's, so it can be approved.
-            $run = $gate->calculateUnderLock($dpcProposal, $request->user(), function () use ($gate, $dpcProposal, $request) {
-                $proceeding = $gate->proceeding($dpcProposal);
-
-                return $proceeding !== null
-                    ? app(ProceedingCalculationService::class)->calculate($proceeding, $request->user())
-                    : $this->calculations->calculate($dpcProposal, $request->user());
-            });
-
-            if (is_string($run)) {
-                throw new WorkflowException($run);
-            }
+            $run = app(GenerateProceedingService::class)->generate($dpcProposal, $request->user(), $request);
         } catch (WorkflowException $e) {
-            // Back to where the committee member pressed Calculate (2026-11-16): the
-            // proposal for one who may view it, the sitting otherwise.
-            return redirect()
-                ->route($request->user()?->can('view', $dpcProposal) ? 'dpc-proposals.show' : 'sitting.show', $dpcProposal)
-                ->withErrors(['calculate' => $e->getMessage()]);
+            return redirect()->route('sitting.show', $dpcProposal)->withErrors(['calculate' => $e->getMessage()]);
         }
 
-        return redirect()
-            ->route('dpc-proposals.calculations.show', [$dpcProposal, $run->uuid])
-            ->with('status', 'Calculation complete.');
+        // Within the sitting's proceeding: its page. Without one (no sitting scheduled),
+        // the calculation's own page, as before.
+        return (int) app(CalculationGate::class)->proceeding($dpcProposal)?->latest_calculation_run_id === (int) $run->id
+            ? redirect()->route('sitting.proceeding', $dpcProposal)->with('status', __('proceeding.generate.generated'))
+            : redirect()->route('dpc-proposals.calculations.show', [$dpcProposal, $run->uuid])->with('status', 'Calculation complete.');
     }
 
     public function show(Request $request, DpcProposal $dpcProposal, DpcCalculationRun $calculationRun): View

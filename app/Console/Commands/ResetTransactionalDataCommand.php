@@ -86,6 +86,7 @@ class ResetTransactionalDataCommand extends Command
         'dpc_candidate_reviews',
         'dpc_member_remarks',
         'dpc_cir_remarks',
+        'dpc_karyavahi_requests',
         'dpc_administrative_acceptances',
 
         'dpc_evaluation_rows',
@@ -247,6 +248,7 @@ class ResetTransactionalDataCommand extends Command
         // Administrator maintains, cited by the officers it was recorded for.
         'sealed_cover_reasons',
         'integrity_options',
+        'proceeding_instructions',
 
         // The PH Type master (2026-11-05), cited by the officers recorded with it.
         'ph_types',

@@ -216,7 +216,8 @@ class CalculationUiTest extends TestCase
     {
         $this->actingAs($this->ao)
             ->post(route('dpc-proposals.calculate', $this->proposal))
-            ->assertRedirect(route('dpc-proposals.show', $this->proposal))
+            // Back to the sitting, where Generate Proceeding is pressed (MoM 27-11-2026, point 12).
+            ->assertRedirect(route('sitting.show', $this->proposal))
             ->assertSessionHasErrors('calculate');
 
         $this->assertSame(0, DpcCalculationRun::query()->count());
@@ -576,7 +577,7 @@ class CalculationUiTest extends TestCase
         // request reached the controller rather than the throttle.
         $this->actingAs($this->ao)
             ->post(route('dpc-proposals.calculate', $other))
-            ->assertRedirect(route('dpc-proposals.show', $other))
+            ->assertRedirect(route('sitting.show', $other))
             ->assertSessionHasErrors('calculate');
 
         $this->assertSame(
