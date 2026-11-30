@@ -186,4 +186,17 @@ trait RaisesDpcProposals
 
         return DpcProposal::query()->latest('id')->firstOrFail();
     }
+
+    /**
+     * The DPC with its AH for review, and that AH — who composes the committee (MoM of
+     * 27 November 2026, point 4).
+     */
+    protected function ahAtReview(DpcProposal $proposal, User $ao): User
+    {
+        $ah = User::factory()->assignedTo($proposal->department_id, Role::AdministrativeHead)->create();
+        $this->allot($proposal, $ao, $ah);
+        $proposal->forceFill(['status' => 'submitted'])->save();
+
+        return $ah;
+    }
 }

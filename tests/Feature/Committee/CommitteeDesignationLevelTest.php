@@ -102,7 +102,7 @@ class CommitteeDesignationLevelTest extends TestCase
         $this->assertFalse($levels->allows($this->proposal->fresh(), 'Assistant Teacher'));
         $this->assertTrue($levels->allows($this->proposal->fresh(), 'Secretary, GAD'), 'No mapping: nothing to compare, still offered.');
 
-        $page = $this->actingAs($this->ao)->get(route('dpc-proposals.committee', $this->proposal))->assertOk()->getContent();
+        $page = $this->actingAs($this->ahAtReview($this->proposal, $this->ao))->get(route('dpc-proposals.committee', $this->proposal))->assertOk()->getContent();
         $this->assertStringNotContainsString('>Assistant Teacher<', (string) $page);
         $this->assertStringContainsString('Principal', (string) $page);
     }

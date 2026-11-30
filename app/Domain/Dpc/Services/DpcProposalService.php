@@ -732,6 +732,11 @@ class DpcProposalService
         // The candidates' verification needs its days set before anything is signed (2026-11-19).
         app(VerificationCycleService::class)->assertCanOpen($proposal);
 
+        // The committee, composed by the AH, before the AH's eSign (MoM of 27 November 2026, point 4).
+        if (($gap = app(DpcProposalCompletenessService::class)->committeeGap($proposal)) !== null) {
+            throw new WorkflowException((string) __('dpc.committee.required_before_approval', ['detail' => $gap]));
+        }
+
         // The Administrative Acceptance, uploaded for this sending, before the eSign (2026-11-30).
         $acceptance = app(AdministrativeAcceptanceService::class)->current($proposal);
         if ($acceptance === null) {

@@ -212,7 +212,8 @@ class ProposalVerificationTest extends TestCase
 
         $missing = app(DpcProposalCompletenessService::class)->missingSections($this->proposal);
 
-        $this->assertContains('DPC Committee (S15)', $missing);
+        // The committee is the AH's, checked at approval (MoM of 27 November 2026, point 4).
+        $this->assertNotContains('DPC Committee (S15)', $missing);
         $this->assertContains('Seniority List (S17)', $missing);
         $this->assertContains('Pre-submission Verification (Rule 1.1)', $missing);
     }

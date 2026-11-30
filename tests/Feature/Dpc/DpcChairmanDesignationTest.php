@@ -83,7 +83,7 @@ class DpcChairmanDesignationTest extends TestCase
         );
         $this->proposal = DpcProposal::query()->latest('id')->firstOrFail();
 
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['user_id' => $this->member->id, 'capacity' => 'member'],
             ['name' => 'Member Two', 'mobile' => '9000000602', 'capacity' => 'member'],
             ['name' => 'Member Three', 'mobile' => '9000000603', 'capacity' => 'member'],
@@ -170,7 +170,7 @@ class DpcChairmanDesignationTest extends TestCase
     {
         $this->designate($this->seat('Shri Committee Member'))->assertSessionHasNoErrors();
 
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['user_id' => $this->member->id, 'capacity' => 'member'],
             ['name' => 'Someone New', 'mobile' => '9000000701', 'capacity' => 'member'],
             ['name' => 'Another New', 'mobile' => '9000000702', 'capacity' => 'member'],

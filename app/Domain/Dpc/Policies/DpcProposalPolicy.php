@@ -10,6 +10,7 @@ use App\Domain\CandidateVerification\Services\GrievanceReviewService;
 use App\Domain\Dpc\Enums\DpcProposalStatus;
 use App\Domain\Dpc\Models\DpcEvaluationRow;
 use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Dpc\Services\DpcCommitteeService;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Services\CalculationGate;
@@ -250,6 +251,21 @@ class DpcProposalPolicy
     public function cancel(User $user, DpcProposal $proposal): bool
     {
         return $this->update($user, $proposal);
+    }
+
+    /**
+     * Compose or change the DPC Committee (MoM of 27 November 2026, points 4 and 9):
+     * the allotted AH alone — not the AO — from the AH's review of the submitted
+     * proposal until the DPC Chairman starts the sitting's meeting. No other approval.
+     * The CGPSC Chairman's seat stays the system's (DpcCommitteeService).
+     */
+    public function manageCommittee(User $user, DpcProposal $proposal): bool
+    {
+        if (! $this->allotments->isAllotted($user, $proposal, Role::AdministrativeHead)) {
+            return false;
+        }
+
+        return app(DpcCommitteeService::class)->openToTheAh($proposal);
     }
 
     public function approve(User $user, DpcProposal $proposal): bool

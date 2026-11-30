@@ -168,7 +168,8 @@ class DpcProposalController extends Controller
 
     public function committee(Request $request, DpcProposal $dpcProposal): View
     {
-        $this->authorize('update', $dpcProposal);
+        // The AH alone, from the review until the sitting's meeting (MoM 27-11-2026, points 4 and 9).
+        $this->authorize('manageCommittee', $dpcProposal);
         $dpcProposal->load('committeeHistory.user', 'committeeHistory.replacer', 'dpcType');
 
         /*
@@ -225,7 +226,8 @@ class DpcProposalController extends Controller
      */
     public function searchCommitteeMembers(Request $request, DpcProposal $dpcProposal): JsonResponse
     {
-        $this->authorize('update', $dpcProposal);
+        // The AH alone, from the review until the sitting's meeting (MoM 27-11-2026, points 4 and 9).
+        $this->authorize('manageCommittee', $dpcProposal);
 
         $term = (string) $request->query('q', '');
         $matches = $this->directory->matching($term);
@@ -247,13 +249,14 @@ class DpcProposalController extends Controller
 
     public function updateCommittee(SaveDpcCommitteeRequest $request, DpcProposal $dpcProposal): RedirectResponse
     {
-        $this->authorize('update', $dpcProposal);
+        // The AH alone, from the review until the sitting's meeting (MoM 27-11-2026, points 4 and 9).
+        $this->authorize('manageCommittee', $dpcProposal);
 
         try {
             // `?? []` because the members list is nullable since 2026-09-06: an
             // officer may take every member off the form and save the draft.
             $this->committee->compose($dpcProposal, $request->validated('members') ?? [], $request->user());
-        } catch (RuntimeException $e) {
+        } catch (RuntimeException|WorkflowException $e) {
             // The one that reaches here in practice is "no CGPSC Chairman is
             // recorded", which is an Administrator's task rather than a fault in
             // what the officer submitted — so it goes back to the form as a

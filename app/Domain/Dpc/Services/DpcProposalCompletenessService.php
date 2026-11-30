@@ -507,6 +507,21 @@ class DpcProposalCompletenessService
     }
 
     /**
+     * What the committee still lacks before the AH approves the DPC (MoM of
+     * 27 November 2026, point 4), or null when it is complete.
+     */
+    public function committeeGap(DpcProposal $proposal): ?string
+    {
+        foreach ($this->checklist($proposal) as $section) {
+            if ($section['key'] === 'committee') {
+                return $section['complete'] ? null : (string) $section['detail'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Each invariant is read through a named method rather than inline, so the
      * `complete` flag and the `detail` string cannot disagree about why a
      * section is not finished — they ask the same question.
@@ -547,6 +562,11 @@ class DpcProposalCompletenessService
         $missing = [];
 
         foreach ($this->checklist($proposal) as $section) {
+            // The committee is the AH's, checked at the AH's approval, not at the AO's
+            // submission (MoM of 27 November 2026, point 4).
+            if ($section['key'] === 'committee') {
+                continue;
+            }
             if (! $section['complete']) {
                 $missing[] = $section['label'].' ('.$section['screen'].')';
             }

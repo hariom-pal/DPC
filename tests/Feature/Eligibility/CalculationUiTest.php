@@ -234,7 +234,7 @@ class CalculationUiTest extends TestCase
         // holds at most one social category, so SC, ST and OBC take one seat each,
         // and the last also carries the three that combine freely. An incomplete
         // committee blocks submission, and this test is about calculation.
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['name' => 'Member A', 'mobile' => '9000000041', 'capacity' => 'member', 'is_sc' => true],
             ['name' => 'Member B', 'mobile' => '9000000042', 'capacity' => 'member', 'is_st' => true],
             ['name' => 'Member C', 'mobile' => '9000000043', 'capacity' => 'member',

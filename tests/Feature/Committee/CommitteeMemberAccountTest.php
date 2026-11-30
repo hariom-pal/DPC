@@ -64,7 +64,7 @@ class CommitteeMemberAccountTest extends TestCase
     /** @param  list<array<string, mixed>>  $members */
     private function compose(array $members, ?DpcProposal $proposal = null): void
     {
-        app(DpcCommitteeService::class)->compose($proposal ?? $this->proposal, $members, $this->ao);
+        app(DpcCommitteeService::class)->record($proposal ?? $this->proposal, $members, $this->ao);
     }
 
     private function member(string $name, string $email, string $mobile): array
@@ -141,7 +141,7 @@ class CommitteeMemberAccountTest extends TestCase
 
     public function test_the_form_requires_both_e_mail_and_mobile(): void
     {
-        $this->actingAs($this->ao)->put(route('dpc-proposals.committee.update', $this->proposal), ['members' => [
+        $this->actingAs($this->ahAtReview($this->proposal, $this->ao))->put(route('dpc-proposals.committee.update', $this->proposal), ['members' => [
             ['name' => 'No Contact', 'designation' => 'Joint Secretary', 'capacity' => 'member'],
         ]])->assertSessionHasErrors(['members.0.email', 'members.0.mobile']);
     }

@@ -8,9 +8,11 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Committee\Services\CgpscChairmanService;
 use App\Domain\Committee\Services\CommitteeMemberDirectory;
 use App\Domain\Dpc\Enums\CommitteeCapacity;
+use App\Domain\Dpc\Enums\DpcProposalStatus;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\Designation;
+use App\Domain\Proceeding\Models\DpcSittingMeeting;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use Illuminate\Support\Carbon;
@@ -70,12 +72,28 @@ class DpcCommitteeService
      */
     public function compose(DpcProposal $proposal, array $members, User $actor): DpcProposal
     {
-        if (! $proposal->status->isEditable()) {
-            throw new WorkflowException(
-                'The committee can no longer be edited — the proposal is not in Draft or Returned status.'
-            );
+        if (! $this->openToTheAh($proposal)) {
+            throw new WorkflowException((string) __('dpc.committee.closed_to_changes'));
         }
 
+        // Once the AH has approved the DPC, people may already be relying on the seats:
+        // a member leaves the committee with a record of it, never by a delete.
+        if ($proposal->status !== DpcProposalStatus::Submitted) {
+            return $this->changeAfterApproval($proposal, $members, $actor);
+        }
+
+        return $this->record($proposal, $members, $actor);
+    }
+
+    /**
+     * Write the committee whole, without asking whether it is open to the AH: for the
+     * seeders and fixtures that build a DPC in one go. Every screen goes through
+     * {@see compose()}.
+     *
+     * @param  array<int, array<string, mixed>>  $members
+     */
+    public function record(DpcProposal $proposal, array $members, User $actor): DpcProposal
+    {
         DB::transaction(function () use ($proposal, $members, $actor): void {
             $designated = $this->designatedUserId($proposal);
 
@@ -107,6 +125,95 @@ class DpcCommitteeService
             $proposal,
             sprintf('DPC committee recorded (%d member(s) besides the Chairman)', count($members)),
             ['member_count' => count($members)],
+            $actor,
+        );
+
+        return $proposal->fresh(['committeeMembers.user']) ?? $proposal;
+    }
+
+    /**
+     * Whether the AH may compose or change the committee now (MoM of 27 November 2026,
+     * points 4 and 9): while the AH reviews the submitted proposal, and after the AH's
+     * approval until the DPC Chairman starts the sitting's meeting.
+     */
+    public function openToTheAh(DpcProposal $proposal): bool
+    {
+        if ($proposal->status === DpcProposalStatus::Submitted) {
+            return true;
+        }
+
+        $afterApproval = [DpcProposalStatus::PendingSecretary, DpcProposalStatus::Approved, DpcProposalStatus::CandidateVerification, DpcProposalStatus::GrievanceReview];
+
+        return in_array($proposal->status, $afterApproval, true)
+            && ! DpcSittingMeeting::query()->where('dpc_proposal_id', $proposal->id)->exists();
+    }
+
+    /**
+     * The AH changes the members after approving the DPC (MoM of 27 November 2026,
+     * point 9). A member who stays keeps their seat (their attributes as now given); a
+     * member taken off leaves it with the AH and the date recorded, so their Agree,
+     * Remarks and signatures stay explained; a new one takes a seat. The CGPSC
+     * Chairman's seat is not touched.
+     *
+     * @param  array<int, array<string, mixed>>  $members
+     */
+    private function changeAfterApproval(DpcProposal $proposal, array $members, User $actor): DpcProposal
+    {
+        $added = 0;
+        $removed = 0;
+
+        DB::transaction(function () use ($proposal, $members, $actor, &$added, &$removed): void {
+            $serving = $proposal->committeeMembers()->serving()
+                ->where('capacity', '!=', CommitteeCapacity::CgpscChairman->value)
+                ->get();
+            $keyOf = fn (?int $userId, ?string $name, ?string $mobile): string => $userId !== null
+                ? 'u:'.$userId
+                : 'x:'.mb_strtolower(trim((string) $name)).'|'.trim((string) $mobile);
+            $byKey = $serving->keyBy(fn (DpcCommitteeMember $m): string => $keyOf($m->user_id, $m->name, $m->mobile));
+            $designated = $this->designatedUserId($proposal);
+            $kept = [];
+            $order = 1;
+
+            foreach ($members as $row) {
+                if (($row['capacity'] ?? null) === CommitteeCapacity::CgpscChairman->value) {
+                    continue;
+                }
+
+                $user = $this->resolveMember($row, $actor);
+                $attributes = $this->rowFor($row, $user, $order, $designated);
+                $key = $keyOf($attributes['user_id'], $attributes['name'], $attributes['mobile']);
+                $existing = $byKey->get($key);
+
+                if ($existing !== null) {
+                    $existing->forceFill(array_diff_key($attributes, array_flip(['active_flag', 'is_dpc_chairman'])))->save();
+                    $kept[] = $existing->id;
+                } else {
+                    $proposal->committeeMembers()->create($attributes);
+                    $added++;
+                }
+                $order++;
+            }
+
+            foreach ($serving as $member) {
+                if (in_array($member->id, $kept, true)) {
+                    continue;
+                }
+                $member->forceFill([
+                    'active_flag' => null,
+                    'is_dpc_chairman' => null,
+                    'replaced_at' => now(),
+                    'replaced_by' => $actor->id,
+                    'replacement_reason' => (string) __('dpc.committee.removed_by_ah'),
+                ])->save();
+                $removed++;
+            }
+        });
+
+        $this->timeline->record(
+            'dpc_proposal.committee_changed_by_ah',
+            $proposal,
+            sprintf('DPC committee changed by the AH (%d added, %d taken off)', $added, $removed),
+            ['added' => $added, 'removed' => $removed],
             $actor,
         );
 

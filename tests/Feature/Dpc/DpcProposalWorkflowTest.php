@@ -7,7 +7,11 @@ namespace Tests\Feature\Dpc;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\DpcProposalStatus;
+use App\Domain\Dpc\Enums\DpcStage;
+use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Dpc\Services\DpcCommitteeService;
+use App\Domain\Dpc\Services\DpcStageService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\DpcType;
 use App\Domain\Shared\Workflow\WorkflowTransition;
@@ -71,6 +75,29 @@ class DpcProposalWorkflowTest extends TestCase
 
         $this->assertSame(DpcProposalStatus::Submitted, $proposal->fresh()->status);
         $this->assertDatabaseHas('activity_timelines', ['event' => 'dpc_proposal.submit', 'subject_id' => $proposal->id]);
+    }
+
+    /**
+     * MoM of 27 November 2026, point 4: the AO submits without the committee; the AH
+     * composes it at review, and approves only with it complete.
+     */
+    public function test_the_ah_approves_only_with_the_committee_the_ah_composed(): void
+    {
+        $proposal = $this->draft();
+        $this->makeProposalSubmittable($proposal);
+        DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->delete();
+
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(DpcProposalStatus::Submitted, $proposal->fresh()->status, 'The AO submits without a committee.');
+        $this->assertContains(__('dpc.stage.items.committee'), app(DpcStageService::class)->pendingItems($proposal->fresh(), DpcStage::Ah));
+
+        $this->acceptAdministratively($proposal);
+        $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))->assertSessionHasErrors();
+        $this->assertSame(DpcProposalStatus::Submitted, $proposal->fresh()->status, 'No approval without the committee.');
+
+        app(DpcCommitteeService::class)->compose($proposal->fresh(), $this->committeeRows($proposal), $this->ah);
+        $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(DpcProposalStatus::PendingSecretary, $proposal->fresh()->status);
     }
 
     public function test_ah_approval_is_a_single_transition_with_one_signature_and_generates_dpc_id(): void

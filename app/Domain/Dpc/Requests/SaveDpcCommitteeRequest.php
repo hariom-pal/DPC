@@ -31,9 +31,16 @@ use Illuminate\Validation\Rule;
  */
 class SaveDpcCommitteeRequest extends FormRequest
 {
+    /**
+     * The AH alone, while the committee is open to them (MoM of 27 November 2026,
+     * points 4 and 9) — asked before the payload is validated, so nobody else is told
+     * what was wrong with a committee they may not save.
+     */
     public function authorize(): bool
     {
-        return true;
+        $proposal = $this->route('dpcProposal');
+
+        return $proposal instanceof DpcProposal && ($this->user()?->can('manageCommittee', $proposal) ?? false);
     }
 
     /**

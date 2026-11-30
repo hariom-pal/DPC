@@ -213,6 +213,8 @@ final class DpcStageService
             DpcStage::Ah => array_values(array_filter([
                 ($documents = $details->documentsAwaitingHead($proposal)) > 0 ? (string) __('dpc.stage.items.documents', ['count' => $documents]) : null,
                 ($claims = $details->phClaimsAwaitingHead($proposal)) > 0 ? (string) __('dpc.stage.items.ph_claims', ['count' => $claims]) : null,
+                // The committee is the AH's to compose (MoM of 27 November 2026, point 4).
+                $proposal->status === DpcProposalStatus::Submitted && app(DpcProposalCompletenessService::class)->committeeGap($proposal) !== null ? (string) __('dpc.stage.items.committee') : null,
                 (string) __('dpc.stage.items.ah_approval'),
             ])),
             DpcStage::Secretary => [(string) __($proposal->committeeReturnStage() === 'secretary' ? 'dpc.stage.items.mark_rejection' : 'dpc.stage.items.secretary_approval')],

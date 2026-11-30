@@ -4,7 +4,12 @@
      DPC up. Expects: $proposal, $row, $rowRemarks, $remarkRefusal, $isDpcChairman, $compact. --}}
 @foreach ($rowRemarks as $remark)
     <div class="small text-warning-emphasis mt-1" data-remark="{{ $row->id }}">
-        <strong>{{ $remark->user?->name ?? '—' }}</strong> ({{ $remark->created_at->format('d-m-Y H:i') }}):
+        <strong>{{ $remark->user?->name ?? '—' }}</strong>
+        {{-- A member the AH took off the committee: the Remark stays, and says so (MoM 27-11-2026, point 9). --}}
+        @if ($remark->user === null || ! app(\App\Domain\Proceeding\Services\CommitteeSittingService::class)->isSeatedOn($proposal, $remark->user))
+            <span class="badge text-bg-light border" data-removed-member>{{ __('dpc.committee.removed_member') }}</span>
+        @endif
+        ({{ $remark->created_at->format('d-m-Y H:i') }}):
         <span class="text-break" style="white-space: pre-line">{{ $remark->remarks }}</span>
     </div>
 @endforeach

@@ -3,10 +3,12 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center">
                         <h2 class="h6 mb-0">{{ __('ui.dpc_committee') }}</h2>
-                        @include('dpc-proposals.sections._action', [
-                            'manageRoute' => 'dpc-proposals.committee',
-                            'manageLabel' => 'Manage Committee',
-                        ])
+                        {{-- The AH composes and changes it, until the sitting's meeting (MoM 27-11-2026, points 4 and 9). --}}
+                        @can('manageCommittee', $proposal)
+                            <a href="{{ route('dpc-proposals.committee', $proposal) }}" class="btn btn-outline-primary btn-sm flex-shrink-0" id="manage-committee">{{ __('dpc.committee.manage') }}</a>
+                        @else
+                            @include('dpc-proposals.sections._action', [])
+                        @endcan
                     </div>
                     @error('committee_account')<div class="alert alert-danger py-2 mt-2">{{ $message }}</div>@enderror
                     @error('reset')<div class="alert alert-danger py-2 mt-2">{{ $message }}</div>@enderror

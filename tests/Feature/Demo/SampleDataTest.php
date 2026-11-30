@@ -323,7 +323,7 @@ class SampleDataTest extends TestCase
             'The Block Education Officer feeder requires five years.',
         );
 
-        app(DpcCommitteeService::class)->compose($proposal, [
+        app(DpcCommitteeService::class)->record($proposal, [
             [
                 'user' => $ah, 'capacity' => CommitteeCapacity::Member,
                 'is_female' => true, 'is_st' => true, 'is_bhar_sadhak_sachiv' => true,

@@ -137,7 +137,7 @@ trait CompletesDpcProposals
                  | none, and a fixture that ticked some would be asserting a
                  | composition rule no test here is about.
                  */
-                'committee' => $committee->compose($proposal, $this->committeeRows($proposal), $actor),
+                'committee' => $committee->record($proposal, $this->committeeRows($proposal), $actor),
 
                 /*
                  | Since the change register of 2026-08-27 the sanctioned strength

@@ -83,7 +83,7 @@ class CommitteeReplacementTest extends TestCase
          | Outgoing Member keeps ST, which the inheritance tests below assert the
          | successor takes over.
          */
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['name' => 'Outgoing Member', 'mobile' => '9000000101', 'capacity' => 'member', 'is_st' => true],
             ['name' => 'Member Two', 'mobile' => '9000000102', 'capacity' => 'member', 'is_sc' => true],
             ['name' => 'Member Three', 'mobile' => '9000000103', 'capacity' => 'member',
@@ -244,7 +244,7 @@ class CommitteeReplacementTest extends TestCase
     {
         $account = User::factory()->create(['email' => 'sitting@cg.gov.in', 'mobile' => '9425000777']);
 
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['user_id' => $account->id, 'capacity' => 'member'],
             ['name' => 'Member Two', 'mobile' => '9000000102', 'capacity' => 'member'],
             ['name' => 'Member Three', 'mobile' => '9000000103', 'capacity' => 'member'],
@@ -317,7 +317,12 @@ class CommitteeReplacementTest extends TestCase
     {
         $this->replace()->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get(route('dpc-proposals.committee', $this->proposal))
+        // The committee screen is the AH's, at review (MoM of 27 November 2026, point 4).
+        $ah = User::factory()->assignedTo($this->proposal->department_id, Role::AdministrativeHead)->create();
+        $this->allot($this->proposal, $this->ao, $ah);
+        $this->proposal->forceFill(['status' => 'submitted'])->save();
+
+        $this->actingAs($ah)->get(route('dpc-proposals.committee', $this->proposal))
             ->assertOk()
             ->assertSee('Outgoing Member')
             ->assertSee('Transferred out of the department.');
@@ -340,7 +345,7 @@ class CommitteeReplacementTest extends TestCase
     {
         $this->replace()->assertSessionHasNoErrors();
 
-        app(DpcCommitteeService::class)->compose($this->proposal, [
+        app(DpcCommitteeService::class)->record($this->proposal, [
             ['name' => 'Fresh One', 'mobile' => '9000000301', 'capacity' => 'member'],
             ['name' => 'Fresh Two', 'mobile' => '9000000302', 'capacity' => 'member'],
             ['name' => 'Fresh Three', 'mobile' => '9000000303', 'capacity' => 'member'],

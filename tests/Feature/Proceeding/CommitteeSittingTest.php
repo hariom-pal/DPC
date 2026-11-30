@@ -359,6 +359,16 @@ final class CommitteeSittingTest extends TestCase
         // It does not hold up the DPC: the member still owes only their Agree.
         $this->assertContains($member->id, array_column(app(CalculationGate::class)->pendingMembers($this->proposal->fresh()), 'user_id'));
 
+        // Taken off the committee by the AH (MoM 27-11-2026, point 9): the Remarks stay,
+        // and say whose they were.
+        DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->where('user_id', $member->id)
+            ->update(['active_flag' => null, 'replaced_at' => now(), 'replacement_reason' => __('dpc.committee.removed_by_ah')]);
+        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertSee('2024 CR is not on the file')
+            ->assertSee('data-removed-member', false);
+        DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->where('user_id', $member->id)
+            ->update(['active_flag' => 1, 'replaced_at' => null, 'replacement_reason' => null]);
+        $this->actingAs($this->memberOne)->get(route('sitting.show', $this->proposal))->assertDontSee('data-removed-member', false);
+
         // From 24 hours before the sitting, Remarks are closed.
         Carbon::setTestNow($sitting->copy()->subDay());
         $closed = __('proceeding.sitting.remark_closed', ['when' => $sitting->copy()->subDay()->format('d-m-Y H:i')]);

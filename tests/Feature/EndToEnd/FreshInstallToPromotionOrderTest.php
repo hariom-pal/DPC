@@ -357,15 +357,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             return DpcProposal::query()->sole();
         });
 
-        $this->step('5.2 Committee', function () use ($ao, $proposal): void {
-            $designation = fn (string $name): int => (int) Designation::query()->where('name', $name)->value('id');
-            $this->ok($this->actingAs($ao)->put(route('dpc-proposals.committee.update', $proposal), ['members' => [
-                ['name' => 'Shri R. K. Member', 'email' => 'member.test@cgpsc.gov.in', 'mobile' => '9000000301', 'designation_id' => $designation('Member, CGPSC'), 'capacity' => 'member', 'is_sc' => '1'],
-                ['name' => 'Smt. A. Test', 'email' => 'a.test@cg.gov.in', 'mobile' => '9000000311', 'designation_id' => $designation('Joint Secretary'), 'capacity' => 'member', 'is_st' => '1', 'is_female' => '1'],
-                ['name' => 'Shri B. Test', 'email' => 'b.test@cg.gov.in', 'mobile' => '9000000312', 'designation_id' => $designation('Deputy Secretary'), 'capacity' => 'member', 'is_obc' => '1', 'is_bhar_sadhak_sachiv' => '1'],
-                ['name' => 'Shri C. Test', 'email' => 'c.test@cg.gov.in', 'mobile' => '9000000313', 'designation_id' => $designation('Under Secretary'), 'capacity' => 'member', 'is_vibhag_sachiv' => '1'],
-            ]]));
-        });
+        // 5.2 Committee: the AH's, at review (MoM of 27 November 2026, point 4) — see step 8.
 
         $this->step('6 CSV uploads', function () use ($ao, $proposal): void {
             // The simple Working Officers list, downloaded from this DPC and filled in:
@@ -428,6 +420,14 @@ class FreshInstallToPromotionOrderTest extends TestCase
 
         $this->step('8 Submit; AH verifies and approves', function () use ($ao, $ah, $proposal): void {
             $this->ok($this->actingAs($ao)->post(route('dpc-proposals.submit', $proposal)));
+            // The AH composes the committee at review (MoM of 27 November 2026, point 4).
+            $designation = fn (string $name): int => (int) Designation::query()->where('name', $name)->value('id');
+            $this->ok($this->actingAs($ah)->put(route('dpc-proposals.committee.update', $proposal), ['members' => [
+                ['name' => 'Shri R. K. Member', 'email' => 'member.test@cgpsc.gov.in', 'mobile' => '9000000301', 'designation_id' => $designation('Member, CGPSC'), 'capacity' => 'member', 'is_sc' => '1'],
+                ['name' => 'Smt. A. Test', 'email' => 'a.test@cg.gov.in', 'mobile' => '9000000311', 'designation_id' => $designation('Joint Secretary'), 'capacity' => 'member', 'is_st' => '1', 'is_female' => '1'],
+                ['name' => 'Shri B. Test', 'email' => 'b.test@cg.gov.in', 'mobile' => '9000000312', 'designation_id' => $designation('Deputy Secretary'), 'capacity' => 'member', 'is_obc' => '1', 'is_bhar_sadhak_sachiv' => '1'],
+                ['name' => 'Shri C. Test', 'email' => 'c.test@cg.gov.in', 'mobile' => '9000000313', 'designation_id' => $designation('Under Secretary'), 'capacity' => 'member', 'is_vibhag_sachiv' => '1'],
+            ]]));
             foreach ($proposal->evaluationRows()->get() as $row) {
                 $this->ok($this->actingAs($ah)->post(route('dpc-proposals.employees.documents.verify-all', [$proposal, $row])));
             }

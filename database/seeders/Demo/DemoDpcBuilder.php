@@ -17,6 +17,7 @@ use App\Domain\Dpc\Models\DpcEvaluationRow;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Models\VacancyPosition;
 use App\Domain\Dpc\Models\VacancyPositionSanctionedStrength;
+use App\Domain\Dpc\Services\AdministrativeAcceptanceService;
 use App\Domain\Dpc\Services\DpcCommitteeService;
 use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\Dpc\Services\EmployeeDetailsService;
@@ -30,6 +31,7 @@ use App\Domain\Master\Models\RecordReason;
 use App\Domain\Master\Services\PromotionCrRules;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Enums\Role;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -85,7 +87,7 @@ final class DemoDpcBuilder
             ]));
 
             DemoClock::at($spec['drafted_at'], function () use ($proposal, $ao, $spec, $preDpc): void {
-                $this->committees->compose($proposal, $this->committee($spec['committee']), $ao);
+                $this->committees->record($proposal, $this->committee($spec['committee']), $ao);
 
                 /*
                  | Sanctioned strength in the Vacancy Master (for the DPC year, since
@@ -392,7 +394,16 @@ final class DemoDpcBuilder
     {
         DemoActor::as($ah, fn () => DemoClock::at(
             $at,
-            fn () => $this->proposals->approve($proposal, $ah, DemoActor::request()),
+            function () use ($proposal, $ah): void {
+                // The AH's Administrative Acceptance for this sending (2026-11-30): the
+                // approval is refused without it.
+                $file = tempnam(sys_get_temp_dir(), 'demo-acceptance');
+                file_put_contents((string) $file, "%PDF-1.4\n% Demonstration Administrative Acceptance\n");
+                app(AdministrativeAcceptanceService::class)->upload($proposal, new UploadedFile((string) $file, 'administrative-acceptance.pdf', 'application/pdf', null, true), $ah);
+                @unlink((string) $file);
+
+                $this->proposals->approve($proposal, $ah, DemoActor::request());
+            },
         ));
 
         // Then the Secretary, CGPSC, who forwards it to the Chairman (2026-11-14).

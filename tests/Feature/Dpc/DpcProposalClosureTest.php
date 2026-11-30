@@ -104,8 +104,9 @@ class DpcProposalClosureTest extends TestCase
     {
         $missing = app(DpcProposalCompletenessService::class)->missingSections($this->proposal);
 
+        // The committee is not the AO's: it is checked at the AH's approval (MoM of
+        // 27 November 2026, point 4).
         $this->assertSame([
-            'DPC Committee (S15)',
             'Working Officers & Vacancies (S16)',
             'Seniority List (S17)',
             'Evaluation / Tabulation Chart (S18)',

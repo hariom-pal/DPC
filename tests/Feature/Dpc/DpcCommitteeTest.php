@@ -9,12 +9,14 @@ use App\Domain\Committee\Enums\MemberCategory;
 use App\Domain\Committee\Models\CgpscChairman;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\CommitteeCapacity;
+use App\Domain\Dpc\Enums\DpcProposalStatus;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Services\DpcProposalCompletenessService;
 use App\Domain\Master\Models\CommitteeConfiguration;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Designation;
+use App\Domain\Proceeding\Models\DpcSittingMeeting;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
 use Database\Seeders\CommitteeMasterSeeder;
@@ -48,6 +50,9 @@ class DpcCommitteeTest extends TestCase
 
     private User $ao;
 
+    /** The AH composes the committee (MoM of 27 November 2026, point 4). */
+    private User $ah;
+
     private User $member;
 
     private DpcProposal $proposal;
@@ -73,6 +78,13 @@ class DpcCommitteeTest extends TestCase
             $this->dpcStorePayload($this->sanctioningPreDpc($postFrom->id, $postTo->id)),
         );
         $this->proposal = DpcProposal::query()->latest('id')->firstOrFail();
+
+        // With the AH for review: the committee is the AH's to compose (MoM of
+        // 27 November 2026, point 4).
+        $this->ah = User::factory()->assignedTo($this->department->id, Role::AdministrativeHead)->create();
+        $this->allot($this->proposal, $this->ao, $this->ah);
+        DB::table('dpc_proposals')->where('id', $this->proposal->id)->update(['status' => DpcProposalStatus::Submitted->value]);
+        $this->proposal->refresh();
     }
 
     /**
@@ -95,7 +107,7 @@ class DpcCommitteeTest extends TestCase
             }
         }
 
-        return $this->actingAs($this->ao)->put(route('dpc-proposals.committee.update', $this->proposal), ['members' => $overrides]);
+        return $this->actingAs($this->ah)->put(route('dpc-proposals.committee.update', $this->proposal), ['members' => $overrides]);
     }
 
     /**
@@ -230,7 +242,7 @@ class DpcCommitteeTest extends TestCase
      */
     public function test_every_category_box_can_be_locked_once_another_member_holds_it(): void
     {
-        $page = (string) $this->actingAs($this->ao)->get(route('dpc-proposals.committee', $this->proposal))->assertOk()->getContent();
+        $page = (string) $this->actingAs($this->ah)->get(route('dpc-proposals.committee', $this->proposal))->assertOk()->getContent();
 
         foreach (['is_sc', 'is_st', 'is_obc', 'is_female', 'is_bhar_sadhak_sachiv', 'is_vibhag_sachiv'] as $column) {
             $this->assertMatchesRegularExpression('/class="[^"]*member-attribute-input[^"]*"[^>]*name="members\[__M__\]\['.$column.'\]"/s', $page, $column);
@@ -247,7 +259,7 @@ class DpcCommitteeTest extends TestCase
         Designation::query()->create(['name' => 'Joint Secretary', 'status' => MasterStatus::Active->value]);
         Designation::query()->create(['name' => 'Retired Rank', 'status' => MasterStatus::Inactive->value]);
 
-        $response = $this->actingAs($this->ao)
+        $response = $this->actingAs($this->ah)
             ->get(route('dpc-proposals.committee', $this->proposal))
             ->assertOk();
 
@@ -704,7 +716,7 @@ class DpcCommitteeTest extends TestCase
      */
     public function test_the_screen_lists_every_composition_requirement(): void
     {
-        $response = $this->actingAs($this->ao)
+        $response = $this->actingAs($this->ah)
             ->get(route('dpc-proposals.committee', $this->proposal))
             ->assertOk();
 
@@ -796,7 +808,7 @@ class DpcCommitteeTest extends TestCase
     {
         $screen = route('dpc-proposals.committee', $this->proposal);
 
-        $this->actingAs($this->ao)
+        $this->actingAs($this->ah)
             ->from($screen)
             ->put(route('dpc-proposals.committee.update', $this->proposal), [
                 'members' => [
@@ -808,7 +820,7 @@ class DpcCommitteeTest extends TestCase
             ->assertSessionHasErrors('members')
             ->assertRedirect($screen);
 
-        $screen = $this->actingAs($this->ao)
+        $screen = $this->actingAs($this->ah)
             ->get(route('dpc-proposals.committee', $this->proposal))
             ->assertOk();
 
@@ -834,7 +846,7 @@ class DpcCommitteeTest extends TestCase
     {
         $screen = route('dpc-proposals.committee', $this->proposal);
 
-        $this->actingAs($this->ao)
+        $this->actingAs($this->ah)
             ->from($screen)
             ->put(route('dpc-proposals.committee.update', $this->proposal), [
                 'members' => [
@@ -848,7 +860,7 @@ class DpcCommitteeTest extends TestCase
             ])
             ->assertSessionHasErrors('members');
 
-        $html = $this->actingAs($this->ao)->get($screen)->assertOk()->getContent();
+        $html = $this->actingAs($this->ah)->get($screen)->assertOk()->getContent();
 
         $this->assertIsString($html);
 
@@ -939,12 +951,51 @@ class DpcCommitteeTest extends TestCase
         $this->assertTrue($this->committeeSection()['complete']);
     }
 
-    public function test_ao_cannot_edit_committee_once_submitted(): void
+    /**
+     * MoM of 27 November 2026, points 4 and 9: the AH alone composes and changes the
+     * committee — while reviewing the DPC, and after approving it until the DPC
+     * Chairman starts the sitting's meeting. The AO never; nobody once it has started.
+     */
+    public function test_only_the_ah_composes_the_committee_until_the_meeting_starts(): void
     {
-        $this->makeProposalSubmittable($this->proposal);
-        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal));
+        // The AO: neither the screen nor the save.
+        $this->actingAs($this->ao)->get(route('dpc-proposals.committee', $this->proposal))->assertForbidden();
+        $this->actingAs($this->ao)->put(route('dpc-proposals.committee.update', $this->proposal), ['members' => $this->filler(3)])->assertForbidden();
 
+        // The AH, at review.
+        $this->saveCommittee($this->filler(3))->assertSessionHasNoErrors();
+        $this->actingAs($this->ah)->get(route('dpc-proposals.show', $this->proposal))->assertSee('id="manage-committee"', false);
+        $this->actingAs($this->ao)->get(route('dpc-proposals.show', $this->proposal))->assertDontSee('id="manage-committee"', false);
+
+        // Back with the AO (returned): not the AH's either.
+        DB::table('dpc_proposals')->where('id', $this->proposal->id)->update(['status' => DpcProposalStatus::Returned->value]);
         $this->saveCommittee($this->filler(3))->assertForbidden();
+
+        // Approved, before the meeting: the AH changes the members — a member taken off
+        // leaves a record, the CGPSC Chairman's seat is untouched.
+        DB::table('dpc_proposals')->where('id', $this->proposal->id)->update(['status' => DpcProposalStatus::Approved->value]);
+        $chairmanSeat = DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->serving()->where('capacity', 'cgpsc_chairman')->sole();
+        $before = DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->serving()->where('capacity', 'member')->orderBy('sort_order')->get();
+        $kept = $this->filler(3);
+        $kept[0] = ['name' => 'Smt. Replacement Member', 'designation_id' => $this->designationId(), 'capacity' => 'member'] + array_diff_key($kept[0], ['name' => 1, 'email' => 1, 'mobile' => 1, 'user_id' => 1]);
+        $this->saveCommittee($kept)->assertSessionHasNoErrors();
+
+        $this->assertSame($chairmanSeat->id, DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->serving()->where('capacity', 'cgpsc_chairman')->sole()->id);
+        $gone = $before->firstWhere('name', 'Filler 0')?->fresh();
+        $this->assertNotNull($gone);
+        $this->assertFalse($gone->isServing());
+        $this->assertSame($this->ah->id, (int) $gone->replaced_by);
+        $this->assertSame(__('dpc.committee.removed_by_ah'), $gone->replacement_reason);
+        foreach ($before->where('name', '!=', 'Filler 0') as $stayed) {
+            $this->assertTrue($stayed->fresh()->isServing(), $stayed->name.' keeps the seat.');
+        }
+        $this->assertTrue(DpcCommitteeMember::query()->where('dpc_proposal_id', $this->proposal->id)->serving()->where('name', 'Smt. Replacement Member')->exists());
+        $this->assertDatabaseHas('activity_timelines', ['event' => 'dpc_proposal.committee_changed_by_ah', 'subject_id' => $this->proposal->id]);
+
+        // Once the DPC Chairman starts the meeting: closed.
+        DpcSittingMeeting::query()->create(['dpc_proposal_id' => $this->proposal->id, 'room' => 'r', 'url' => 'https://meet.example/r', 'initiated_by' => $this->ah->id, 'initiated_at' => now()]);
+        $this->saveCommittee($this->filler(3))->assertForbidden();
+        $this->actingAs($this->ah)->get(route('dpc-proposals.show', $this->proposal))->assertDontSee('id="manage-committee"', false);
     }
 
     // ------------------------------------------------------------------ audit
