@@ -29,6 +29,20 @@
         @error("promotion_sources.{$index}.promotion_from_post_id")
             <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
+        {{-- This post's seniority list, uploaded as the Pre-DPC is filled in (MoM of
+             27 November 2026, point 1). --}}
+        @php
+            $sourceList = $postId > 0 && isset($proposal) && $proposal->exists
+                ? $proposal->seniorityLists->first(fn ($l) => $l->kind === 'from' && (int) $l->department_post_id === $postId)
+                : null;
+        @endphp
+        <label class="form-label small mb-0 mt-2" for="source-{{ $index }}-seniority">{{ __('predpc.seniority.kind_from') }}: {{ __('predpc.seniority.heading') }}{!! $sourceList ? '' : ' <span class="text-danger">*</span>' !!}</label>
+        <input type="file" accept="application/pdf,.pdf" class="form-control form-control-sm @error("promotion_sources.{$index}.seniority_list") is-invalid @enderror"
+               id="source-{{ $index }}-seniority" name="promotion_sources[{{ $index }}][seniority_list]" data-source-seniority>
+        @error("promotion_sources.{$index}.seniority_list")<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+        @if ($sourceList)
+            <div class="form-text" data-source-seniority-current>{{ __('predpc.form.rules_document_current') }} <a href="{{ route('pre-dpc.seniority-list', [$proposal, $sourceList]) }}">{{ $sourceList->original_name }}</a></div>
+        @endif
     </td>
 
     {{-- Filled in by public/js/forms/pre-dpc-exercise.js as the post changes, and

@@ -61,6 +61,7 @@ return [
         'rules_document_current' => 'Uploaded:',
         'rules_document_title' => 'Title of the Updated Recruitment Rules',
         'rules_document_title_hint' => 'Required when the PDF is uploaded.',
+        'seniority_form_hint' => 'PDF, up to 10 MB. Required for this post and for each Promotion From Post before the Pre-DPC is submitted; the candidates read them in their login.',
         'rules_document_title_required' => 'Give the title of the Updated Recruitment Rules PDF before submitting.',
         'all_fields_required' => 'Every field marked * is required.',
         'share_total_ok' => 'The feeder shares total 100% of the promotion quota.',

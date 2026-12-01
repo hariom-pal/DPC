@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\PreDpc;
 
 use App\Domain\Allotment\Services\ProposalAllotmentService;
+use App\Domain\Authentication\Models\User;
 use App\Domain\Identity\Services\SupportingDocumentStore;
 use App\Domain\Master\Enums\ExperienceUnit;
 use App\Domain\Master\Models\DepartmentPost;
@@ -24,6 +25,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -73,7 +75,12 @@ class PreDpcProposalController extends Controller
     {
         $this->authorize('update', $preDpc);
 
-        $this->service->updateDraft($preDpc, $request->safe()->except(['rules_document', 'rules_document_title', 'declaration']));
+        $data = $request->safe()->except(['rules_document', 'rules_document_title', 'seniority_to', 'declaration']);
+        // The seniority list a feeder row carries is a file, not a term of the order.
+        if (isset($data['promotion_sources']) && is_array($data['promotion_sources'])) {
+            $data['promotion_sources'] = array_map(fn ($row) => is_array($row) ? array_diff_key($row, ['seniority_list' => true]) : $row, $data['promotion_sources']);
+        }
+        $this->service->updateDraft($preDpc, $data);
 
         // Who declared the proposal prepared to the Bharti Niyam, and when (2026-10-30).
         $preDpc->forceFill(['prepared_declaration_at' => now(), 'prepared_declaration_by' => $request->user()?->id])->save();
@@ -90,6 +97,19 @@ class PreDpcProposalController extends Controller
         // Its title (MoM of 27 November 2026, point 3).
         $title = trim((string) $request->validated('rules_document_title', ''));
         $preDpc->forceFill(['rules_document_title' => $title === '' ? null : $title])->save();
+
+        // The seniority lists uploaded on the form (MoM of 27 November 2026, point 1):
+        // the post promoted to, and each feeder row's own post.
+        $preDpc->refresh();
+        if ($request->hasFile('seniority_to') && $preDpc->promotion_to_post_id !== null) {
+            $this->storeSeniorityList($preDpc, PreDpcSeniorityList::TO, (int) $preDpc->promotion_to_post_id, $request->file('seniority_to'), $request->user());
+        }
+        foreach ((array) $request->input('promotion_sources', []) as $index => $row) {
+            $postId = (int) ($row['promotion_from_post_id'] ?? 0);
+            if ($postId > 0 && $request->hasFile("promotion_sources.{$index}.seniority_list")) {
+                $this->storeSeniorityList($preDpc, PreDpcSeniorityList::FROM, $postId, $request->file("promotion_sources.{$index}.seniority_list"), $request->user());
+            }
+        }
 
         // The Department Admin goes on to the last step — the AO and AH — while the
         // Pre-DPC has none (2026-10-28).
@@ -129,13 +149,19 @@ class PreDpcProposalController extends Controller
             ->first(fn (array $r): bool => $r['kind'] === $data['kind'] && (int) $r['post']->id === (int) $data['department_post_id']);
         abort_if($required === null, 422);
 
-        $stored = app(SupportingDocumentStore::class)->store($request->file('seniority_list'), 'pre-dpc-seniority');
-        PreDpcSeniorityList::query()->updateOrCreate(
-            ['pre_dpc_proposal_id' => $preDpc->id, 'kind' => $data['kind'], 'department_post_id' => (int) $data['department_post_id']],
-            ['disk' => $stored['document_disk'], 'path' => $stored['document_path'], 'original_name' => $stored['document_name'], 'sha256' => $stored['document_sha256'], 'uploaded_by' => $request->user()?->id],
-        );
+        $this->storeSeniorityList($preDpc, (string) $data['kind'], (int) $data['department_post_id'], $request->file('seniority_list'), $request->user());
 
         return redirect()->to(route('pre-dpc.show', $preDpc).'#seniority-lists')->with('status', __('predpc.seniority.uploaded', ['post' => $required['post']->name]));
+    }
+
+    /** Store one post's seniority list, replacing any earlier one of that post. */
+    private function storeSeniorityList(PreDpcProposal $preDpc, string $kind, int $postId, UploadedFile $file, ?User $user): void
+    {
+        $stored = app(SupportingDocumentStore::class)->store($file, 'pre-dpc-seniority');
+        PreDpcSeniorityList::query()->updateOrCreate(
+            ['pre_dpc_proposal_id' => $preDpc->id, 'kind' => $kind, 'department_post_id' => $postId],
+            ['disk' => $stored['document_disk'], 'path' => $stored['document_path'], 'original_name' => $stored['document_name'], 'sha256' => $stored['document_sha256'], 'uploaded_by' => $user?->id],
+        );
     }
 
     /** One seniority list (MoM of 27 November 2026, point 1), to whoever may read the Pre-DPC. */

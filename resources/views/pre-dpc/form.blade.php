@@ -110,6 +110,21 @@
                                 'class' => $toPostAttributes?->classLevel->label() ?? '—',
                             ]) }}
                         </div>
+                        {{-- Its seniority list, uploaded as the Pre-DPC is filled in (MoM of 27 November 2026, point 1). --}}
+                        @php
+                            $toList = $proposal->exists && $proposal->promotion_to_post_id
+                                ? $proposal->seniorityLists->first(fn ($l) => $l->kind === 'to' && (int) $l->department_post_id === (int) $proposal->promotion_to_post_id)
+                                : null;
+                        @endphp
+                        <label class="form-label mt-3 mb-1" for="seniority_to">{{ __('predpc.seniority.kind_to') }}: {{ __('predpc.seniority.heading') }}{!! $toList ? '' : $required !!}</label>
+                        <input type="file" accept="application/pdf,.pdf" class="form-control @error('seniority_to') is-invalid @enderror" id="seniority_to" name="seniority_to">
+                        @error('seniority_to')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        <div class="form-text">
+                            @if ($toList)
+                                {{ __('predpc.form.rules_document_current') }} <a href="{{ route('pre-dpc.seniority-list', [$proposal, $toList]) }}" id="seniority-to-current">{{ $toList->original_name }}</a>.
+                            @endif
+                            {{ __('predpc.form.seniority_form_hint') }}
+                        </div>
                     </div>
                 </div>
             </div>

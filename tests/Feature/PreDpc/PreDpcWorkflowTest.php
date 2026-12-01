@@ -500,6 +500,44 @@ class PreDpcWorkflowTest extends TestCase
             'seniority_list' => UploadedFile::fake()->create('x.pdf', 30, 'application/pdf')])->assertForbidden();
     }
 
+    /**
+     * MoM of 27 November 2026, point 1: the lists are uploaded on the Pre-DPC form
+     * itself, as it is filled in — the post promoted to under its own field, each
+     * Promotion From Post in its own row.
+     */
+    public function test_the_seniority_lists_are_uploaded_on_the_form(): void
+    {
+        $this->autoSeniorityLists = false;
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $proposal = $this->draft();
+        $fromPost = $proposal->promotionSources()->sole()->promotionFromPost;
+
+        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertOk()
+            ->assertSee('name="seniority_to"', false)->assertSee('name="promotion_sources[0][seniority_list]"', false);
+
+        $payload = $this->payload();
+        $payload['seniority_to'] = UploadedFile::fake()->create('to-list.pdf', 30, 'application/pdf');
+        $payload['promotion_sources'][0]['seniority_list'] = UploadedFile::fake()->create('from-list.pdf', 30, 'application/pdf');
+        $this->put(route('pre-dpc.update', $proposal), $payload)->assertSessionHasNoErrors();
+
+        $lists = $proposal->seniorityLists()->get();
+        $this->assertSame('to-list.pdf', $lists->firstWhere('kind', 'to')?->original_name);
+        $this->assertSame((int) $this->toPost->id, (int) $lists->firstWhere('kind', 'to')?->department_post_id);
+        $this->assertSame('from-list.pdf', $lists->firstWhere('kind', 'from')?->original_name);
+        $this->assertSame((int) $fromPost->id, (int) $lists->firstWhere('kind', 'from')?->department_post_id);
+        $this->assertSame([], array_values(array_filter(app(PreDpcProposalService::class)->submitBlockers($proposal->fresh()), fn (string $b): bool => str_contains($b, 'seniority'))));
+
+        // The form shows what is on file; a save without new files keeps it.
+        $this->get(route('pre-dpc.edit', $proposal))->assertSee('to-list.pdf')->assertSee('from-list.pdf');
+        $this->put(route('pre-dpc.update', $proposal), $this->payload())->assertSessionHasNoErrors();
+        $this->assertSame(2, $proposal->seniorityLists()->count());
+
+        // Only PDFs.
+        $bad = $this->payload();
+        $bad['promotion_sources'][0]['seniority_list'] = UploadedFile::fake()->create('list.xlsx', 30, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->put(route('pre-dpc.update', $proposal), $bad)->assertSessionHasErrors('promotion_sources.0.seniority_list');
+    }
+
     public function test_the_rules_document_is_uploaded_and_the_declaration_is_on_the_page(): void
     {
         Storage::fake((string) config('dpc.documents.disk', 'local'));
