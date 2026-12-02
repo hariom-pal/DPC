@@ -24,11 +24,15 @@ use App\Domain\Master\Models\District;
 use App\Domain\Master\Models\DpcType;
 use App\Domain\Master\Models\IntegrityOption;
 use App\Domain\Master\Models\PayScale;
+use App\Domain\Master\Models\ProceedingInstruction;
 use App\Domain\Master\Models\Qualification;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Proceeding\Models\DpcProceeding;
+use App\Domain\Proceeding\Services\CirRemarkService;
 use App\Domain\Proceeding\Services\CommitteeSittingService;
+use App\Domain\Proceeding\Services\ProceedingCalculationService;
+use App\Domain\Proceeding\Services\ResultDocumentService;
 use App\Domain\PromotionOrder\Models\DpcPromotionOrder;
 use App\Enums\Role;
 use Database\Seeders\DatabaseSeeder;
@@ -157,6 +161,10 @@ class FreshInstallToPromotionOrderTest extends TestCase
 
     public function test_a_new_department_runs_its_first_dpc_from_a_fresh_installation(): void
     {
+        // Every step through the screens a user has (2026-12-01): nothing is attached
+        // behind the screens — the seniority lists are uploaded on the Pre-DPC form.
+        $this->autoSeniorityLists = false;
+
         Storage::fake((string) config('dpc.documents.disk', 'local'));
         Storage::fake((string) config('dpc.imports.disk', 'local'));
         config(['dpc.reservation.category_wise' => false, 'dpc.vacancy_master.source_for_new_proposals' => 'vacancy_master']);
@@ -300,6 +308,23 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
                 'government_order_number' => 'F-1/2026/PHE/RR', 'effective_from' => '2026-01-01',
             ]));
+            // Without the seniority lists the AO and AH are not assigned, and the form
+            // itself offers the uploads (MoM 27-11-2026, point 1).
+            $this->signedAllot($preDpc, ['ao_user_id' => $ao->id, 'ah_user_id' => $ah->id])->assertSessionHasErrors();
+            $this->get(route('pre-dpc.edit', $preDpc))->assertOk()
+                ->assertSee('name="seniority_to"', false)->assertSee('name="promotion_sources[0][seniority_list]"', false);
+            $this->ok($this->put(route('pre-dpc.update', $preDpc), [
+                'cr_channel_count' => '3',
+                'declaration' => '1',
+                'dpc_year' => 2026, 'promotion_to_post_id' => $to->id,
+                'seniority_to' => UploadedFile::fake()->create('seniority-to-post.pdf', 40, 'application/pdf'),
+                'promotion_sources' => [['promotion_from_post_id' => $from->id, 'promotion_percentage' => 100, 'min_experience_years' => 5,
+                    'experience_unit' => 'years', 'qualification_ids' => [Qualification::query()->where('name_en', 'B.E.')->value('id')],
+                    'seniority_list' => UploadedFile::fake()->create('seniority-from-post.pdf', 40, 'application/pdf')]],
+                'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
+                'government_order_number' => 'F-1/2026/PHE/RR', 'effective_from' => '2026-01-01',
+            ]));
+            $this->assertSame(2, $preDpc->seniorityLists()->count());
             $this->ok($this->signedAllot($preDpc, ['ao_user_id' => $ao->id, 'ah_user_id' => $ah->id]));
             $this->assertSame([$ao->id, $ah->id], [$preDpc->fresh()->currentAllotment->ao_user_id, $preDpc->fresh()->currentAllotment->ah_user_id]);
 
@@ -465,13 +490,11 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->assertSame('approved', $proposal->fresh()->status->value);
         });
 
-        $this->step('9 CGPSC: allot, accept, schedule, open, calculate, approve', function () use ($ao, $chairman, $member, $proposal): void {
+        $this->step('9 CGPSC: allot, accept, schedule, open, calculate, approve', function () use ($ao, $admin, $chairman, $member, $proposal): void {
             $seat = DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->where('user_id', $member->id)->sole();
             $this->ok($this->actingAs($chairman)->post(route('cgpsc.allotments.store', $proposal), ['allotted_to' => $member->id, 'dpc_chairman_member_id' => $seat->id]));
             $this->ok($this->actingAs($member)->post(route('cgpsc.schedules.accept', $proposal)));
             $this->ok($this->actingAs($member)->post(route('cgpsc.schedules.store', $proposal), ['dpc_at' => now()->addDays(2)->format('Y-m-d\TH:i')]));
-            $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.open', $proposal)));
-            $proceeding = DpcProceeding::query()->sole();
             // The DPC Chairman accepts the DPC; on the sitting's day and hour every
             // member joins and agrees with the DPC (2026-11-18; one Agree, 2026-11-25).
             $member->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();
@@ -482,9 +505,44 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 // One Agree on the whole DPC (2026-11-25).
                 $this->ok($this->actingAs($seat->user)->post(route('sitting.agree', $proposal)));
             }
-            $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.calculate', $proceeding)));
-            // Karyawahi first (MoM 27-11-2026, points 10, 12, 13).
-            $this->completeKaryavahi($proceeding, $member);
+            // Generate Proceeding on the sitting, in Calculate's place: it opens the
+            // sitting's proceeding and calculates in it (MoM 27-11-2026, point 12).
+            $this->actingAs($member)->get(route('sitting.show', $proposal))->assertOk()->assertSee(__('proceeding.generate.button'));
+            $this->actingAs($member)->post(route('dpc-proposals.calculate', $proposal))->assertRedirect(route('sitting.proceeding', $proposal));
+            $proceeding = DpcProceeding::query()->sole();
+            $run = app(ProceedingCalculationService::class)->latestRun($proceeding);
+            $this->assertNotNull($run);
+
+            // No instructions configured: Karyawahi Vivran says so; the CGPSC Admin adds them.
+            $this->actingAs($member)->get(route('sitting.proceeding', $proposal))->assertOk()->assertSee('id="instructions-not-configured"', false);
+            $this->ok($this->actingAs($admin)->post(route('admin.proceeding-instructions.store'), ['sort_order' => 1, 'text_en' => 'Instruction one', 'text_hi' => 'निर्देश एक', 'status' => 'active']));
+
+            // Each CIR candidate's remark (point 10), then Karyawahi Vivran.
+            foreach (app(CirRemarkService::class)->cirResults($run) as $cir) {
+                $this->ok($this->actingAs($member)->post(route('dpc-proposals.calculations.cir-remark', [$proposal, $run->uuid, $cir->sn]), ['cir_remarks' => 'Held.']));
+            }
+            $this->actingAs($member)->get(route('sitting.proceeding', $proposal))->assertOk()->assertSee('Instruction one');
+            $this->ok($this->actingAs($member)->post(route('sitting.karyavahi', $proposal), ['instructions' => [ProceedingInstruction::query()->sole()->id]]));
+            // Not yet approvable: the Karyawahi comes first (point 13).
+            $this->actingAs($member)->post(route('cgpsc.proceedings.approve', $proceeding), ['promotion_as_on_year' => 2026])->assertSessionHasErrors('result');
+
+            // The Secretary, CGPSC sees it on their screen and generates it.
+            $this->actingAs($this->secretary())->get(route('secretary.index'))->assertOk()->assertSee('id="secretary-generate-'.$proceeding->uuid.'"', false);
+            $this->ok($this->actingAs($this->secretary())->post(route('result-documents.generate', $proceeding)));
+
+            // Every signer signs from the sitting, through the eSign screen.
+            foreach (array_filter(array_column(app(ResultDocumentService::class)->signers($proceeding->fresh()), 'user_id')) as $signerId) {
+                $signer = User::query()->findOrFail($signerId);
+                $signer->forceFill(['must_change_password' => false, 'email_verified_at' => now()])->save();
+                $this->actingAs($signer)->get(route('sitting.show', $proposal))->assertOk()->assertSee('id="sign-result-documents"', false);
+                $this->travel(2)->minutes();
+                $this->actingAs($signer)->from(route('sitting.show', $proposal))->post(route('result-documents.sign', $proceeding));
+                if (session('esign.pending') !== null) {
+                    $this->post(route('esign.simulator.submit'), ['reference' => (string) session('esign.pending')['reference'], 'decision' => 'sign', 'name' => $signer->name])->assertSessionHasNoErrors();
+                }
+            }
+            $this->assertTrue(app(ResultDocumentService::class)->isFinal($proceeding->fresh()), 'Every member has signed.');
+
             $this->ok($this->actingAs($member)->post(route('cgpsc.proceedings.approve', $proceeding), ['promotion_as_on_year' => 2026]));
             $this->assertSame('result_approved', $proceeding->fresh()->status->value);
             // The result approved: no more taking back.
