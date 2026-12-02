@@ -101,6 +101,7 @@ class PromotionCandidateProvisioner
         $reused = [];
         $skipped = [];
         $conflicts = [];
+        $mobileConflicts = [];
 
         $department = $proposal->department()->firstOrFail();
 
@@ -127,7 +128,7 @@ class PromotionCandidateProvisioner
 
             $password = Str::password(10, symbols: false);
 
-            DB::transaction(function () use ($entry, $employeeNumber, $password, $department, $proposal): void {
+            DB::transaction(function () use ($entry, $employeeNumber, $password, $department, $proposal, &$mobileConflicts): void {
                 $user = new User([
                     'name' => (string) $entry->name,
                     'is_active' => true,
@@ -156,6 +157,13 @@ class PromotionCandidateProvisioner
                  | neither is the department's to set through a payload.
                  */
                 $mobile = $this->normaliseMobile((string) $entry->mobile);
+
+                // A number already on another account is not taken from it (2026-12-02):
+                // the account is made without it and reported, never a failed save.
+                if ($mobile !== null && User::query()->where('mobile', $mobile)->exists()) {
+                    $mobileConflicts[] = sprintf('%s (%s)', (string) $entry->name, $employeeNumber);
+                    $mobile = null;
+                }
 
                 if ($mobile !== null) {
                     $user->mobile = $mobile;
@@ -195,11 +203,12 @@ class PromotionCandidateProvisioner
                     'reused' => $reused,
                     'skipped' => $skipped,
                     'conflicts' => $conflicts,
+                    'mobile_conflicts' => $mobileConflicts,
                 ],
             );
         }
 
-        return ['created' => $created, 'reused' => $reused, 'skipped' => $skipped, 'conflicts' => $conflicts];
+        return ['created' => $created, 'reused' => $reused, 'skipped' => $skipped, 'conflicts' => $conflicts, 'mobile_conflicts' => $mobileConflicts];
     }
 
     /**

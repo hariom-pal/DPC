@@ -13,6 +13,7 @@ use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -94,6 +95,14 @@ class DpcImportController extends Controller
             return redirect()
                 ->route('dpc-proposals.imports.show', [$dpcProposal, $importBatch])
                 ->withErrors(['commit' => $e->getMessage()]);
+        } catch (QueryException $e) {
+            // Never a database error on the screen (2026-12-02): reported, and the
+            // officer told that nothing was saved.
+            report($e);
+
+            return redirect()
+                ->route('dpc-proposals.imports.show', [$dpcProposal, $importBatch])
+                ->withErrors(['commit' => __('dpc.seniority_list.commit_failed')]);
         }
 
         return redirect()

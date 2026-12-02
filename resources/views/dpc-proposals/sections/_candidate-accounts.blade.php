@@ -10,7 +10,7 @@
 --}}
 @php($accounts = session('candidateAccounts'))
 
-@if (is_array($accounts) && ($accounts['created'] !== [] || $accounts['skipped'] !== [] || $accounts['conflicts'] !== []))
+@if (is_array($accounts) && ($accounts['created'] !== [] || $accounts['skipped'] !== [] || $accounts['conflicts'] !== [] || ($accounts['mobile_conflicts'] ?? []) !== []))
     <div class="card border-0 shadow-sm mb-3">
         <div class="card-body">
             <h2 class="h6 mb-1">{{ __('dpc.seniority_list.accounts.heading') }}</h2>
@@ -39,6 +39,12 @@
                 <div class="alert alert-danger py-2 small mb-0">
                     <strong class="d-block mb-1">{{ __('dpc.seniority_list.accounts.conflicts_heading') }}</strong>
                     {{ __('dpc.seniority_list.accounts.conflicts', ['numbers' => implode(', ', $accounts['conflicts'])]) }}
+                </div>
+            @endif
+            {{-- A mobile already on another account (2026-12-02): the account is made without it. --}}
+            @if (($accounts['mobile_conflicts'] ?? []) !== [])
+                <div class="alert alert-warning py-2 small mb-0 mt-2" id="mobile-conflicts">
+                    {{ __('dpc.seniority_list.accounts.mobile_conflicts', ['names' => implode(', ', $accounts['mobile_conflicts'])]) }}
                 </div>
             @endif
         </div>

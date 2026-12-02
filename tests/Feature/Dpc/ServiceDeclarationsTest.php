@@ -137,6 +137,28 @@ class ServiceDeclarationsTest extends TestCase
      * The Seniority List carries MOBILE and QUALIFICATION (MoM of 12 November 2026):
      * both reach Basic Information, view-only.
      */
+    /**
+     * A mobile already on another officer's login account (2026-12-02): officers may
+     * share one, but an account holds it once. Saving the list no longer fails on the
+     * database; the new account is made without it, and the screen says so.
+     */
+    public function test_a_mobile_already_on_another_account_does_not_fail_the_seniority_list(): void
+    {
+        $holder = User::factory()->create(['name' => 'Sarita Mishra', 'mobile' => '9826170001', 'employee_number' => 'OTHER-1']);
+
+        $service = app(DpcProposalService::class);
+        $service->saveSeniorityEntries($this->proposal, [
+            ['seniority_number' => 1, 'employee_number' => 'E-NEW', 'name' => 'Officer New', 'dob' => '1970-03-20', 'date_of_joining_service' => '1995-07-01', 'promotion_from_post' => 'Block Education Officer',
+                'mobile' => '9826170001'],
+        ], $this->ao, $this->proposal->seniorityReferenceDate());
+
+        $account = User::query()->where('employee_number', 'E-NEW')->sole();
+        $this->assertNull($account->mobile, 'Made without the number another account holds.');
+        $this->assertSame('9826170001', $holder->fresh()->mobile, 'Never taken from its holder.');
+        $this->assertSame(['Officer New (E-NEW)'], $service->lastCandidateProvisioning()['mobile_conflicts'] ?? null);
+        $this->assertSame('9826170001', $this->proposal->seniorityEntries()->sole()->mobile, 'The list keeps the number the officer signs in with.');
+    }
+
     public function test_mobile_and_qualification_come_from_the_seniority_list_and_are_view_only(): void
     {
         app(DpcProposalService::class)->saveSeniorityEntries($this->proposal, [

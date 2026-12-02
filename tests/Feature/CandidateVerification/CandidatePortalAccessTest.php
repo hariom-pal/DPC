@@ -141,6 +141,18 @@ class CandidatePortalAccessTest extends TestCase
         $this->assertLessThanOrEqual(20, strlen(CandidateSignIn::SIGN_ACTION));
     }
 
+    public function test_an_account_made_without_a_mobile_still_signs_in_by_the_list_mobile(): void
+    {
+        // Another account held the number when the list was saved (2026-12-02).
+        $this->approveByAh()->assertSessionHasNoErrors();
+        User::query()->where('employee_number', $this->row(1)->employee_number)->update(['mobile' => null]);
+
+        $this->toSignIn(1);
+        $this->post(route('candidate-verification.sign-in.store'), ['decision' => 'sign', 'name' => $this->row(1)->name])
+            ->assertRedirect(route('candidate-verification.dashboard'));
+        $this->get(route('candidate-verification.dashboard'))->assertOk()->assertSee($this->row(1)->name);
+    }
+
     public function test_a_cancelled_esign_or_no_account_keeps_the_portal_shut(): void
     {
         $this->approveByAh()->assertSessionHasNoErrors();

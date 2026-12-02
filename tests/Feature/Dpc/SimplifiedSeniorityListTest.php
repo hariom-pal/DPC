@@ -20,9 +20,11 @@ use App\Domain\Import\Services\ImportTemplateBuilder;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\RecordReason;
 use App\Domain\Master\Models\ReservationCategory;
+use App\Domain\UserManagement\Services\PromotionCandidateProvisioner;
 use App\Enums\Role;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -278,6 +280,33 @@ class SimplifiedSeniorityListTest extends TestCase
             ->assertSessionHasErrors('commit');
 
         $this->assertSame(['Officer One'], $this->proposal->seniorityEntries()->pluck('name')->all(), 'The existing list is untouched.');
+    }
+
+    public function test_a_database_error_on_commit_is_shown_and_rolls_the_whole_import_back(): void
+    {
+        // The second commit fails after the list is written, inside the commit's
+        // transaction (2026-12-02). Bound first: the route keeps its controller.
+        $real = app(PromotionCandidateProvisioner::class);
+        $calls = 0;
+        $this->mock(PromotionCandidateProvisioner::class)->shouldReceive('provision')
+            ->andReturnUsing(function (DpcProposal $proposal) use ($real, &$calls): array {
+                if (++$calls === 1) {
+                    return $real->provision($proposal);
+                }
+                throw new QueryException('sqlite', 'insert into users', [], new \PDOException('UNIQUE constraint failed: users.mobile'));
+            });
+
+        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
+        $batch = $this->upload([$this->officer(1, 'E-9', 'Officer Nine')]);
+
+        $this->actingAs($this->ao)
+            ->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))
+            ->assertRedirect(route('dpc-proposals.imports.show', [$this->proposal, $batch]))
+            ->assertSessionHasErrors(['commit' => __('dpc.seniority_list.commit_failed')]);
+
+        $this->assertSame(['Officer One'], $this->proposal->seniorityEntries()->pluck('name')->all(), 'The existing list is untouched.');
+        $this->assertNotSame(ImportBatchStatus::Committed, $batch->refresh()->status, 'The import is not marked committed.');
+        $this->assertSame(2, $calls);
     }
 
     // --------------------------------------------------- re-import is safe
