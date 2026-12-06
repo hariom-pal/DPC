@@ -73,6 +73,8 @@
                        href="{{ route('admin.cr-grades.index') }}">{{ __('admin.cr_grades.title') }}</a>
                     <a class="list-group-item list-group-item-action fw-semibold {{ request()->routeIs('admin.users.*') ? 'active' : '' }}"
                        href="{{ route('admin.users.index') }}">{{ __('ui.layouts.admin.nav.user_management') }}</a>
+                    <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.assignment-requests.*') ? 'active' : '' }}"
+                       href="{{ route('admin.assignment-requests.index') }}">{{ __('assignments.admin_title') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.committee-members.*') ? 'active' : '' }}"
                        href="{{ route('admin.committee-members.index') }}">{{ __('dpc.committee.account.list_title') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.reservation-categories.*') ? 'active' : '' }}"
@@ -131,6 +133,8 @@
          Deferred and additive: without it the selects stay plain and usable. --}}
     <script src="@versioned('js/searchable-select.js')" defer></script>
     <script src="@versioned('js/multiselect-dropdown.js')" defer></script>
+    {{-- A mandatory field left empty says so at once (CGPSC correction list, item 13). --}}
+    <script src="@versioned('js/required-fields.js')" defer></script>
     <script src="@versioned('js/table-hscroll.js')" defer></script>
     <script src="@versioned('js/date-input.js')" defer></script>
     @if (session('next_step'))

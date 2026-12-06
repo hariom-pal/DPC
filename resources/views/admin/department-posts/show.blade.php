@@ -49,10 +49,11 @@
                 <dd class="col-sm-9">{{ $post->payScale?->label ?? __('ui.none') }}</dd>
                 <dt class="col-sm-3 fw-normal">{{ __('ui.class') }}</dt>
                 <dd class="col-sm-9">{{ $post->class_level?->label() ?? '—' }}</dd>
-                <dt class="col-sm-3 fw-normal">{{ __('ui.promotion_duration') }}</dt>
-                <dd class="col-sm-9">
-                    {{ $post->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $post->promotion_duration_years]) }}
-                </dd>
+                {{-- Shown only on a mapping made before it was dropped (2026-12-06). --}}
+                @if ($post->promotion_duration_years !== null)
+                    <dt class="col-sm-3 fw-normal">{{ __('ui.promotion_duration') }}</dt>
+                    <dd class="col-sm-9">{{ __('ui.n_years', ['count' => $post->promotion_duration_years]) }}</dd>
+                @endif
                 <dt class="col-sm-3 fw-normal">{{ __('admin.department_posts.form.retirement_age') }}</dt>
                 <dd class="col-sm-9">{{ $post->retirement_age === null ? '—' : __('ui.n_years', ['count' => $post->retirement_age]) }}</dd>
                 {{-- Not a term of the mapping: recorded year by year in the

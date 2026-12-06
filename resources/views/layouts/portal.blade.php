@@ -238,6 +238,8 @@
 <script src="@versioned('js/searchable-select.js')" defer></script>
 <script src="@versioned('js/table-hscroll.js')" defer></script>
 <script src="@versioned('js/date-input.js')" defer></script>
+{{-- A mandatory field left empty says so at once (CGPSC correction list, item 13). --}}
+<script src="@versioned('js/required-fields.js')" defer></script>
 @include('partials.chatbot')
 @stack('scripts')
 </body>

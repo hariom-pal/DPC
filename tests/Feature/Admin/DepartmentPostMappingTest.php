@@ -71,7 +71,7 @@ class DepartmentPostMappingTest extends TestCase
             'name' => 'Joint Director',
             'class_level' => 'I',
             'pay_scale_id' => $this->level14->id,
-            'promotion_duration_years' => 5, 'retirement_age' => 62,
+            'retirement_age' => 62,
 
             // Item 10 (2026-08-26): the orders are a repeater, so even one arrives
             // as a row rather than as two fields on the mapping.
@@ -407,13 +407,34 @@ class DepartmentPostMappingTest extends TestCase
         // Still there, one click away.
         $this->actingAs($this->admin)->get(route('admin.department-posts.show', $post))
             ->assertOk()
-            ->assertSee(__('ui.promotion_duration'))
             ->assertSee(__('admin.department_posts.form.effective_from'));
+    }
+
+    /**
+     * CGPSC correction list, item 1 (2026-12-06): a new mapping has no Promotion
+     * Duration, and an existing one keeps the figure it had.
+     */
+    public function test_a_mapping_has_no_promotion_duration(): void
+    {
+        $this->actingAs($this->admin)->get(route('admin.department-posts.create'))->assertOk()
+            ->assertDontSee('name="promotion_duration_years"', false);
+
+        $this->post(route('admin.department-posts.store'), $this->payload(['promotion_duration_years' => 5]))->assertSessionHasNoErrors();
+        $post = DepartmentPost::query()->latest('id')->firstOrFail();
+        $this->assertNull($post->promotion_duration_years);
+        $this->get(route('admin.department-posts.show', $post))->assertOk()->assertDontSee(__('ui.promotion_duration'));
+
+        $post->forceFill(['promotion_duration_years' => 4])->save();
+        $this->get(route('admin.department-posts.edit', $post))->assertOk()->assertDontSee('name="promotion_duration_years"', false);
+        $this->put(route('admin.department-posts.update', $post), $this->payload(['promotion_duration_years' => 9, 'orders' => []]))->assertSessionHasNoErrors();
+        $this->assertSame(4, $post->fresh()->promotion_duration_years);
+        $this->get(route('admin.department-posts.show', $post))->assertOk()->assertSee(__('ui.promotion_duration'));
     }
 
     public function test_a_new_order_supersedes_the_mapping_without_changing_it(): void
     {
         $post = $this->mapping();
+        $post->forceFill(['promotion_duration_years' => 5])->save(); // a mapping made before 2026-12-06
         $originalId = $post->id;
 
         $this->actingAs($this->admin)->post(route('admin.department-posts.supersede', $post), [
@@ -430,7 +451,7 @@ class DepartmentPostMappingTest extends TestCase
         $this->assertNotSame($originalId, $replacement->id);
         $this->assertSame('Joint Director', $replacement->name, 'A new order re-authorises the same post.');
         $this->assertSame($this->level13->id, $replacement->pay_scale_id);
-        $this->assertSame(6, $replacement->promotion_duration_years);
+        $this->assertSame(5, $replacement->promotion_duration_years, 'No longer asked: carried from the predecessor, the posted 6 ignored.');
         $this->assertSame('F-45/2026', $this->orderNumber($replacement));
         $this->assertTrue($replacement->isInForce());
 
@@ -777,10 +798,10 @@ class DepartmentPostMappingTest extends TestCase
         $post = $this->mapping();
         [$ao, , $da] = $this->officers();
 
-        $this->actingAs($ao)->put(route('post-mapping.update', $post), $this->payload(['promotion_duration_years' => 9, 'retirement_age' => 62, 'orders' => []]))
+        $this->actingAs($ao)->put(route('post-mapping.update', $post), $this->payload(['retirement_age' => 60, 'orders' => []]))
             ->assertRedirect(route('post-mapping.index'));
         $change = DepartmentPostChange::query()->sole();
-        $this->assertSame(5, $post->fresh()->promotion_duration_years);
+        $this->assertSame(62, $post->fresh()->retirement_age);
 
         // One open request per mapping.
         $this->actingAs($ao)->delete(route('post-mapping.destroy', $post))->assertSessionHasErrors('change');
@@ -789,7 +810,7 @@ class DepartmentPostMappingTest extends TestCase
         $this->actingAs($da)->post(route('department.posts.changes.reject', $change), ['remarks' => ''])->assertSessionHasErrors('remarks');
         $this->actingAs($da)->post(route('department.posts.changes.reject', $change), ['remarks' => 'Duration is per the old order'])->assertSessionHasNoErrors();
 
-        $this->assertSame(5, $post->fresh()->promotion_duration_years);
+        $this->assertSame(62, $post->fresh()->retirement_age);
         $this->assertSame('rejected', $change->fresh()->status);
         $this->actingAs($ao)->get(route('post-mapping.index'))->assertSee('id="post-mapping-decided"', false)->assertSee('Duration is per the old order');
         // Decided once.

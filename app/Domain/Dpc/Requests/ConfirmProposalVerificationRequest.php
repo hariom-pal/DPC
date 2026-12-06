@@ -8,7 +8,6 @@ use App\Domain\Dpc\Enums\PreviousDpcBasis;
 use App\Domain\Dpc\Enums\ProposalVerificationItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 /**
  * One Rule 1.1 confirmation.
@@ -72,19 +71,6 @@ class ConfirmProposalVerificationRequest extends FormRequest
                 'max:'.(int) config('dpc.documents.max_kb', 10240),
             ],
         ];
-    }
-
-    /**
-     * "No previous DPC" is a statement the department must explain.
-     */
-    public function withValidator(Validator $validator): void
-    {
-        $validator->after(function (Validator $validator): void {
-            if ($this->input('previous_dpc_basis') === PreviousDpcBasis::None->value
-                && trim((string) $this->input('remarks')) === '') {
-                $validator->errors()->add('remarks', __('dpc.verification.previous_dpc.none_needs_remarks'));
-            }
-        });
     }
 
     /**

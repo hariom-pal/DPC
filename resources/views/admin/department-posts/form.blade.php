@@ -68,18 +68,8 @@
                         </select>
                         @error('pay_scale_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
-                    {{-- Promotion Duration (item 4). These three attributes are why a
-                         proposal never re-asks for a post's pay scale or class: they
-                         are read off the post. --}}
-                    <div class="col-md-3 mb-3">
-                        <label class="form-label" for="promotion_duration_years">{{ __('admin.department_posts.form.promotion_duration_years') }}</label>
-                        <input type="number" min="0" max="40" step="1"
-                               class="form-control @error('promotion_duration_years') is-invalid @enderror"
-                               id="promotion_duration_years" name="promotion_duration_years"
-                               value="{{ old('promotion_duration_years', $post->promotion_duration_years) }}">
-                        @error('promotion_duration_years')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                        <div class="form-text">{{ __('admin.department_posts.form.hint_promotion_duration') }}</div>
-                    </div>
+                    {{-- No Promotion Duration on a mapping (CGPSC correction list, 2026-12-06):
+                         a new mapping has none, and an existing one keeps the figure it had. --}}
                     <div class="col-md-3 mb-3">
                         <label class="form-label" for="retirement_age">{{ __('admin.department_posts.form.retirement_age') }} <span class="text-danger">*</span></label>
                         <input type="number" min="50" max="75" step="1"

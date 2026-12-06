@@ -95,6 +95,19 @@ class DpcProposalWorkflowTest extends TestCase
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))->assertSessionHasErrors();
         $this->assertSame(DpcProposalStatus::Submitted, $proposal->fresh()->status, 'No approval without the committee.');
 
+        // Said before the eSign, not after it (CGPSC correction list, item 11, 2026-12-06).
+        $gap = __('dpc.committee.required_before_approval', ['detail' => __('dpc.committee.none_named')]);
+        $this->actingAs($this->ah)->get(route('dpc-proposals.review', [$proposal, 5]))->assertOk()
+            ->assertSee('id="dpc-approve-committee-gap"', false)->assertSee($gap)
+            ->assertSee('id="dpc-approve-compose-committee"', false)
+            ->assertSee(route('dpc-proposals.committee', $proposal), false)
+            ->assertDontSee('id="dpc-approve"', false);
+        // The link is the allotted AH's alone: the AO may not compose it.
+        $this->assertFalse($this->ao->can('manageCommittee', $proposal->fresh()));
+        $this->actingAs($this->ah)->get(route('esign.show', ['kind' => 'dpc-approve', 'uuid' => $proposal->uuid]))
+            ->assertRedirect(route('dpc-proposals.show', $proposal))
+            ->assertSessionHasErrors(['workflow' => $gap]);
+
         app(DpcCommitteeService::class)->compose($proposal->fresh(), $this->committeeRows($proposal), $this->ah);
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $proposal->fresh()->status);

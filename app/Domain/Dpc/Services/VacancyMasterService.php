@@ -1379,6 +1379,18 @@ class VacancyMasterService
     }
 
     /**
+     * The day a retirement leaves the post vacant: the day after the officer retires
+     * (CGPSC correction list, item 5, 2026-12-06). Retiring on 31-12-2026, the post
+     * is vacant on 01-01-2027, so it is a vacancy of the 2027 Vacancy Year, not 2026.
+     * The Vacancy Year a retirement belongs to is decided by this date, never by the
+     * retirement date itself.
+     */
+    public static function vacantFrom(Carbon $retires): Carbon
+    {
+        return $retires->copy()->startOfDay()->addDay();
+    }
+
+    /**
      * Whether a deputation that began on this date is more than one year long by
      * the end of the Vacancy Year (rule 2.3): exactly one year is not.
      */
@@ -1424,10 +1436,12 @@ class VacancyMasterService
 
             $dateOfBirth = Carbon::parse((string) $data['date_of_birth'])->startOfDay();
             $effective = self::retirementDate($dateOfBirth, $retirementAge);
+            $vacant = self::vacantFrom($effective);
 
-            if (! $effective->betweenIncluded($from->copy()->startOfDay(), $to)) {
+            if (! $vacant->betweenIncluded($from->copy()->startOfDay(), $to)) {
                 throw new WorkflowException(__('vacancymaster.errors.retires_outside_year', [
                     'date' => $effective->format('d-m-Y'),
+                    'vacant' => $vacant->format('d-m-Y'),
                     'age' => $retirementAge,
                     'year' => $from->year,
                 ]), 'date_of_birth');
@@ -1438,8 +1452,9 @@ class VacancyMasterService
             $effective = Carbon::parse((string) $data['effective_date'])->startOfDay();
         }
 
-        // The Vacancy Year boundaries, both inclusive.
-        if (! $effective->betweenIncluded($from->copy()->startOfDay(), $to)) {
+        // The Vacancy Year boundaries, both inclusive. A retirement is in the year
+        // its vacancy falls in, the day after it (item 5, 2026-12-06).
+        if (! ($reason === VacancyReason::Retirement ? self::vacantFrom($effective) : $effective)->betweenIncluded($from->copy()->startOfDay(), $to)) {
             throw new WorkflowException(__('vacancymaster.errors.anticipated_outside_year', [
                 'from' => $from->format('d-m-Y'),
                 'to' => $to->format('d-m-Y'),

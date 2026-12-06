@@ -220,7 +220,6 @@ final class MasterRegistry
                 columns: [
                     'department' => 'department_id', 'post_name' => 'name',
                     'class_level' => 'class_level', 'pay_scale' => 'pay_scale_id',
-                    'promotion_duration_years' => 'promotion_duration_years',
                     'retirement_age' => 'retirement_age',
                     'effective_from' => 'effective_from', 'status' => 'status',
                 ],
@@ -229,7 +228,7 @@ final class MasterRegistry
                 unique: ['department_id', 'name'],
                 lookups: ['department_id' => 'departments.name', 'pay_scale_id' => 'pay_scales.code'],
                 sample: [
-                    ['department' => 'School Education Department', 'post_name' => 'Block Education Officer', 'class_level' => 'II', 'pay_scale' => 'L12', 'promotion_duration_years' => '5', 'retirement_age' => '62', 'effective_from' => '2020-01-01', 'status' => 'active'],
+                    ['department' => 'School Education Department', 'post_name' => 'Block Education Officer', 'class_level' => 'II', 'pay_scale' => 'L12', 'retirement_age' => '62', 'effective_from' => '2020-01-01', 'status' => 'active'],
                 ],
                 // The department's Authorized Officer maps posts, with their orders,
                 // on the screen only (UAT, 2026-11-02): no bulk upload.

@@ -96,18 +96,9 @@ class DepartmentPostRequest extends FormRequest
             // pay scale, so every post's class and scale must be mapped.
             'pay_scale_id' => ['required', Rule::exists('pay_scales', 'id')],
 
-            /*
-             | Promotion Duration — the qualifying service a feeder must have on
-             | the post before it can be promoted out of (item 4).
-             |
-             | Nullable, because the master carries posts registered before this
-             | field existed and a default would be a business rule nobody set.
-             | Bounded at 40 because a promotion duration longer than a career is
-             | a typing error, not a rule; the lower bound is 0 rather than 1
-             | because a post filled entirely by direct recruitment has no
-             | qualifying period at all.
-             */
-            'promotion_duration_years' => ['nullable', 'integer', 'min:0', 'max:40'],
+            // No Promotion Duration on a mapping (CGPSC correction list, 2026-12-06):
+            // not validated, so a posted figure never reaches the post, and an
+            // existing mapping keeps the figure it had.
 
             // The post's retirement age (2026-11-04), required since 2026-11-12: a
             // Section C retirement is calculated from it and the officer's date of birth.
@@ -182,7 +173,6 @@ class DepartmentPostRequest extends FormRequest
         return [
             'name.unique' => 'This department already has a post with that name. '
                 .'The same post name in a *different* department is fine — they are different posts.',
-            'promotion_duration_years.max' => 'Promotion Duration is in years, and 40 is already longer than a career. Check the figure.',
             'government_order_document.mimes' => 'The Government Order must be a PDF.',
             'government_order_document.mimetypes' => 'The Government Order must be a PDF.',
             'government_order_document.extensions' => 'The Government Order must be a PDF.',

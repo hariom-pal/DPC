@@ -543,11 +543,12 @@ class EmployeeDetailsTest extends TestCase
 
     public function test_the_cr_section_is_complete_with_its_documents_and_the_channel_undertaking(): void
     {
-        $this->saveCr(2023, 'क');
-        $this->saveCr(2024, 'क+');
-
-        $this->upload(EvaluationDocumentKind::CrReport, 2023);
-        $this->upload(EvaluationDocumentKind::CrReport, 2024);
+        // Every CR year the officer needs, so the undertaking may be given (item 9).
+        $details = app(EmployeeDetailsService::class);
+        foreach ($details->ruleCrYears($this->row) ?: $details->crYearWindow($this->row) as $year) {
+            $this->saveCr($year, $year === 2024 ? 'क+' : 'क')->assertSessionHasNoErrors();
+            $this->upload(EvaluationDocumentKind::CrReport, $year);
+        }
         $this->assertSame(['Give the undertaking that the CRs are signed as per channel and upload the channel document.'], $this->details()['sections']['cr']);
 
         $this->upload(EvaluationDocumentKind::CrChannel, null, false)->assertSessionHasErrors('cr');
@@ -556,6 +557,40 @@ class EmployeeDetailsTest extends TestCase
         $this->upload(EvaluationDocumentKind::CrChannel)->assertSessionHasNoErrors();
 
         $this->assertSame([], $this->details()['sections']['cr']);
+        $this->assertNotNull($this->row->refresh()->cr_channel_undertaking_at);
+    }
+
+    /**
+     * CGPSC correction list, item 9 (2026-12-06): the CR channel undertaking opens by
+     * itself once the last CR year is recorded, not after the first.
+     */
+    public function test_the_channel_undertaking_opens_once_the_last_cr_year_is_recorded(): void
+    {
+        $details = app(EmployeeDetailsService::class);
+        $needed = $details->ruleCrYears($this->row) ?: $details->crYearWindow($this->row);
+        sort($needed);
+        $this->assertGreaterThan(1, count($needed));
+        $last = array_pop($needed);
+
+        foreach ($needed as $year) {
+            $this->saveCr($year, 'क')->assertSessionHasNoErrors();
+        }
+
+        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]))->assertOk()
+            ->assertDontSee('id="cr-channel"', false)
+            ->assertSee('id="cr-channel-after-last"', false);
+
+        // The server refuses it too, whatever is posted.
+        $this->upload(EvaluationDocumentKind::CrChannel)->assertSessionHasErrors('cr');
+        $this->assertNull($this->row->refresh()->cr_channel_undertaking_at);
+
+        $this->saveCr($last, 'क')->assertSessionHasNoErrors();
+
+        $this->get(route('dpc-proposals.employees.show', [$this->proposal, $this->row]))->assertOk()
+            ->assertSee('id="cr-channel"', false)
+            ->assertDontSee('id="cr-channel-after-last"', false);
+
+        $this->upload(EvaluationDocumentKind::CrChannel)->assertSessionHasNoErrors();
         $this->assertNotNull($this->row->refresh()->cr_channel_undertaking_at);
     }
 
@@ -1253,7 +1288,7 @@ class EmployeeDetailsTest extends TestCase
             ->assertOk()
             ->assertSee('क+ (9)')
             ->assertSee('क (7)')
-            ->assertSee('घ (1)');
+            ->assertSee('घ (0)'); // घ scores 0 since 2026-12-06 (CGPSC correction list, item 8)
     }
 
     public function test_points_are_those_in_force_on_1_january_of_the_dpc_year(): void

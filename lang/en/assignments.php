@@ -8,6 +8,11 @@ return [
     'additional_charge' => 'additional charge',
     'title' => 'Transfers and additional charge',
     'lead' => 'Request that an existing officer joins :department — by transfer (they leave their department) or as an additional charge (they keep it). The CGPSC approves every request.',
+    'charge_title' => 'Additional charge (AO / AH of another department)',
+    'charge_lead' => 'An officer who is an Authorized Officer or Administrative Head in another department may also hold that role here, as additional charge, on the order of the competent authority. Send the request with the order; the CGPSC approves it. The officer keeps their own department and chooses which department they work in from the Department switch.',
+    'charge_new' => 'Ask for additional charge',
+    'charge_officer' => 'Officer\'s official e-mail or mobile',
+    'end_reason' => 'Reason for ending',
     'admin_title' => 'Transfer and additional-charge requests',
     'new' => 'New request',
     'type' => [

@@ -184,7 +184,9 @@
                                     @error('previous_dpc_basis')<div class="text-danger small">{{ $message }}</div>@enderror
                                 </fieldset>
 
-                                <div class="row">
+                                {{-- Each basis asks only for its own details; "No DPC has been held"
+                                     asks for nothing (CGPSC correction list, item 10, 2026-12-06). --}}
+                                <div class="row" data-show-when="previous_dpc_basis=in_system">
                                     <div class="col-md-6 mb-3">
                                         <label class="form-label" for="previous_dpc_proposal_id">{{ __('dpc.verification.previous_dpc.proposal') }}</label>
                                         @if ($previousCandidates->isEmpty())
@@ -204,6 +206,7 @@
                                     </div>
                                 </div>
 
+                                <div data-show-when="previous_dpc_basis=offline">
                                 @if ($previousRecords->isNotEmpty())
                                     {{-- Rule 1.1: a previous DPC the Commission's staff recorded. --}}
                                     <div class="mb-3 col-md-8">
@@ -240,6 +243,7 @@
                                                id="minutes" name="minutes">
                                         @error('minutes')<div class="invalid-feedback">{{ $message }}</div>@enderror
                                     </div>
+                                </div>
                                 </div>
                             @endif
 
@@ -369,3 +373,8 @@
         </div>
     @endcan
 @endsection
+
+@push('scripts')
+    {{-- Each previous-DPC basis shows only its own details: the shared ask-only-when-it-applies script. --}}
+    <script src="@versioned('js/forms/dpc-employee-details.js')" defer></script>
+@endpush

@@ -223,9 +223,10 @@ class PromotionCrRuleTest extends TestCase
     {
         $seeded = CrGradeValue::query()->whereDate('effective_from', '2019-01-01')->orderByDesc('value')->get();
 
-        $this->assertSame([9, 7, 5, 3, 1], $seeded->pluck('value')->all());
+        // घ scores 0 since 2026-12-06 (CGPSC correction list, item 8).
+        $this->assertSame([9, 7, 5, 3, 0], $seeded->pluck('value')->all());
         $this->assertStringContainsString('उत्कृष्ट', (string) $seeded->first()->remarks);
-        $this->assertSame([9, 7, 5, 3, 1], app(PromotionCrRules::class)->gradesForYear(2026));
+        $this->assertSame([9, 7, 5, 3, 1, 0], app(PromotionCrRules::class)->gradesForYear(2026));
 
         $this->actingAs($this->admin)->get(route('admin.cr-grades.index'))
             ->assertOk()
@@ -234,10 +235,40 @@ class PromotionCrRuleTest extends TestCase
             ->assertDontSee('ui.remarks');
     }
 
+    /**
+     * CGPSC correction list, item 8 (2026-12-06): घ scores 0, and a rule that named
+     * its 1 point moves with it, so "at least घ" keeps its meaning.
+     */
+    public function test_grade_gha_scores_zero_and_rules_naming_it_move_with_it(): void
+    {
+        CrGradeValue::query()->whereNull('grade_code')->delete(); // setUp's own values, not the grades
+        $migration = require database_path('migrations/2026_12_06_800290_cr_grade_gha_scores_zero.php');
+        $migration->down();
+        $this->assertSame(1, app(PromotionCrRules::class)->pointsForYear(2026)['घ']);
+
+        $rule = PromotionCrRule::query()->create([
+            'to_class' => 'I', 'from_class' => 'II', 'effective_from_year' => 2026, 'cr_years' => 2, 'loyalty_years' => 0, 'property_years' => 0,
+            'qualifying_total' => 10, 'qualifying_average' => 5, 'super_seat_grade' => 1, 'tribal_bonus' => 1, 'tribal_bonus_grades' => [3, 1],
+        ]);
+        $rule->years()->create(['years_before' => 1, 'cr_min_marks' => 1, 'cr_mandatory' => true, 'loyalty_mandatory' => false, 'property_mandatory' => false]);
+        $rule->years()->create(['years_before' => 2, 'cr_min_marks' => 3, 'cr_mandatory' => true, 'loyalty_mandatory' => false, 'property_mandatory' => false]);
+
+        $migration->up();
+
+        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 0], app(PromotionCrRules::class)->pointsForYear(2026));
+        $rule->refresh();
+        $this->assertSame([0, [3, 0]], [$rule->super_seat_grade, $rule->tribal_bonus_grades]);
+        $this->assertSame([0, 3], $rule->years()->orderBy('years_before')->pluck('cr_min_marks')->map(fn ($v) => (int) $v)->all());
+
+        // Run again, nothing moves twice.
+        $migration->up();
+        $this->assertSame([0, 3], $rule->years()->orderBy('years_before')->pluck('cr_min_marks')->map(fn ($v) => (int) $v)->all());
+    }
+
     public function test_an_eligible_grade_names_the_cr_grade_it_scores(): void
     {
         // The rule-3.4 values carry their grade codes from the migration.
-        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 1], app(PromotionCrRules::class)->pointsForYear(2026));
+        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 0], app(PromotionCrRules::class)->pointsForYear(2026));
 
         $this->actingAs($this->admin)->post(route('admin.cr-grades.store'), ['value' => '10', 'grade_code' => 'क+', 'effective_from' => '2028-01-01'])
             ->assertSessionHasNoErrors();

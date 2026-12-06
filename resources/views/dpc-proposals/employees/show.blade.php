@@ -596,8 +596,17 @@
                 @endif
 
                 {{-- The CR channel undertaking: once for the employee, not per CR (2026-11-14);
-                     the document and both confirmations are mandatory. --}}
-                @if ($anyCrPutUp)
+                     the document and both confirmations are mandatory. It opens by itself
+                     once the last CR year is recorded (CGPSC correction list, item 9,
+                     2026-12-06): every year of the window, or every year the rule makes
+                     mandatory. One already given is always shown. --}}
+                @php
+                    $lastCrRecorded = $grader->lastCrYearRecorded($row);
+                @endphp
+                @if ($anyCrPutUp && ! $lastCrRecorded && $row->cr_channel_undertaking_at === null)
+                    <p class="small text-muted mb-0" id="cr-channel-after-last">{{ __('dpc.employee_details.cr.channel_after_last') }}</p>
+                @endif
+                @if ($anyCrPutUp && ($lastCrRecorded || $row->cr_channel_undertaking_at !== null))
                     <form method="POST" enctype="multipart/form-data" action="{{ route('dpc-proposals.employees.documents.store', [$proposal, $row]) }}" class="border rounded p-2 row g-2 align-items-end" id="cr-channel" data-ajax-section>
                         @csrf
                         <input type="hidden" name="kind" value="cr_channel">

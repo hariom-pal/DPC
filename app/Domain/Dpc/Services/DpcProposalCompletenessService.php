@@ -123,16 +123,16 @@ class DpcProposalCompletenessService
     private function committeeDetail(DpcProposal $proposal): string
     {
         if ($proposal->committee_members_count === 0) {
-            return 'No committee members named yet.';
+            return (string) __('dpc.committee.none_named');
         }
 
         $findings = $this->committeeFindings($proposal);
 
         if ($findings === []) {
-            return $proposal->committee_members_count.' member(s) named';
+            return (string) __('dpc.committee.members_named', ['count' => $proposal->committee_members_count]);
         }
 
-        return $proposal->committee_members_count.' member(s) named — '.implode(' ', $findings);
+        return (string) __('dpc.committee.members_named_with', ['count' => $proposal->committee_members_count, 'findings' => implode(' ', $findings)]);
     }
 
     /**

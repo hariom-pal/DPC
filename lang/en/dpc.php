@@ -242,6 +242,10 @@ return [
         'closed_to_changes' => 'The committee can be composed or changed only by the AH: while reviewing the DPC, and after approving it until the DPC Chairman starts the sitting\'s meeting.',
         'removed_by_ah' => 'Taken off the committee by the AH before the sitting.',
         'required_before_approval' => 'Compose the DPC Committee before approving the DPC: :detail',
+        'none_named' => 'No committee members named yet.',
+        'compose_link' => 'Compose the committee',
+        'members_named' => ':count member(s) named',
+        'members_named_with' => ':count member(s) named — :findings',
         'removed_member' => 'taken off the committee',
         'search_hint' => 'Search by e-mail address or mobile number.',
         'search_no_match' => 'No existing user matches that. Use "Create New Member" to record them.',
@@ -871,6 +875,7 @@ return [
             'duplicate_undertaking' => 'Undertaking: there is no duplicate CR for this year.',
             'channel_heading' => 'CR channel undertaking',
             'channel_undertaking' => 'Undertaking: the CRs of this officer are signed as per channel.',
+            'channel_after_last' => 'The CR channel undertaking opens here once the last CR year is recorded.',
             'channel_recorded' => 'Undertaking given :at',
         ],
         'property' => [
@@ -1519,7 +1524,6 @@ return [
             'basis_required' => 'State which previous DPC the working strength was reconciled against.',
             'invalid_in_system' => 'Choose an approved DPC for this post from the list.',
             'offline_incomplete' => 'For a DPC held outside the portal, give its reference, the date it met and its minutes.',
-            'none_needs_remarks' => 'Explain in the remarks why no previous DPC has been held for this post.',
             'store_failed' => 'The minutes could not be stored.',
         ],
         'timeline' => [

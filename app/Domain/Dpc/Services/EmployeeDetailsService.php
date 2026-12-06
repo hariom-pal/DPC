@@ -304,6 +304,20 @@ class EmployeeDetailsService
     }
 
     /**
+     * Whether the officer's last CR year is recorded (CGPSC correction list, item 9,
+     * 2026-12-06): every year of the window, or every year the rule makes
+     * mandatory. The CR channel undertaking is given only then.
+     */
+    public function lastCrYearRecorded(DpcEvaluationRow $row): bool
+    {
+        $recorded = $row->crGrades()->pluck('year')->map(fn ($year): int => (int) $year)->all();
+        $rule = $this->ruleCrYears($row);
+
+        return array_diff($this->crYearWindow($row), $recorded) === []
+            || ($rule !== [] && array_diff($rule, $recorded) === []);
+    }
+
+    /**
      * The officer's whole CR window — the years counted and the middle years skipped,
      * each replaced by one older year — from the CR years given (the Tabulation Chart
      * passes the ones it loaded, 2026-11-18).
@@ -437,6 +451,13 @@ class EmployeeDetailsService
     public function confirmChannel(DpcEvaluationRow $row, UploadedFile $file, User $actor): DpcEvaluationDocument
     {
         $this->assertEditable($row);
+
+        // Given once the last CR year is recorded (CGPSC correction list, item 9,
+        // 2026-12-06). One already given is not asked again: a replacement document
+        // stands on the undertaking it replaces.
+        if ($row->cr_channel_undertaking_at === null && ! $this->lastCrYearRecorded($row)) {
+            throw new WorkflowException((string) __('dpc.employee_details.cr.channel_after_last'));
+        }
 
         return DB::transaction(function () use ($row, $file, $actor): DpcEvaluationDocument {
             $document = $this->storeDocument($row, EvaluationDocumentKind::CrChannel, null, $file, true, null, $actor);

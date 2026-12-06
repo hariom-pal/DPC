@@ -32,7 +32,6 @@ class SupersedeDepartmentPostRequest extends FormRequest
         return [
             'class_level' => ['required', ServiceClass::rule()],
             'pay_scale_id' => ['nullable', Rule::exists('pay_scales', 'id')],
-            'promotion_duration_years' => ['nullable', 'integer', 'min:0', 'max:40'],
             'retirement_age' => ['required', 'integer', 'min:50', 'max:75'],
 
             'government_order_number' => ['required', 'string', 'max:120'],

@@ -424,11 +424,11 @@ class ClassMasterRuleCalculationTest extends TestCase
 
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
-        // 7 + 9 + 5 + 1 + 7 = 29, and a bonus of 2 for 2021 and 2023 only.
-        $this->assertSame(29, $score['base_total']);
+        // 7 + 9 + 5 + 0 + 7 = 28 (घ scores 0 since 2026-12-06), and a bonus of 2 for 2021 and 2023 only.
+        $this->assertSame(28, $score['base_total']);
         $this->assertEqualsCanonicalizing([2021, 2023], $score['tribal_bonus_years']);
         $this->assertSame(4, $score['tribal_area_bonus']);
-        $this->assertSame(33, $score['total']);
+        $this->assertSame(32, $score['total']);
     }
 
     public function test_the_tribal_bonus_is_added_year_by_year_where_posting_and_grade_both_qualify(): void
@@ -491,14 +491,14 @@ class ClassMasterRuleCalculationTest extends TestCase
 
     public function test_the_tribal_bonus_is_given_only_at_the_grades_the_rule_lists(): void
     {
-        // Bonus at क (7) and घ (1) only; क+ (9) and ख (5) earn none (2026-11-01).
-        $this->rule(total: 31)->forceFill(['tribal_bonus_grades' => [7, 1]])->save();
+        // Bonus at क (7) and घ (0 since 2026-12-06) only; क+ (9) and ख (5) earn none (2026-11-01).
+        $this->rule(total: 31)->forceFill(['tribal_bonus_grades' => [7, 0]])->save();
         $this->chart([$this->officer(1, [2021 => 'क', 2022 => 'क+', 2023 => 'ख', 2024 => 'घ', 2025 => 'क'], [2021, 2022, 2023, 2024])]);
 
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
         $this->assertEqualsCanonicalizing([2021, 2024], $score['tribal_bonus_years']);
-        $this->assertSame(33, $score['total']);
+        $this->assertSame(32, $score['total']);
     }
 
     public function test_without_the_setting_every_tribal_year_earns_the_bonus(): void
@@ -509,7 +509,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
         $this->assertEqualsCanonicalizing([2021, 2022, 2023, 2024], $score['tribal_bonus_years']);
-        $this->assertSame(37, $score['total']);
+        $this->assertSame(36, $score['total'], 'घ scores 0 since 2026-12-06.');
     }
 
     /**
@@ -683,7 +683,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $snapshot = $run->configuration_snapshot;
 
         $this->assertSame($rule->id, $snapshot['class_rule']['rule_id']);
-        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 1], $snapshot['cr_grade_marks']);
+        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 0], $snapshot['cr_grade_marks']);
 
         // The rule changing afterwards changes nothing already calculated.
         $rule->forceFill(['qualifying_total' => 99])->save();
@@ -691,7 +691,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $this->assertSame(31, $rebuilt->classRule['qualifying_total']);
         $this->assertSame(5, $rebuilt->minimumFor(2025));
         $this->assertSame([2025], $rebuilt->mandatoryCrYears());
-        $this->assertSame(['year', true, 9, 1], [
+        $this->assertSame(['year', true, 9, 0], [
             $rebuilt->classRule['tribal_bonus_basis'], $rebuilt->classRule['tribal_bonus_skips_extremes'],
             $rebuilt->classRule['highest_points'], $rebuilt->classRule['lowest_points'],
         ]);

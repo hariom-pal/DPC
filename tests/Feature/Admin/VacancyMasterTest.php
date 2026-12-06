@@ -978,10 +978,12 @@ class VacancyMasterTest extends TestCase
         $this->saveWorking()->assertSessionHasNoErrors();
 
         $this->addEntry(['officer_name' => 'A', 'effective_date' => '2026-01-01'])->assertSessionHasNoErrors();
-        $this->addEntry(['officer_name' => 'B', 'effective_date' => '2026-12-31'])->assertSessionHasNoErrors();
         // A retirement's date is calculated (2026-11-12): outside the year, the date of birth is wrong.
         $this->addEntry(['officer_name' => 'C', 'effective_date' => '2027-01-01'])->assertSessionHasErrors('date_of_birth');
-        $this->addEntry(['officer_name' => 'D', 'effective_date' => '2025-12-31'])->assertSessionHasErrors('date_of_birth');
+        // The year is the one the post falls vacant in, the day after (item 5, 2026-12-06):
+        // retiring on 31-12-2026 is a vacancy of 2027, on 31-12-2025 one of 2026.
+        $this->addEntry(['officer_name' => 'B', 'effective_date' => '2026-12-31'])->assertSessionHasErrors('date_of_birth');
+        $this->addEntry(['officer_name' => 'D', 'effective_date' => '2025-12-31'])->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'E', 'reason' => 'death'])->assertSessionHasErrors('reason');
         $this->addEntry(['officer_name' => 'F', 'kind' => 'existing'])->assertSessionHasErrors('kind');
         $this->addEntry(['officer_name' => ''])->assertSessionHasErrors('officer_name');
@@ -1478,7 +1480,12 @@ class VacancyMasterTest extends TestCase
             ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.date_of_birth_required')]);
 
         $this->addEntry(['officer_name' => 'Retires Later', 'date_of_birth' => '1965-03-10'])
-            ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.retires_outside_year', ['date' => '31-03-2027', 'age' => 62, 'year' => 2026])]);
+            ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.retires_outside_year', ['date' => '31-03-2027', 'vacant' => '01-04-2027', 'age' => 62, 'year' => 2026])]);
+
+        // CGPSC correction list, item 5 (2026-12-06): retiring on 31-12-2026 leaves
+        // the post vacant on 01-01-2027, a vacancy of 2027 and not of 2026.
+        $this->addEntry(['officer_name' => 'Retires Year End', 'date_of_birth' => '1964-12-15'])
+            ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.retires_outside_year', ['date' => '31-12-2026', 'vacant' => '01-01-2027', 'age' => 62, 'year' => 2026])]);
 
         // The date typed is not the one kept.
         $this->addEntry(['officer_name' => 'R. Sharma', 'date_of_birth' => '1964-09-01', 'effective_date' => '2026-01-15'])->assertSessionHasNoErrors();
@@ -1486,6 +1493,10 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(['2026-08-31', '1964-09-01'], [$entry->effective_date->toDateString(), $entry->date_of_birth?->toDateString()]);
         $this->assertSame(1, $this->breakdown()['retirement_vacancy']);
 
+        // And retiring on 31-12-2025 is a vacancy of 2026: vacant on 01-01-2026.
+        $this->addEntry(['officer_name' => 'Retired Last Year End', 'date_of_birth' => '1963-12-15'])->assertSessionHasNoErrors();
+        $this->assertSame('2025-12-31', VacancyPositionEntry::query()->where('officer_name', 'Retired Last Year End')->sole()->effective_date->toDateString());
+        $this->assertSame(2, $this->breakdown()['retirement_vacancy']);
     }
 
     /**

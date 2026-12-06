@@ -482,8 +482,10 @@ final class ProposalVacancyPosition
         }
 
         $retires = VacancyMasterService::retirementDate($dateOfBirth, $age);
-        $inYear = $retires->betweenIncluded(Carbon::parse((string) $frozen['period_from'])->startOfDay(), Carbon::parse((string) $frozen['period_to'])->startOfDay());
-        $params = ['dob' => $dateOfBirth->format('d-m-Y'), 'age' => $age, 'date' => $retires->format('d-m-Y')];
+        // In the Vacancy Year its vacancy falls in, the day after (item 5, 2026-12-06).
+        $vacant = VacancyMasterService::vacantFrom($retires);
+        $inYear = $vacant->betweenIncluded(Carbon::parse((string) $frozen['period_from'])->startOfDay(), Carbon::parse((string) $frozen['period_to'])->startOfDay());
+        $params = ['dob' => $dateOfBirth->format('d-m-Y'), 'age' => $age, 'date' => $retires->format('d-m-Y'), 'vacant' => $vacant->format('d-m-Y')];
         $retirementInC = $entry !== null && $entry['side'] === 'C' && ($entry['reason'] ?? null) === VacancyReason::Retirement->value;
 
         if ($retirementInC) {

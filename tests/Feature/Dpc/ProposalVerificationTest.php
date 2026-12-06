@@ -231,16 +231,29 @@ class ProposalVerificationTest extends TestCase
 
     // ------------------------------------------------- previous DPC reference
 
-    public function test_no_previous_dpc_needs_an_explanation(): void
+    /**
+     * "No DPC has been held" asks for nothing more (CGPSC correction list, item 10,
+     * 2026-12-06): no remarks, no reference, no upload; the other bases' details are
+     * shown only for their own basis.
+     */
+    public function test_no_previous_dpc_asks_for_nothing_more(): void
     {
         $this->sectionsCompleteButUnverified();
+
+        $this->actingAs($this->ao)->get(route('dpc-proposals.verification', $this->proposal))->assertOk()
+            ->assertSee('data-show-when="previous_dpc_basis=in_system"', false)
+            ->assertSee('data-show-when="previous_dpc_basis=offline"', false)
+            ->assertSee('js/forms/dpc-employee-details.js', false)
+            ->assertSee('js/required-fields.js', false); // item 13: mandatory fields named at once
 
         $this->actingAs($this->ao)
             ->post(route('dpc-proposals.verification.store', [$this->proposal, 'previous_dpc_reconciliation']), [
                 'confirm' => '1',
                 'previous_dpc_basis' => 'none',
             ])
-            ->assertSessionHasErrors('remarks');
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(PreviousDpcBasis::None, DpcProposalVerification::query()->sole()->previous_dpc_basis);
     }
 
     public function test_an_offline_previous_dpc_needs_its_reference_date_and_minutes(): void

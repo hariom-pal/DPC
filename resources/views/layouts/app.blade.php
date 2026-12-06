@@ -59,6 +59,7 @@
                                 $dpcMenu = [
                                     ['create-pre-dpc', route('department.allotments.pre-dpc.create'), __('allotments.open'), request()->routeIs('department.allotments.pre-dpc.create')],
                                     ['users', route('department.users.index'), __('department.users.title'), request()->routeIs('department.users.*')],
+                                    ['additional-charge', route('department.assignment-requests.index'), __('assignments.charge_title'), request()->routeIs('department.assignment-requests.*')],
                                     null,
                                     ['pre-dpc', route('department.allotments.index', ['view' => 'pre-dpc']), __('allotments.list.pre-dpc.title'), request()->routeIs('department.allotments.index') && request('view') === 'pre-dpc'],
                                     ['running', route('department.allotments.index'), __('allotments.list.running.title'), request()->routeIs('department.allotments.index') && ! in_array(request('view'), ['pre-dpc', 'closed'], true)],
@@ -203,6 +204,8 @@
 <script src="@versioned('js/table-hscroll.js')" defer></script>
 <script src="@versioned('js/date-input.js')" defer></script>
 <script src="@versioned('js/forms/whole-number.js')" defer></script>
+{{-- A mandatory field left empty says so at once (CGPSC correction list, item 13). --}}
+<script src="@versioned('js/required-fields.js')" defer></script>
 {{-- The pop-up after an action that names its next step (MoM of 12 November 2026). --}}
 @if (session('next_step'))
     @include('partials.next-step-modal', ['message' => session('status'), 'next' => session('next_step')])

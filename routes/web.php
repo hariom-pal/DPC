@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AssignmentRequestController;
 use App\Http\Controllers\Admin\AuditTrailController;
 use App\Http\Controllers\Admin\CgpscChairmanController;
 use App\Http\Controllers\Admin\ClassMasterController;
@@ -66,6 +67,7 @@ use App\Http\Controllers\Cgpsc\SchedulingController;
 use App\Http\Controllers\Cgpsc\SealedCoverController;
 use App\Http\Controllers\Cgpsc\SecretaryController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Department\DepartmentAssignmentRequestController;
 use App\Http\Controllers\Department\DepartmentOfficerController;
 use App\Http\Controllers\Department\DepartmentUserController;
 use App\Http\Controllers\Department\ProposalAllotmentController;
@@ -257,6 +259,13 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 // a transferred AO/AH so another department can pick them up.
                 Route::get('/users', [DepartmentUserController::class, 'index'])->name('users.index');
                 Route::post('/users/{officer}/release', [DepartmentUserController::class, 'release'])->name('users.release');
+                // One AO / AH in more than one department (CGPSC correction list, item 2,
+                // 2026-12-06): additional charge here, asked with the order, approved by the CGPSC Admin.
+                Route::get('/assignment-requests', [DepartmentAssignmentRequestController::class, 'index'])->name('assignment-requests.index');
+                Route::post('/assignment-requests', [DepartmentAssignmentRequestController::class, 'store'])->name('assignment-requests.store');
+                Route::post('/assignment-requests/{assignmentRequest}/cancel', [DepartmentAssignmentRequestController::class, 'cancel'])->name('assignment-requests.cancel');
+                Route::get('/assignment-requests/{assignmentRequest}/order', [DepartmentAssignmentRequestController::class, 'document'])->name('assignment-requests.document');
+                Route::post('/additional-charges/{assignment}/end', [DepartmentAssignmentRequestController::class, 'end'])->name('additional-charges.end');
                 Route::post('/officers/otp', [DepartmentOfficerController::class, 'sendOtp'])->middleware('throttle:registration')->name('officers.otp');
                 Route::post('/officers', [DepartmentOfficerController::class, 'store'])->middleware('throttle:otp-verify')->name('officers.store');
                 Route::put('/officers/{officer}/details', [DepartmentOfficerController::class, 'updateDetails'])->name('officers.details');
@@ -1165,6 +1174,12 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                     ->name('users.assignments.store');
                 Route::delete('users/{user}/assignments', [UserAssignmentController::class, 'release'])
                     ->name('users.assignments.release');
+
+                // Transfer and additional-charge requests (Phases 7–8, 2026-10-27; screen
+                // restored for the CGPSC correction list, item 2, 2026-12-06).
+                Route::get('assignment-requests', [AssignmentRequestController::class, 'index'])->name('assignment-requests.index');
+                Route::post('assignment-requests/{assignmentRequest}/decide', [AssignmentRequestController::class, 'decide'])->name('assignment-requests.decide');
+                Route::get('assignment-requests/{assignmentRequest}/order', [AssignmentRequestController::class, 'document'])->name('assignment-requests.document');
 
                 // Identity: status, correction, manual and forced re-verification (2026-10-27).
                 Route::get('users/{user}/identity', [UserIdentityController::class, 'show'])->name('users.identity');

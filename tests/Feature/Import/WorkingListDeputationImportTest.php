@@ -263,7 +263,7 @@ class WorkingListDeputationImportTest extends TestCase
         // E-3, born 01-03-1966, retires on 28-02-2026 — born on the 1st, the month
         // before — inside the year, and is not in C. E-5 agrees with C.
         $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '01-03-1966', '', 'N', 'N']]));
-        $this->assertStringContainsString('retires on 28-02-2026, inside the Vacancy Year, but Vacancy Management does not record the retirement in C', implode(' ', $this->errorsOf($batch, 4)));
+        $this->assertStringContainsString('retires on 28-02-2026 and the post falls vacant on 01-03-2026, inside the Vacancy Year, but Vacancy Management does not record the retirement in C', implode(' ', $this->errorsOf($batch, 4)));
         $this->assertSame([], $this->errorsOf($batch, 6));
         $this->assertSame(1, (int) $batch->rejected_count);
 
@@ -274,6 +274,15 @@ class WorkingListDeputationImportTest extends TestCase
         // Born 1965 retires in 2025, before the year: not a C matter.
         $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '10-11-1965', '', 'N', 'N']]));
         $this->assertSame([], $this->errorsOf($batch, 4));
+
+        // Item 5 (2026-12-06): the post falls vacant the day after. Retiring on
+        // 31-12-2026 is a vacancy of 2027, so not a C matter for 2026...
+        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '15-12-1966', '', 'N', 'N']]));
+        $this->assertSame([], $this->errorsOf($batch, 4));
+
+        // ...while retiring on 31-12-2025 leaves it vacant on 01-01-2026, inside the year.
+        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '15-12-1965', '', 'N', 'N']]));
+        $this->assertStringContainsString('retires on 31-12-2025 and the post falls vacant on 01-01-2026, inside the Vacancy Year', implode(' ', $this->errorsOf($batch, 4)));
     }
 
     /**

@@ -232,7 +232,12 @@ class EsignController extends Controller
             $kind === 'pre-dpc-submit' && $proposal instanceof PreDpcProposal => app(PreDpcProposalService::class)->submitBlockers($proposal),
             $kind === 'dpc-submit' && $proposal instanceof DpcProposal => ($missing = app(DpcProposalCompletenessService::class)->missingSections($proposal)) === []
                 ? []
-                : ['This proposal cannot be submitted yet — the following section(s) are incomplete: '.implode('; ', $missing).'.'],
+                : [(string) __('messages.errors.proposal_sections_incomplete', ['sections' => implode('; ', $missing)])],
+            // The committee before the AH is taken to the eSign, not after it (CGPSC
+            // correction list, item 11, 2026-12-06); approve() checks it again.
+            $kind === 'dpc-approve' && $proposal instanceof DpcProposal => ($gap = app(DpcProposalCompletenessService::class)->committeeGap($proposal)) === null
+                ? []
+                : [(string) __('dpc.committee.required_before_approval', ['detail' => $gap])],
             default => [],
         };
 

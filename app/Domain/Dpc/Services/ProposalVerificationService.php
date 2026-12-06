@@ -438,14 +438,14 @@ class ProposalVerificationService
                     'previous_dpc_held_on' => Carbon::parse($heldOn)->toDateString(),
                 ];
             })(),
-            PreviousDpcBasis::None => $remarks === null
-                ? throw new WorkflowException(__('dpc.verification.previous_dpc.none_needs_remarks'))
-                : [
-                    'previous_dpc_basis' => $basis->value,
-                    'previous_dpc_proposal_id' => null,
-                    'previous_dpc_reference' => null,
-                    'previous_dpc_held_on' => null,
-                ],
+            // Nothing more is asked (CGPSC correction list, item 10, 2026-12-06): the
+            // statement alone, remarks optional.
+            PreviousDpcBasis::None => [
+                'previous_dpc_basis' => $basis->value,
+                'previous_dpc_proposal_id' => null,
+                'previous_dpc_reference' => null,
+                'previous_dpc_held_on' => null,
+            ],
             null => throw new WorkflowException(__('dpc.verification.previous_dpc.basis_required')),
         };
     }
