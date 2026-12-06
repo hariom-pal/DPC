@@ -8,7 +8,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use Illuminate\Support\Collection;
 
 /**
- * The one place a post's Pay Scale, Class and Promotion Duration are read off its
+ * The one place a post's Pay Scale and Class are read off its
  * Department Post Mapping (change item 5).
  *
  * **Why a service and not three lines in a controller.** The register's instruction
@@ -24,13 +24,12 @@ use Illuminate\Support\Collection;
  * the Promotion To Post — so a screen showing a feeder post displayed the scale of
  * the post above it. Promotion eligibility is judged on the officer's current post,
  * so the scale and class a reader needs beside a feeder are the feeder's own.
- * Promotion Duration was always read from the post itself and is unchanged: it is
- * the qualifying service an officer must have *on that post*.
+ * Promotion Duration is no longer derived (CGPSC, 2026-12-06): it is not a
+ * condition of promotion.
  *
  * **Nothing here invents a value.** A post with no pay scale registered yields
  * `null`, not a guess — and the screen shows a blank with an explanation rather than
- * a plausible number. Inventing a promotion duration would be inventing a business
- * rule.
+ * a plausible number.
  */
 class PostAttributeResolver
 {
@@ -56,7 +55,6 @@ class PostAttributeResolver
             payScaleId: $post->pay_scale_id,
             payScaleLabel: $post->payScale?->label,
             classLevel: $post->class_level,
-            promotionDurationYears: $post->promotion_duration_years,
         );
     }
 

@@ -11,10 +11,12 @@ use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\Import\Enums\ImportBatchStatus;
 use App\Domain\Import\Enums\ImportTemplate;
 use App\Domain\Import\Models\ImportBatch;
+use App\Domain\Import\Services\ExcelImportService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Shared\Models\ActivityTimeline;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -114,7 +116,7 @@ class DpcExcelImportTest extends TestCase
         $add = [];
 
         if (! in_array('EMPLOYEE NO', $header, true) && ! in_array('EMPLOYEE ID', $header, true)) {
-            $add['EMPLOYEE NO'] = static fn (array $row): string => 'EMP-'.$row[0];
+            $add['EMPLOYEE NO'] = static fn (array $row): string => '200'.$row[0];
         }
 
         if (! in_array('DATE OF JOINING IN SERVICE', $header, true) && ! in_array('DATE OF APPOINTMENT', $header, true)) {
@@ -138,8 +140,8 @@ class DpcExcelImportTest extends TestCase
     {
         return $this->seniorityCsv([
             ['SN', 'EMPLOYEE NO', 'NAME OF US', 'DOB', 'QUAL', 'CAT', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US'],
-            ['1', 'EMP-1', 'US1', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
-            ['2', 'EMP-2', 'US2', '12-05-1968', '11TH', 'OBC', '13-03-1986', '01-01-2012'],
+            ['1', '2001', 'US1', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
+            ['2', '2002', 'US2', '12-05-1968', '11TH', 'OBC', '13-03-1986', '01-01-2012'],
         ]);
     }
 
@@ -164,9 +166,9 @@ class DpcExcelImportTest extends TestCase
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv([
             ['SN', 'EMPLOYEE NO', 'NAME OF US', 'DOB', 'QUAL', 'CAT', 'SEAT CATEGORY', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US'],
             // SC officer selected on merit, sitting on a General point.
-            ['1', 'EMP-1', 'US1', '20-03-1964', '11TH', 'SC', 'UR', '01-04-1985', '01-01-2012'],
+            ['1', '2001', 'US1', '20-03-1964', '11TH', 'SC', 'UR', '01-04-1985', '01-01-2012'],
             // Nothing recorded — which is not the same as "a point of their own".
-            ['2', 'EMP-2', 'US2', '12-05-1968', '11TH', 'OBC', '', '13-03-1986', '01-01-2012'],
+            ['2', '2002', 'US2', '12-05-1968', '11TH', 'OBC', '', '13-03-1986', '01-01-2012'],
         ]));
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]));
@@ -202,9 +204,9 @@ class DpcExcelImportTest extends TestCase
     {
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv([
             ['SN', 'EMPLOYEE NO', 'NAME OF US', 'MOBILE', 'DOB', 'QUAL', 'CAT', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US'],
-            ['1', 'EMP-1', 'US1', '9425012345', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
+            ['1', '2001', 'US1', '9425012345', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
             // No number on record, which a department is entitled to.
-            ['2', 'EMP-2', 'US2', '', '12-05-1968', '11TH', 'OBC', '13-03-1986', '01-01-2012'],
+            ['2', '2002', 'US2', '', '12-05-1968', '11TH', 'OBC', '13-03-1986', '01-01-2012'],
         ]));
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]));
@@ -218,19 +220,19 @@ class DpcExcelImportTest extends TestCase
         $this->assertNull($entries[1]->mobile);
 
         // The account the officer signs in with carries it.
-        $account = User::query()->where('employee_number', 'EMP-1')->sole();
+        $account = User::query()->where('employee_number', '2001')->sole();
         $this->assertSame('9425012345', $account->mobile);
 
         // And the one with nothing on record is left reachable by nothing, rather
         // than given an invented number.
-        $this->assertNull(User::query()->where('employee_number', 'EMP-2')->sole()->mobile);
+        $this->assertNull(User::query()->where('employee_number', '2002')->sole()->mobile);
     }
 
     public function test_a_malformed_mobile_is_refused(): void
     {
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv([
             ['SN', 'EMPLOYEE NO', 'NAME OF US', 'MOBILE', 'DOB', 'QUAL', 'CAT', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US'],
-            ['1', 'EMP-1', 'US1', '12345', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
+            ['1', '2001', 'US1', '12345', '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'],
         ]));
 
         $this->assertSame(1, $batch->rejected_count);
@@ -240,7 +242,7 @@ class DpcExcelImportTest extends TestCase
     {
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv([
             ['SN', 'EMPLOYEE NO', 'NAME OF US', 'DOB', 'QUAL', 'CAT', 'SEAT CATEGORY', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US'],
-            ['1', 'EMP-1', 'US1', '20-03-1964', '11TH', 'SC', 'GENERAL', '01-04-1985', '01-01-2012'],
+            ['1', '2001', 'US1', '20-03-1964', '11TH', 'SC', 'GENERAL', '01-04-1985', '01-01-2012'],
         ]));
 
         // Silently dropping it would put the officer on no roster point at all, and
@@ -281,7 +283,7 @@ class DpcExcelImportTest extends TestCase
 
         $first = $this->proposal->seniorityEntries()->where('seniority_number', 1)->firstOrFail();
         $this->assertSame('US1', $first->name);
-        $this->assertSame('EMP-1', $first->employee_number);
+        $this->assertSame('2001', $first->employee_number);
         $this->assertSame('1964-03-20', $first->dob->format('Y-m-d'));
         // "DATE OF POSTING ON US" (S17) is the feeder-post posting date.
         $this->assertSame('2012-01-01', $first->date_of_posting_on_promotion_from_post?->format('Y-m-d'));
@@ -443,6 +445,19 @@ class DpcExcelImportTest extends TestCase
             ->assertSessionHasErrors('commit');
 
         $this->assertSame(0, $this->proposal->seniorityEntries()->count());
+    }
+
+    public function test_a_cancellation_by_a_hindi_user_is_recorded_in_english(): void
+    {
+        // Stored text is English whatever the language on screen (item 3); the
+        // cancellation was missed (safety audit of 2026-12-06).
+        $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityFile());
+
+        app()->setLocale('hi');
+        app(ExcelImportService::class)->cancel($batch, $this->ao);
+
+        $entry = ActivityTimeline::query()->where('event', 'dpc_proposal.import_cancelled')->sole();
+        $this->assertSame(EnumLabel::english(ImportTemplate::FinalSeniorityListUs).' import cancelled', $entry->description);
     }
 
     public function test_import_is_blocked_once_the_proposal_is_submitted(): void
@@ -686,7 +701,7 @@ class DpcExcelImportTest extends TestCase
 
         $rows = [['SN', 'EMPLOYEE NO', 'NAME OF US', 'DOB', 'QUAL', 'CAT', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US']];
         for ($sn = 1; $sn <= 6; $sn++) {
-            $rows[] = [(string) $sn, 'EMP-'.$sn, 'US'.$sn, '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'];
+            $rows[] = [(string) $sn, '200'.$sn, 'US'.$sn, '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'];
         }
 
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv($rows));
@@ -705,7 +720,7 @@ class DpcExcelImportTest extends TestCase
 
         $rows = [['SN', 'EMPLOYEE NO', 'NAME OF US', 'DOB', 'QUAL', 'CAT', 'DATE OF JOINING IN SERVICE', 'DATE OF POSTING ON US']];
         for ($sn = 1; $sn <= 5; $sn++) {
-            $rows[] = [(string) $sn, 'EMP-'.$sn, 'US'.$sn, '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'];
+            $rows[] = [(string) $sn, '200'.$sn, 'US'.$sn, '20-03-1964', '11TH', 'UR', '01-04-1985', '01-01-2012'];
         }
 
         $batch = $this->upload(ImportTemplate::FinalSeniorityListUs, $this->seniorityCsv($rows));

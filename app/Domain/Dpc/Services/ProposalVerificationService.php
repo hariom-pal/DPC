@@ -16,6 +16,7 @@ use App\Domain\Dpc\Models\DpcSeniorityEntry;
 use App\Domain\PreviousDpc\Models\PreviousDpcRecord;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
+use App\Support\EnumLabel;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -250,10 +251,11 @@ class ProposalVerificationService
             $this->timeline->record(
                 'dpc_proposal.verification_confirmed',
                 $proposal,
+                // Stored in English whatever the screen's language (item 3).
                 __('dpc.verification.timeline.confirmed', [
-                    'item' => $item->label(),
+                    'item' => EnumLabel::english($item),
                     'revision' => $proposal->revision_number,
-                ]),
+                ], 'en'),
                 [
                     'item' => $item->value,
                     'revision_number' => $proposal->revision_number,
@@ -300,10 +302,11 @@ class ProposalVerificationService
             $this->timeline->record(
                 'dpc_proposal.verification_withdrawn',
                 $proposal,
+                // Stored in English whatever the screen's language (item 3).
                 __('dpc.verification.timeline.withdrawn', [
-                    'item' => $item->label(),
+                    'item' => EnumLabel::english($item),
                     'revision' => $proposal->revision_number,
-                ]),
+                ], 'en'),
                 ['item' => $item->value, 'revision_number' => $proposal->revision_number],
                 $actor,
             );

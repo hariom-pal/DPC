@@ -354,6 +354,40 @@ class DpcVacancyCalculationTest extends TestCase
     }
 
     /**
+     * CGPSC, 2026-12-06: a retirement on 31-12 is a vacancy of the next year, from
+     * 01-01. On the chart of that next year it is one clear chair, counted once.
+     */
+    public function test_a_31_december_retirement_is_a_vacancy_of_the_next_year_counted_once(): void
+    {
+        $year = (int) $this->proposal->dpc_year;
+        $this->ruleFor(100.0);
+        $row = fn (int $sn, ?string $retires): array => ['sn' => $sn, 'status' => 'working', 'source' => 'promotion', 'name' => 'DS'.$sn, 'dob' => '1966-06-15',
+            'reservation_category_id' => $this->ur->id, 'date_of_retirement' => $retires];
+
+        // The form no longer takes 31-12 of the DPC year as this year's retirement.
+        $this->save(['sanctioned_post_count' => 2, 'officers' => [$row(1, $year.'-12-31'), $row(2, null)]])
+            ->assertSessionHasErrors(['officers.0.date_of_retirement' => __('dpc.working_officers.validation.retirement_outside_period', ['from' => '01-01-'.$year, 'to' => '30-12-'.$year])]);
+        $this->save(['sanctioned_post_count' => 2, 'officers' => [$row(1, $year.'-12-30'), $row(2, null)]])->assertSessionHasNoErrors();
+        $this->assertSame(1, app(VacancyEngine::class)->calculate($this->proposal->refresh())->totalVacancy, '30-12: vacant on 31-12, this year');
+
+        // A chart that carries the date anyway (an import, a chart saved before):
+        // the officer still holds the chair all this year, so nothing is added.
+        DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('sn', 1)->update(['date_of_retirement' => $year.'-12-31']);
+        $this->proposal->refresh()->load('workingOfficers');
+        $breakdown = app(VacancyEngine::class)->calculate($this->proposal);
+        $this->assertSame(0, $breakdown->totalVacancy);
+        $this->assertSame(0, $breakdown->retirementVacancy);
+
+        // Retired on 31-12 of the year before and still on the chart: the chair is
+        // empty on 01-01 — one clear vacancy, not also a retirement of this year.
+        DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('sn', 1)->update(['date_of_retirement' => ($year - 1).'-12-31']);
+        $this->proposal->refresh()->load('workingOfficers');
+        $breakdown = app(VacancyEngine::class)->calculate($this->proposal);
+        $this->assertSame(1, $breakdown->totalVacancy);
+        $this->assertSame(0, $breakdown->retirementVacancy);
+    }
+
+    /**
      * At 100% promotion every chair is a promotion chair, so every vacancy is the
      * DPC's — and a `direct` row becomes a contradiction rather than a share.
      */
@@ -675,7 +709,7 @@ class DpcVacancyCalculationTest extends TestCase
     {
         return array_map(fn (int $sn): array => [
             'seniority_number' => $sn,
-            'employee_number' => 'EMP-'.$sn,
+            'employee_number' => '200'.$sn,
             'name' => 'US'.$sn,
             'dob' => '1964-03-20',
             'date_of_joining_service' => '1988-07-01',

@@ -22,6 +22,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Shared\Models\ActivityTimeline;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -361,6 +362,28 @@ class ProposalVerificationTest extends TestCase
     }
 
     // --------------------------------------------------------------- audit
+
+    public function test_a_hindi_officers_verification_is_recorded_in_english(): void
+    {
+        // Stored text is English whatever the language on screen (item 3); these
+        // two were missed (safety audit of 2026-12-06).
+        $this->sectionsCompleteButUnverified();
+        $item = ProposalVerificationItem::SanctionedStrength;
+
+        app()->setLocale('hi');
+        $this->service()->confirm($this->proposal->refresh(), $item, $this->ao);
+        $this->service()->withdraw($this->proposal->refresh(), $item, $this->ao);
+        app()->setLocale('en');
+
+        $descriptions = ActivityTimeline::query()->where('subject_id', $this->proposal->id)
+            ->whereIn('event', ['dpc_proposal.verification_confirmed', 'dpc_proposal.verification_withdrawn'])
+            ->orderBy('id')->pluck('description')->all();
+        $label = EnumLabel::english($item);
+        $this->assertSame([
+            __('dpc.verification.timeline.confirmed', ['item' => $label, 'revision' => $this->proposal->revision_number], 'en'),
+            __('dpc.verification.timeline.withdrawn', ['item' => $label, 'revision' => $this->proposal->revision_number], 'en'),
+        ], $descriptions);
+    }
 
     public function test_every_confirmation_and_withdrawal_is_kept_as_history(): void
     {

@@ -451,7 +451,7 @@ class DepartmentPostMappingTest extends TestCase
         $this->assertNotSame($originalId, $replacement->id);
         $this->assertSame('Joint Director', $replacement->name, 'A new order re-authorises the same post.');
         $this->assertSame($this->level13->id, $replacement->pay_scale_id);
-        $this->assertSame(5, $replacement->promotion_duration_years, 'No longer asked: carried from the predecessor, the posted 6 ignored.');
+        $this->assertNull($replacement->promotion_duration_years, 'Removed by the CGPSC (2026-12-06): not carried, the posted 6 ignored.');
         $this->assertSame('F-45/2026', $this->orderNumber($replacement));
         $this->assertTrue($replacement->isInForce());
 
@@ -840,6 +840,35 @@ class DepartmentPostMappingTest extends TestCase
         $this->assertNotNull(DepartmentPost::query()->find($successor->id));
         $this->actingAs($da)->post(route('department.posts.changes.approve', DepartmentPostChange::query()->latest('id')->firstOrFail()));
         $this->assertNull(DepartmentPost::query()->find($successor->id));
+    }
+
+    /**
+     * A request still pending from before 2026-12-06 may carry a Promotion Duration
+     * in its payload. The field is no longer on any screen, so the Department Admin
+     * approving it cannot see that value: it is never applied (safety audit of
+     * 2026-12-06). The value already on the mapping stands.
+     */
+    public function test_a_pending_request_from_before_item_1_does_not_change_the_promotion_duration_unseen(): void
+    {
+        $post = $this->mapping();
+        $post->forceFill(['promotion_duration_years' => 5])->save();
+        [$ao, , $da] = $this->officers();
+
+        $this->actingAs($ao)->put(route('post-mapping.update', $post), $this->payload(['retirement_age' => 60, 'orders' => []]))->assertSessionHasNoErrors();
+        $update = DepartmentPostChange::query()->sole();
+        $update->forceFill(['payload' => [...$update->payload, 'promotion_duration_years' => 9]])->save();
+        $this->actingAs($da)->get(route('department.posts.changes.show', $update))->assertOk();
+        $this->actingAs($da)->post(route('department.posts.changes.approve', $update))->assertSessionHasNoErrors();
+
+        $this->assertSame(60, $post->fresh()->retirement_age, 'The change shown is applied.');
+        $this->assertSame(5, $post->fresh()->promotion_duration_years, 'The hidden one is not.');
+
+        $this->actingAs($ao)->post(route('post-mapping.store'), $this->payload(['name' => 'Deputy Director']))->assertSessionHasNoErrors();
+        $create = DepartmentPostChange::query()->latest('id')->firstOrFail();
+        $create->forceFill(['payload' => [...$create->payload, 'promotion_duration_years' => 7]])->save();
+        $this->actingAs($da)->post(route('department.posts.changes.approve', $create))->assertSessionHasNoErrors();
+
+        $this->assertNull(DepartmentPost::query()->where('name', 'Deputy Director')->sole()->promotion_duration_years, 'As a new mapping made today (item 1).');
     }
 
     public function test_another_departments_admin_cannot_see_or_decide_a_request(): void

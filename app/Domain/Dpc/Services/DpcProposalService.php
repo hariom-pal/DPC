@@ -106,7 +106,7 @@ class DpcProposalService
      *
      * **Most of the old form is gone**, because the register says the AO should not
      * enter it again: Department, DPC Year, Promotion To Post, Recruitment Rule,
-     * Class, Pay Scale and Promotion Duration all come from the Pre-DPC, and the
+     * Class and Pay Scale all come from the Pre-DPC, and the
      * Proposal Date is generated. What the officer still chooses is the Type of DPC,
      * whether a legal stay is in force, and — since multiple feeders were restored on
      * 2026-08-25 — **which Promotion From Post this DPC is for**.
@@ -146,10 +146,8 @@ class DpcProposalService
                 'pay_scale_id' => $preDpc->pay_scale_id,
                 'class_level' => $preDpc->class_level?->value,
 
-                // The qualifying service the order sanctioned **for this feeder** —
-                // five years as an Assistant Director is not five years as a
-                // Research Officer.
-                'promotion_duration_years' => $source->promotion_duration_years,
+                // No Promotion Duration (CGPSC, 2026-12-06): the qualifying service is
+                // the Recruitment Rule's experience for this feeder, read at calculation.
                 'recruitment_rule_id' => $this->ruleInForce($preDpc),
                 // The Class Master rule in force now is the one this DPC is held to.
                 'promotion_cr_rule_id' => $promotionRule->id,

@@ -12,7 +12,7 @@
          them all; the reshape briefly collapsed this to a single pair, which made
          such an order impossible to record.
 
-         Pay Scale, Class and Promotion Duration are *shown, never chosen* (item 5),
+         Pay Scale and Class are *shown, never chosen* (item 5),
          and each is shown against the post it belongs to. A feeder's own scale and
          class sit in its row, because promotion eligibility is judged on the
          officer's current post; the Promotion To Post's sit beside it above.

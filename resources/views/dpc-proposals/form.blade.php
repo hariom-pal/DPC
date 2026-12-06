@@ -9,7 +9,7 @@
          approved Pre-DPC sanctioned that promotion exercise, so this screen asks
          which order to raise it under and inherits everything else — Department,
          DPC Year, Promotion From Post, Promotion To Post, Recruitment Rule, Class,
-         Pay Scale and Promotion Duration. The Proposal Date is generated (item 12)
+         and Pay Scale. The Proposal Date is generated (item 12)
          and the DPC Number is issued on save (item 18).
 
          What is left for the officer is the pair of facts the order does not
@@ -132,8 +132,11 @@
                                 <dd class="col-sm-8">{{ $proposal->promotionFromPost?->class_level?->label() ?? '—' }}</dd>
                                 <dt class="col-sm-4 fw-normal">{{ __('ui.pay_scale') }}</dt>
                                 <dd class="col-sm-8">{{ $proposal->promotionFromPost?->payScale?->label ?? '—' }}</dd>
-                                <dt class="col-sm-4 fw-normal">{{ __('ui.promotion_duration') }}</dt>
-                                <dd class="col-sm-8">{{ $proposal->promotion_duration_years === null ? '—' : $proposal->promotion_duration_years.' year(s)' }}</dd>
+                                @if ($proposal->promotion_duration_years !== null)
+                                    {{-- Removed by the CGPSC (2026-12-06); an older proposal's record only. --}}
+                                    <dt class="col-sm-4 fw-normal">{{ __('ui.promotion_duration') }}</dt>
+                                    <dd class="col-sm-8">{{ __('ui.n_years', ['count' => $proposal->promotion_duration_years]) }}</dd>
+                                @endif
                                 <dt class="col-sm-4 fw-normal">{{ __('dpc.form.recruitment_rule') }}</dt>
                                 <dd class="col-sm-8">
                                     @if ($proposal->recruitmentRule)

@@ -34,8 +34,8 @@ use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The Department Post Mapping master — Department + Post + Pay Scale + Class +
- * Promotion Duration, authorised by a Government Order and effective-dated.
+ * The Department Post Mapping master — Department + Post + Pay Scale + Class,
+ * authorised by a Government Order and effective-dated.
  *
  * Superseding is deliberately **not** an edit: see {@see DepartmentPostMappingService}.
  */

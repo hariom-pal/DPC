@@ -200,7 +200,7 @@ class VacancyMasterTest extends TestCase
             $data['date_of_birth'] = sprintf('%04d-%02d-15', $on->year - 60, $on->month);
         }
         // Every officer has an Employee ID (2026-11-02); one per name unless given.
-        $data['employee_number'] ??= 'E-'.substr(md5((string) ($data['officer_name'] ?? '')), 0, 8);
+        $data['employee_number'] ??= '100'.sprintf('%u', crc32((string) ($data['officer_name'] ?? '')));
         // B1 asks whether the post is only for deputation (2026-11-02); a usual post unless said.
         if (($data['kind'] ?? null) === 'deputation_in') {
             $data['deputation_only_post'] ??= '0';
@@ -292,7 +292,7 @@ class VacancyMasterTest extends TestCase
 
         foreach ([$this->ah, $outsider] as $user) {
             $this->actingAs($user)->post($this->url('working-strength'), ['working_total' => '75'])->assertForbidden();
-            $this->actingAs($user)->post($this->url('entries.store'), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'X', 'employee_number' => 'E-1', 'effective_date' => '2026-05-01'])->assertForbidden();
+            $this->actingAs($user)->post($this->url('entries.store'), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'X', 'employee_number' => '1001', 'effective_date' => '2026-05-01'])->assertForbidden();
             $this->actingAs($user)->post($this->url('finalize'))->assertForbidden();
         }
 
@@ -677,7 +677,7 @@ class VacancyMasterTest extends TestCase
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf(),
         ])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => 'E-3', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
+        $this->actingAs($this->ao)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => '1003', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
             ->assertSessionHasNoErrors()
             ->assertRedirect($this->url('show', ['section' => 'vacancies', 'part' => 'b2']));
 
@@ -750,7 +750,7 @@ class VacancyMasterTest extends TestCase
 
         // A refused B2 row marks the B2 form only.
         // Without the date there is nothing yet to ask the declaration of (2026-11-05).
-        $this->actingAs($this->ao)->from($here)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'K. Verma', 'employee_number' => 'E-11'])
+        $this->actingAs($this->ao)->from($here)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'K. Verma', 'employee_number' => '10011'])
             ->assertSessionHasErrors('deputation_from')->assertSessionDoesntHaveErrors('promotion_made');
         $html = $this->revisit($here)->assertOk()->getContent();
         $b2 = substr($html, (int) strpos($html, 'id="add-b2"'), (int) strpos($html, 'id="vacancy-c"') - (int) strpos($html, 'id="add-b2"'));
@@ -953,19 +953,19 @@ class VacancyMasterTest extends TestCase
         $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $this->addEntry(['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => 'E-9', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])->assertSessionHasNoErrors();
+        $this->addEntry(['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => '1009', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])->assertSessionHasNoErrors();
 
-        $this->addEntry(['officer_name' => 'C. Patel', 'employee_number' => ' e-9 ', 'effective_date' => '2026-06-30'])
-            ->assertSessionHasErrors(['employee_number' => __('vacancymaster.errors.duplicate_employee', ['number' => 'E-9', 'name' => 'C. Patel', 'section' => VacancyEntryKind::Deputation->label()])]);
-        $this->addEntry(['kind' => 'deputation_in', 'officer_name' => 'Someone Else', 'employee_number' => 'E-9', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30'])
+        $this->addEntry(['officer_name' => 'C. Patel', 'employee_number' => ' 1009 ', 'effective_date' => '2026-06-30'])
+            ->assertSessionHasErrors(['employee_number' => __('vacancymaster.errors.duplicate_employee', ['number' => '1009', 'name' => 'C. Patel', 'section' => VacancyEntryKind::Deputation->label()])]);
+        $this->addEntry(['kind' => 'deputation_in', 'officer_name' => 'Someone Else', 'employee_number' => '1009', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30'])
             ->assertSessionHasErrors('employee_number');
-        $this->addEntry(['kind' => 'deputation', 'officer_name' => 'Another Name', 'employee_number' => 'E- 9', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
+        $this->addEntry(['kind' => 'deputation', 'officer_name' => 'Another Name', 'employee_number' => '100 9', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
             ->assertSessionHasErrors('employee_number');
         $this->assertSame(1, VacancyPositionEntry::query()->count());
 
         $entry = VacancyPositionEntry::query()->sole();
         $this->actingAs($this->ao)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Entered under the wrong section.'])->assertSessionHasNoErrors();
-        $this->addEntry(['officer_name' => 'C. Patel', 'employee_number' => 'E-9', 'effective_date' => '2026-06-30'])->assertSessionHasNoErrors();
+        $this->addEntry(['officer_name' => 'C. Patel', 'employee_number' => '1009', 'effective_date' => '2026-06-30'])->assertSessionHasNoErrors();
     }
 
     public function test_anticipated_rows_are_retirements_or_promotions_inside_the_year_one_officer_each(): void
@@ -981,18 +981,20 @@ class VacancyMasterTest extends TestCase
         // A retirement's date is calculated (2026-11-12): outside the year, the date of birth is wrong.
         $this->addEntry(['officer_name' => 'C', 'effective_date' => '2027-01-01'])->assertSessionHasErrors('date_of_birth');
         // The year is the one the post falls vacant in, the day after (item 5, 2026-12-06):
-        // retiring on 31-12-2026 is a vacancy of 2027, on 31-12-2025 one of 2026.
+        // retiring on 31-12-2026 is a vacancy of 2027. Retiring on 31-12-2025 the officer
+        // is not in the working strength of 1 January 2026, so the post is already in A:
+        // a C row would count it twice (safety audit of 2026-12-06).
         $this->addEntry(['officer_name' => 'B', 'effective_date' => '2026-12-31'])->assertSessionHasErrors('date_of_birth');
-        $this->addEntry(['officer_name' => 'D', 'effective_date' => '2025-12-31'])->assertSessionHasNoErrors();
+        $this->addEntry(['officer_name' => 'D', 'effective_date' => '2025-12-31'])->assertSessionHasErrors('date_of_birth');
         $this->addEntry(['officer_name' => 'E', 'reason' => 'death'])->assertSessionHasErrors('reason');
         $this->addEntry(['officer_name' => 'F', 'kind' => 'existing'])->assertSessionHasErrors('kind');
         $this->addEntry(['officer_name' => ''])->assertSessionHasErrors('officer_name');
         // The Employee ID decides a duplicate, never the name (2026-11-04).
-        $this->addEntry(['officer_name' => ' a ', 'employee_number' => 'E-OTHER-A', 'effective_date' => '2026-05-01'])->assertSessionHasNoErrors();
-        $this->addEntry(['officer_name' => 'Z', 'employee_number' => 'e-other-a', 'effective_date' => '2026-06-01'])->assertSessionHasErrors('employee_number');
+        $this->addEntry(['officer_name' => ' a ', 'employee_number' => '1999', 'effective_date' => '2026-05-01'])->assertSessionHasNoErrors();
+        $this->addEntry(['officer_name' => 'Z', 'employee_number' => '1999', 'effective_date' => '2026-06-01'])->assertSessionHasErrors('employee_number');
 
-        $this->assertSame(3, VacancyPositionEntry::query()->count());
-        $this->assertSame(3, $this->breakdown()['anticipated_vacancy']);
+        $this->assertSame(2, VacancyPositionEntry::query()->count());
+        $this->assertSame(2, $this->breakdown()['anticipated_vacancy']);
         $this->assertNull(VacancyPositionEntry::query()->first()->order_number, 'A retirement needs no order.');
     }
 
@@ -1196,6 +1198,33 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->ao)->get($this->url('show'))
             ->assertOk()
             ->assertSee('Retirement order corrected.');
+    }
+
+    public function test_a_revision_does_not_carry_a_retirement_outside_the_year_unnoticed(): void
+    {
+        // Finalized while 31-12-2025 was still accepted in C (9ac6afc): the record
+        // keeps its frozen figures, but a revision copies the row into a live draft.
+        $first = $this->finalizedRecord();
+        $stale = $first->entries()->sole()->replicate(['uuid']);
+        $stale->forceFill(['officer_name' => 'Retired Last Year End', 'employee_number' => null, 'effective_date' => '2025-12-31', 'date_of_birth' => '1963-12-15'])->save();
+        $frozen = $first->fresh()->breakdown;
+
+        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
+        $second = app(VacancyMasterService::class)->current($this->department->id, 'Principal', self::YEAR);
+        $this->assertSame(2, $second->entries()->count(), 'Carried as it was: nothing is deleted.');
+
+        $issues = array_column($this->breakdown()['issues'], 'key');
+        $this->assertContains('retirement_outside_year', $issues);
+        $this->actingAs($this->ao)->post($this->url('submit-revision'));
+        $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasErrors();
+        $this->assertTrue($second->fresh()->isDraft());
+
+        // Withdrawn with a reason, the revision goes through.
+        $row = $second->entries()->where('officer_name', 'Retired Last Year End')->sole();
+        $this->actingAs($this->ao)->post($this->url('entries.withdraw', [$row]), ['withdrawal_reason' => 'Retired before 1 January: already in A.'])->assertSessionHasNoErrors();
+        $this->assertNotContains('retirement_outside_year', array_column($this->breakdown()['issues'], 'key'));
+
+        $this->assertSame($frozen, $first->fresh()->breakdown, 'The finalized record is untouched.');
     }
 
     // ------------------------------------------- section-wise revision (2026-11-13)
@@ -1493,9 +1522,23 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(['2026-08-31', '1964-09-01'], [$entry->effective_date->toDateString(), $entry->date_of_birth?->toDateString()]);
         $this->assertSame(1, $this->breakdown()['retirement_vacancy']);
 
-        // And retiring on 31-12-2025 is a vacancy of 2026: vacant on 01-01-2026.
-        $this->addEntry(['officer_name' => 'Retired Last Year End', 'date_of_birth' => '1963-12-15'])->assertSessionHasNoErrors();
-        $this->assertSame('2025-12-31', VacancyPositionEntry::query()->where('officer_name', 'Retired Last Year End')->sole()->effective_date->toDateString());
+        // Retiring on 31-12-2025 the post is vacant on 01-01-2026 — but the officer is
+        // not in the working strength of 1 January 2026, so that vacancy is already in
+        // A (sanctioned − working). A C row too would count it twice (safety audit of
+        // 2026-12-06).
+        $this->addEntry(['officer_name' => 'Retired Last Year End', 'date_of_birth' => '1963-12-15'])
+            ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.retired_before_year', ['date' => '31-12-2025', 'year' => 2026])]);
+        $this->assertSame(0, VacancyPositionEntry::query()->where('officer_name', 'Retired Last Year End')->count());
+        $this->assertSame(1, $this->breakdown()['retirement_vacancy']);
+
+        // Born on 1 January 1964: retires on 31-12-2025, the month before — the same.
+        $this->addEntry(['officer_name' => 'Born New Year', 'date_of_birth' => '1964-01-01'])
+            ->assertSessionHasErrors(['date_of_birth' => __('vacancymaster.errors.retired_before_year', ['date' => '31-12-2025', 'year' => 2026])]);
+
+        // Born on 2 January 1964: retires on 31-01-2026, the first retirement of the
+        // year, while in the working strength of 1 January: C.
+        $this->addEntry(['officer_name' => 'Retires In January', 'date_of_birth' => '1964-01-02'])->assertSessionHasNoErrors();
+        $this->assertSame('2026-01-31', VacancyPositionEntry::query()->where('officer_name', 'Retires In January')->sole()->effective_date->toDateString());
         $this->assertSame(2, $this->breakdown()['retirement_vacancy']);
     }
 

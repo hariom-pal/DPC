@@ -224,17 +224,6 @@ final class CandidateGateServiceTest extends TestCase
         $this->assertStringContainsString('Promotion experience not completed', implode(' ', $verdict->reasons));
     }
 
-    public function test_an_incomplete_promotion_duration_is_a_rule_failure(): void
-    {
-        $verdict = $this->assess($this->officer(
-            serviceMonths: 24,
-            requiredPromotionDurationMonths: 84,
-        ));
-
-        $this->assertSame(RemarkCode::NotEligible, $verdict->status);
-        $this->assertStringContainsString('Promotion duration not completed', implode(' ', $verdict->reasons));
-    }
-
     /**
      * A requirement published in **months** is checked in months.
      *
@@ -298,7 +287,6 @@ final class CandidateGateServiceTest extends TestCase
         $verdict = $this->assess($this->officer(
             serviceMonths: null,
             requiredExperienceMonths: 60,
-            requiredPromotionDurationMonths: 84,
         ));
 
         $this->assertNull($verdict->status);
@@ -553,7 +541,6 @@ final class CandidateGateServiceTest extends TestCase
         array $requiredQualifications = [],
         ?int $serviceMonths = 120,
         ?int $requiredExperienceMonths = null,
-        ?int $requiredPromotionDurationMonths = null,
     ): OfficerRecord {
         /*
          | Property defaults to the full window, loyalty to the CR years.
@@ -579,7 +566,6 @@ final class CandidateGateServiceTest extends TestCase
             requiredQualifications: $requiredQualifications,
             serviceMonthsOnFeederPost: $serviceMonths,
             requiredExperienceMonths: $requiredExperienceMonths,
-            requiredPromotionDurationMonths: $requiredPromotionDurationMonths,
         );
     }
 

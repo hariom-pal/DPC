@@ -80,12 +80,7 @@
                             <td>{{ $charge->role?->label() }}</td>
                             <td>{{ $charge->effective_from?->format('d-m-Y') }} – {{ $charge->effective_to?->format('d-m-Y') ?? __('assignments.until_further_orders') }}</td>
                             <td class="text-end">
-                                <form method="POST" action="{{ route('department.additional-charges.end', $charge) }}" class="d-flex gap-1 justify-content-end">
-                                    @csrf
-                                    <label class="visually-hidden" for="end-reason-{{ $charge->id }}">{{ __('assignments.end_reason') }}</label>
-                                    <input class="form-control form-control-sm" id="end-reason-{{ $charge->id }}" name="reason" maxlength="1000" placeholder="{{ __('assignments.end_reason') }}" required style="max-width: 16rem">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">{{ __('assignments.end') }}</button>
-                                </form>
+                                <a href="{{ route('department.users.index') }}" class="small">{{ __('assignments.end_via_release') }}</a>
                             </td>
                         </tr>
                     @empty
@@ -115,7 +110,7 @@
                                 @if ($item->decision_reason)<div class="text-muted">{{ $item->decision_reason }}</div>@endif
                             </td>
                             <td class="text-end">
-                                @if ($item->status === \App\Domain\UserManagement\Models\AssignmentRequest::STATUS_SUBMITTED)
+                                @if ($item->isWithdrawable())
                                     <form method="POST" action="{{ route('department.assignment-requests.cancel', $item) }}">
                                         @csrf
                                         <button type="submit" class="btn btn-outline-secondary btn-sm">{{ __('assignments.cancel') }}</button>

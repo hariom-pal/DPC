@@ -262,10 +262,11 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 // One AO / AH in more than one department (CGPSC correction list, item 2,
                 // 2026-12-06): additional charge here, asked with the order, approved by the CGPSC Admin.
                 Route::get('/assignment-requests', [DepartmentAssignmentRequestController::class, 'index'])->name('assignment-requests.index');
-                Route::post('/assignment-requests', [DepartmentAssignmentRequestController::class, 'store'])->name('assignment-requests.store');
+                Route::post('/assignment-requests', [DepartmentAssignmentRequestController::class, 'store'])->middleware('throttle:30,1')->name('assignment-requests.store');
                 Route::post('/assignment-requests/{assignmentRequest}/cancel', [DepartmentAssignmentRequestController::class, 'cancel'])->name('assignment-requests.cancel');
                 Route::get('/assignment-requests/{assignmentRequest}/order', [DepartmentAssignmentRequestController::class, 'document'])->name('assignment-requests.document');
-                Route::post('/additional-charges/{assignment}/end', [DepartmentAssignmentRequestController::class, 'end'])->name('additional-charges.end');
+                // An additional charge is ended by Release (User Management): eSigned and
+                // refused while the officer holds a DPC in progress (safety audit, 2026-12-06).
                 Route::post('/officers/otp', [DepartmentOfficerController::class, 'sendOtp'])->middleware('throttle:registration')->name('officers.otp');
                 Route::post('/officers', [DepartmentOfficerController::class, 'store'])->middleware('throttle:otp-verify')->name('officers.store');
                 Route::put('/officers/{officer}/details', [DepartmentOfficerController::class, 'updateDetails'])->name('officers.details');
@@ -468,8 +469,8 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::get('/', [PreDpcProposalController::class, 'index'])->name('index');
 
                 /*
-                 | Auto-population (change item 5): the Pay Scale, Class and
-                 | Promotion Duration a chosen pair of posts determines.
+                 | Auto-population (change item 5): the Pay Scale and Class a
+                 | chosen pair of posts determines.
                  |
                  | Declared before `/{preDpc}` so `post-attributes` is never
                  | mistaken for a proposal identifier. Read-only, scoped to the

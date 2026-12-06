@@ -140,7 +140,12 @@ final class DepartmentPostChangeService
 
     private function apply(DepartmentPostChange $change, User $requester): ?DepartmentPost
     {
+        // Promotion Duration is no longer on the mapping's forms (CGPSC correction
+        // list, item 1). A request still pending from before may carry one that the
+        // approver cannot see, so it is never applied: the value already on the
+        // mapping stands, carried forward on supersession (safety audit, 2026-12-06).
         $payload = $change->payload;
+        unset($payload['promotion_duration_years']);
         $post = $change->department_post_id === null
             ? null
             : DepartmentPost::query()->whereKey($change->department_post_id)->lockForUpdate()->first();

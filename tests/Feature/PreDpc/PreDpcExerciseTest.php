@@ -416,9 +416,10 @@ class PreDpcExerciseTest extends TestCase
 
         $this->assertCount(2, $sources);
 
-        // The qualifying service is copied off each feeder's own mapping.
-        $this->assertSame(5, $sources[$this->fromPost->id]->promotion_duration_years);
-        $this->assertSame(7, $sources[$second->id]->promotion_duration_years);
+        // Promotion Duration is no longer copied off the mapping (CGPSC, 2026-12-06),
+        // even where an older mapping still records one.
+        $this->assertNull($sources[$this->fromPost->id]->promotion_duration_years);
+        $this->assertNull($sources[$second->id]->promotion_duration_years);
 
         // And each feeder's Pay Scale and Class remain its own — Under Secretary is
         // Class I on no scale, Research Officer is Class II on Level-11.
@@ -522,7 +523,6 @@ class PreDpcExerciseTest extends TestCase
                 'id' => $this->toPost->id,
                 'pay_scale_label' => 'Level-12',
                 'class_level' => 'I',
-                'promotion_duration_years' => null,
             ])
             ->assertJsonFragment([
                 'id' => $this->fromPost->id,
@@ -530,8 +530,11 @@ class PreDpcExerciseTest extends TestCase
                 // Under Secretary's own scale, never the promotion post's.
                 'pay_scale_label' => 'Level-10',
                 'class_level' => 'I',
-                'promotion_duration_years' => 5,
             ]);
+
+        // Promotion Duration is no longer derived (CGPSC, 2026-12-06).
+        $this->assertStringNotContainsString('promotion_duration', (string) $this->actingAs($this->ao)
+            ->getJson(route('pre-dpc.post-attributes', ['post_ids' => [$this->fromPost->id]]))->getContent());
     }
 
     public function test_the_endpoint_accepts_a_single_post(): void

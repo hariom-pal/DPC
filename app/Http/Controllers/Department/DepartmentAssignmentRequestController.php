@@ -82,11 +82,17 @@ class DepartmentAssignmentRequestController extends Controller
             'order' => __('assignments.field.order'),
         ]);
 
+        // One answer for every account that is not an active, serving AO / AH, so
+        // the form does not tell whether an e-mail or mobile has an account at all
+        // (safety audit of 2026-12-06). The e-mail is matched whatever its case.
         $needle = trim($data['officer']);
-        $officer = User::query()->where('email', mb_strtolower($needle))->orWhere('mobile', $needle)->first();
+        $officer = User::query()
+            ->where(fn ($q) => $q->whereRaw('LOWER(email) = ?', [mb_strtolower($needle)])->orWhere('mobile', $needle))
+            ->first();
+        $notFound = fn (): RedirectResponse => back()->withInput()->withErrors(['officer' => __('assignments.errors.officer_not_found')]);
 
-        if ($officer === null) {
-            return back()->withInput()->withErrors(['officer' => __('assignments.errors.officer_not_found')]);
+        if ($officer === null || ! $officer->is_active) {
+            return $notFound();
         }
 
         try {
@@ -100,6 +106,10 @@ class DepartmentAssignmentRequestController extends Controller
                 'reason' => $data['reason'] ?? null,
             ], $request->file('order'));
         } catch (AssignmentRefused $e) {
+            if ($e->getMessage() === __('assignments.errors.no_primary')) {
+                return $notFound();
+            }
+
             return back()->withInput()->withErrors(['officer' => $e->getMessage()]);
         }
 
@@ -118,21 +128,6 @@ class DepartmentAssignmentRequestController extends Controller
         }
 
         return back()->with('status', __('assignments.cancelled'));
-    }
-
-    public function end(Request $request, UserDepartmentAssignment $assignment): RedirectResponse
-    {
-        $admin = $this->admin($request);
-        abort_unless((int) $assignment->department_id === (int) $admin->department_id, 404);
-        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']], [], ['reason' => __('assignments.field.reason')]);
-
-        try {
-            $this->requests->endAdditionalCharge($assignment, $admin, $data['reason']);
-        } catch (AssignmentRefused $e) {
-            return back()->withErrors(['request' => $e->getMessage()]);
-        }
-
-        return back()->with('status', __('assignments.ended'));
     }
 
     public function document(Request $request, AssignmentRequest $assignmentRequest): StreamedResponse

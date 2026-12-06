@@ -33,7 +33,6 @@ final readonly class PostAttributes
         public ?int $payScaleId,
         public ?string $payScaleLabel,
         public ServiceClass $classLevel,
-        public ?int $promotionDurationYears,
     ) {}
 
     /**
@@ -54,7 +53,6 @@ final readonly class PostAttributes
             'pay_scale_label' => $this->payScaleLabel,
             'class_level' => $this->classLevel->value,
             'class_label' => $this->classLevel->label(),
-            'promotion_duration_years' => $this->promotionDurationYears,
         ];
     }
 }

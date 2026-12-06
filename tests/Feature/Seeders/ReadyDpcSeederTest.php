@@ -89,7 +89,7 @@ class ReadyDpcSeederTest extends TestCase
     {
         $preDpc = PreDpcProposal::query()->activeApproved()->sole();
         $this->assertSame(ReadyDpcSeeder::YEAR, $preDpc->dpc_year);
-        $this->assertSame(3, $preDpc->promotionSources()->sole()->promotion_duration_years);
+        $this->assertNull($preDpc->promotionSources()->sole()->promotion_duration_years, 'No Promotion Duration (CGPSC, 2026-12-06).');
 
         $rule = RecruitmentRule::query()->where('status', 'active')->sole();
         $this->assertSame(100, (int) $rule->promotion_recruitment_pct);

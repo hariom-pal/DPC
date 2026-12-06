@@ -6,7 +6,6 @@ namespace App\Domain\UserManagement\Services;
 
 use App\Domain\Allotment\Models\ProposalAllotment;
 use App\Domain\Authentication\Models\User;
-use App\Domain\Authentication\Services\AccountSessions;
 use App\Domain\Authentication\Services\SecurityLog;
 use App\Domain\Department\Models\Department;
 use App\Domain\Identity\Services\SupportingDocumentStore;
@@ -22,15 +21,12 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Officer transfers and additional charge (Phases 7–8, 2026-10-27).
+ * Additional charge (Phases 7–8, 2026-10-27).
  *
- * Both reuse the officer's one account and are two separate workflows:
- *
- * - **Transfer.** The receiving department's Department Admin asks; the CGPSC
- *   Super Admin approves; on the effective date the old posting ends and the new
- *   one begins, the officer's sessions end, and every proposal the officer held in
- *   the old department is put on hold for that department's Department Admin to
- *   reassign. Identity verification stands; past approvals are untouched.
+ * - **Transfer.** No longer made here: a transfer is Release by the old department
+ *   (eSigned, refused while the officer holds open work) and pick-up by the new
+ *   (CGPSC correction list, item 2). A transfer request already on record is kept
+ *   as it is and never applied (safety audit, 2026-12-06).
  * - **Additional charge.** The additional department's Department Admin asks; the
  *   Super Admin approves; on the effective date the officer gains that department
  *   in the requested role, keeping the primary posting, until the end date if one
@@ -48,7 +44,6 @@ class AssignmentRequestService
         private readonly DepartmentUserAuthority $authority,
         private readonly SupportingDocumentStore $documents,
         private readonly ActivityTimelineService $timeline,
-        private readonly AccountSessions $sessions,
         private readonly SecurityLog $log,
     ) {}
 
@@ -161,7 +156,7 @@ class AssignmentRequestService
         DB::transaction(function () use ($request, $departmentAdmin): void {
             $locked = AssignmentRequest::query()->lockForUpdate()->findOrFail($request->id);
 
-            if ($locked->status !== AssignmentRequest::STATUS_SUBMITTED || $locked->to_department_id !== $departmentAdmin->department_id) {
+            if (! $locked->isWithdrawable() || $locked->to_department_id !== $departmentAdmin->department_id) {
                 throw new AssignmentRefused((string) __('assignments.errors.not_pending'));
             }
 
@@ -174,16 +169,26 @@ class AssignmentRequestService
      * Put into effect every approved request due by today (or only `$onlyId`), and
      * end every additional charge past its end date. Safe to run again at any time.
      *
-     * @return array{effective: int, failed: int, expired: int}
+     * A transfer is never applied here (safety audit, 2026-12-06): a transfer is
+     * Release and pick-up (CGPSC correction list, item 2), and applying one would
+     * move the home posting and hold the officer's work with no eSign and no
+     * open-work check. An approved transfer is left exactly as it is — not failed,
+     * not cancelled — and counted, so the Administrator sees it is waiting.
+     *
+     * @return array{effective: int, failed: int, expired: int, transfers_held: int}
      */
     public function processDue(?int $onlyId = null): array
     {
         $effective = $failed = 0;
 
-        $due = AssignmentRequest::query()
+        $base = AssignmentRequest::query()
             ->where('status', AssignmentRequest::STATUS_APPROVED)
             ->whereDate('effective_from', '<=', today()->toDateString())
-            ->when($onlyId !== null, fn ($q) => $q->whereKey($onlyId))
+            ->when($onlyId !== null, fn ($q) => $q->whereKey($onlyId));
+        $transfersHeld = (clone $base)->where('type', AssignmentRequest::TYPE_TRANSFER)->count();
+
+        $due = (clone $base)
+            ->where('type', AssignmentRequest::TYPE_ADDITIONAL_CHARGE)
             ->pluck('id');
 
         foreach ($due as $id) {
@@ -192,7 +197,7 @@ class AssignmentRequestService
                     $request = AssignmentRequest::query()->with(['user', 'toDepartment'])->lockForUpdate()->findOrFail($id);
 
                     // Already taken effect (or failed) in another run: nothing to do.
-                    if ($request->status !== AssignmentRequest::STATUS_APPROVED) {
+                    if ($request->status !== AssignmentRequest::STATUS_APPROVED || $request->type !== AssignmentRequest::TYPE_ADDITIONAL_CHARGE) {
                         return;
                     }
 
@@ -201,9 +206,7 @@ class AssignmentRequestService
                         throw new AssignmentRefused('The officer account is inactive.');
                     }
 
-                    $assignment = $request->type === AssignmentRequest::TYPE_TRANSFER
-                        ? $this->applyTransfer($request)
-                        : $this->applyAdditionalCharge($request);
+                    $assignment = $this->applyAdditionalCharge($request);
 
                     $request->forceFill([
                         'status' => AssignmentRequest::STATUS_EFFECTIVE,
@@ -229,7 +232,7 @@ class AssignmentRequestService
             }
         }
 
-        return ['effective' => $effective, 'failed' => $failed, 'expired' => $onlyId === null ? $this->expireAdditionalCharges() : 0];
+        return ['effective' => $effective, 'failed' => $failed, 'expired' => $onlyId === null ? $this->expireAdditionalCharges() : 0, 'transfers_held' => $transfersHeld];
     }
 
     /**
@@ -255,24 +258,6 @@ class AssignmentRequestService
             $this->assignments->end($assignment, Carbon::today(), $reason, $actor);
             $this->hold($assignment->user()->firstOrFail(), (int) $assignment->department_id, 'Additional charge ended');
         });
-    }
-
-    private function applyTransfer(AssignmentRequest $request): UserDepartmentAssignment
-    {
-        $officer = $request->user;
-        $from = $request->from_department_id;
-
-        $assignment = $this->assignments->assign($officer, $request->toDepartment, $request->role, $request->effective_from, "Transfer order {$request->order_number}");
-        $assignment->forceFill(['approved_by' => $request->decided_by, 'approved_at' => $request->decided_at])->save();
-
-        if ($from !== null) {
-            $this->hold($officer, $from, 'Officer transferred');
-        }
-
-        // The officer leaves the old department now, on every device.
-        $this->sessions->invalidate($officer, 'transferred', $request->decidedBy);
-
-        return $assignment;
     }
 
     private function applyAdditionalCharge(AssignmentRequest $request): UserDepartmentAssignment

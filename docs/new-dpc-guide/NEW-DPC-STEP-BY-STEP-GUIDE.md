@@ -79,7 +79,7 @@ References: `DepartmentRequest` :36-47.
 | | |
 |---|---|
 | Menu / URL | Department Posts → `/admin/department-posts/create` |
-| Fields (rules) | Department: required. Post Name: from Active designations; unique among in-force posts of the department. Class: required (I / II / III). Pay Scale: optional (Active scales). Promotion Duration in years: 0–40, optional. Status: required. Effective From: required date. Government Orders: optional repeater (number, date ≤ today, PDF ≤ 10 MB). |
+| Fields (rules) | Department: required. Post Name: from Active designations; unique among in-force posts of the department. Class: required (I / II / III). Pay Scale: optional (Active scales). Promotion Duration: no longer asked (CGPSC correction list of 2026-12-06, item 1); a value recorded before is kept and exported. Status: required. Effective From: required date. Government Orders: optional repeater (number, date ≤ today, PDF ≤ 10 MB). |
 | Example 1 | PHE, `Assistant Engineer`, Class **II**, Pay Scale `Level-12 (78800-209200)`, Duration `5`, Status **Active**, Effective From `01-01-2026` |
 | Example 2 | PHE, `Executive Engineer`, Class **I**, Pay Scale `Level-13 (123100-215900)`, Duration blank, Status **Active**, Effective From `01-01-2026` |
 | Result | Both posts in force. Status Active sets `active_flag` (`DepartmentPost::booted`). |
@@ -361,7 +361,7 @@ Full rules: `docs/pre-dpc-guide/PRE-DPC-CSV-VALIDATION-RULES.md`.
 1. sanctioned strength;
 2. Recruitment Rule;
 3. seniority list;
-4. previous DPC reconciliation (example: **none**, with remarks "No previous DPC for this post");
+4. previous DPC reconciliation (example: **none**; no remarks are asked since the CGPSC correction list of 2026-12-06, item 10);
 5. representations (upload any, then confirm);
 6. original documents;
 7. Recruitment Rule conformity, with the **RR notification date** (example `01-01-2026`).

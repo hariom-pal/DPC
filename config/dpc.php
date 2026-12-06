@@ -1631,7 +1631,11 @@ return [
         */
         'engine_version' => env('DPC_ENGINE_VERSION', '1.0.0'),
 
-        // §5.1 CR grade -> marks.
+        // §5.1 CR grade -> marks: a placeholder only. Every calculation takes the
+        // marks from Admin > Eligible CR Grades, as in force on 1 January of the
+        // DPC year (PromotionCrRules::pointsForYear via RuleSet::forPromotionRule),
+        // and a calculation is refused when none are in force. Changing these
+        // values changes no score (safety audit, 2026-12-06).
         'cr_grade_marks' => [
             'क+' => 4,
             'क' => 3,

@@ -118,7 +118,8 @@ class DpcCalculationService
         )['failures'];
 
         // The recruitment rule's terms for *this* DPC's feeder post, which is what
-        // item 12 judges qualification, experience and promotion duration against.
+        // item 12 judges qualification and experience against (Promotion Duration
+        // was removed by the CGPSC on 2026-12-06).
         $source = $this->promotionSourceFor($proposal);
 
         $propertyYears = (int) config('dpc.merit.property_return_years', 5);
@@ -328,7 +329,7 @@ class DpcCalculationService
     /**
      * The recruitment rule's terms for **this DPC's** Promotion From Post.
      *
-     * Item 12 judges qualification, experience and promotion duration against the
+     * Item 12 judges qualification and experience against the
      * rule, and a rule states them *per feeder*: five years as an Assistant Director
      * is a different condition from five years as a Research Officer. So the source
      * row is what matters, not the rule as a whole.

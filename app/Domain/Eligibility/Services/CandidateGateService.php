@@ -33,7 +33,7 @@ use App\Domain\Eligibility\ValueObjects\OfficerRecord;
  * | Order | Gate | Status | Item |
  * |---|---|---|---|
  * | 1 | Property Return missing in the mandatory window | `Rejected` | 13, 20 |
- * | 2 | Recruitment rule — qualification, experience, promotion duration | `Not Eligible` * | 12 |
+ * | 2 | Recruitment rule — qualification, experience (Promotion Duration removed by the CGPSC, 2026-12-06) | `Not Eligible` * | 12 |
  * | 3 | A mandatory CR or Loyalty record missing but justified | `CIR` | 14, 15, 19 |
  * | 4 | nothing to say | *the score decides* | 21, 22 |
  *
@@ -229,7 +229,8 @@ class CandidateGateService
     }
 
     /**
-     * Item 12: qualification, experience and promotion duration.
+     * Item 12: qualification and experience. Promotion Duration was removed by the
+     * CGPSC on 2026-12-06.
      *
      * Each is checked only when the recruitment rule actually prescribes it — a
      * Schedule-IV entry that imposes no qualification beyond holding the feeder post
@@ -272,15 +273,9 @@ class CandidateGateService
             );
         }
 
-        if ($officer->requiredPromotionDurationMonths !== null
-            && $officer->serviceMonthsOnFeederPost !== null
-            && $officer->serviceMonthsOnFeederPost < $officer->requiredPromotionDurationMonths) {
-            $failures[] = sprintf(
-                'Promotion duration not completed: %s of qualifying service required, %s served.',
-                self::duration($officer->requiredPromotionDurationMonths),
-                self::duration($officer->serviceMonthsOnFeederPost),
-            );
-        }
+        // Promotion Duration is no longer a condition of promotion (CGPSC, 2026-12-06):
+        // only the Recruitment Rule's experience above is checked. A value recorded
+        // on an older proposal is kept for the record and judges nobody.
 
         return $failures;
     }

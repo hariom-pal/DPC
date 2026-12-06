@@ -21,8 +21,8 @@ use Illuminate\Validation\Rules\Exists;
  * One promotion exercise: department + DPC Year + Promotion From Post +
  * Promotion To Post, and the terms it sanctions (change items 8–10).
  *
- * **Three fields the officer does not send, and would be ignored if they did.**
- * Pay Scale, Class and Promotion Duration are read off the two posts by
+ * **Fields the officer does not send, and would be ignored if they did.**
+ * Pay Scale and Class are read off the two posts by
  * `PostAttributeResolver` (item 5). The form shows them as soon as both posts are
  * chosen — that is what "no manual selection should be required" means — but the
  * *stored* values come from the master, so a crafted request cannot sanction a

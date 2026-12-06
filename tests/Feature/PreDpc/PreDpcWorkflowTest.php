@@ -650,17 +650,15 @@ class PreDpcWorkflowTest extends TestCase
      * qualifying service is the feeder's, because that is the post an officer
      * actually serves on.
      */
-    public function test_the_pay_scale_class_and_promotion_duration_come_from_the_posts(): void
+    public function test_the_pay_scale_and_class_come_from_the_posts_and_no_promotion_duration_is_taken(): void
     {
         $proposal = $this->draft();
 
         $this->assertSame($this->toPost->pay_scale_id, $proposal->pay_scale_id, 'Pay Scale must come from the Promotion To Post.');
         $this->assertSame('I', $proposal->class_level?->value, 'Class must come from the Promotion To Post.');
-        $this->assertSame(
-            5,
-            $proposal->promotionSources->firstOrFail()->promotion_duration_years,
-            'Promotion Duration must come from the Promotion From Post.',
-        );
+        // Removed by the CGPSC (2026-12-06), though the feeder's older mapping has 5.
+        $this->assertSame(5, $this->fromPost->fresh()->promotion_duration_years);
+        $this->assertNull($proposal->promotionSources->firstOrFail()->promotion_duration_years);
     }
 
     /**
@@ -678,7 +676,7 @@ class PreDpcWorkflowTest extends TestCase
 
         $this->assertSame($this->toPost->pay_scale_id, $proposal->pay_scale_id);
         $this->assertSame('I', $proposal->class_level?->value);
-        $this->assertSame(5, $proposal->promotionSources->firstOrFail()->promotion_duration_years);
+        $this->assertNull($proposal->promotionSources->firstOrFail()->promotion_duration_years, 'A posted 99 is ignored too.');
     }
 
     public function test_ah_approval_signs_activates_and_projects_the_recruitment_rule(): void
@@ -782,10 +780,9 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertSame(5, $sources[$this->fromPost->id]->min_experience_years);
         $this->assertSame(7, $sources[$second->id]->min_experience_years);
 
-        // And the qualifying service is read from each feeder's own mapping, not
-        // from the post being filled.
-        $this->assertSame(5, $sources[$this->fromPost->id]->promotion_duration_years);
-        $this->assertSame(7, $sources[$second->id]->promotion_duration_years);
+        // No Promotion Duration is taken (CGPSC, 2026-12-06).
+        $this->assertNull($sources[$this->fromPost->id]->promotion_duration_years);
+        $this->assertNull($sources[$second->id]->promotion_duration_years);
 
         $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));

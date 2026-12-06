@@ -167,6 +167,11 @@
                     @if ($proposal->promotionSources->isEmpty())
                         <p class="small text-body-secondary mb-0">{{ __('predpc.show.no_sources_recorded') }}</p>
                     @else
+                        {{-- Promotion Duration was removed by the CGPSC (2026-12-06): shown
+                             only for an older order that recorded one. --}}
+                        @php
+                            $showDuration = $proposal->promotionSources->contains(fn ($s) => $s->promotion_duration_years !== null);
+                        @endphp
                         <div class="table-responsive">
                             <table class="table table-sm align-middle mb-0">
                                 <thead class="table-light">
@@ -176,7 +181,7 @@
                                         <th>{{ __('ui.class') }}</th>
                                         <th class="text-end">{{ __('predpc.form.share') }}</th>
                                         <th>{{ __('predpc.show.minimum_experience') }}</th>
-                                        <th>{{ __('ui.promotion_duration') }}</th>
+                                        @if ($showDuration)<th>{{ __('ui.promotion_duration') }}</th>@endif
                                         <th>{{ __('ui.minimum_qualification') }}</th>
                                     </tr>
                                 </thead>
@@ -190,7 +195,7 @@
                                             <td>{{ $source->promotionFromPost?->class_level?->label() ?? '—' }}</td>
                                             <td class="text-end">{{ rtrim(rtrim(number_format((float) $source->promotion_percentage, 2), '0'), '.') }}%</td>
                                             <td>{{ $source->experienceLabel() ?? __('ui.none_prescribed') }}</td>
-                                            <td>{{ $source->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $source->promotion_duration_years]) }}</td>
+                                            @if ($showDuration)<td>{{ $source->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $source->promotion_duration_years]) }}</td>@endif
                                             <td>{{ $source->qualificationLabel() ?? __('ui.none_prescribed') }}</td>
                                         </tr>
                                     @endforeach

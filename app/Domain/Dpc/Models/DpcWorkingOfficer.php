@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dpc\Models;
 
+use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Master\Models\ReservationCategory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -182,7 +183,10 @@ class DpcWorkingOfficer extends Model
             return false;
         }
 
-        if ($this->date_of_retirement !== null && $this->date_of_retirement->betweenIncluded($from, $to)) {
+        // Retiring this year, or retired before 1 January (already vacant then): the
+        // chair is not held. Retiring on 31 December, it is held all year and falls
+        // vacant in the next (CGPSC, 2026-12-06).
+        if ($this->retiresDuring($from, $to) || $this->retiredBefore($from)) {
             return false;
         }
 
@@ -246,8 +250,18 @@ class DpcWorkingOfficer extends Model
      */
     public function retiresDuring(Carbon $from, Carbon $to): bool
     {
+        // The year of the day the post falls vacant, the day after the retirement
+        // (CGPSC, 2026-12-06): VacancyMasterService::retirementInYear, one rule for
+        // the chart and Vacancy Management.
         return $this->date_of_retirement !== null
-            && $this->date_of_retirement->betweenIncluded($from, $to);
+            && VacancyMasterService::retirementInYear($this->date_of_retirement, $from, $to);
+    }
+
+    /** Retired before the vacancy period began: the chair is already empty. */
+    public function retiredBefore(Carbon $from): bool
+    {
+        return $this->date_of_retirement !== null
+            && $this->date_of_retirement->copy()->startOfDay()->lt($from->copy()->startOfDay());
     }
 
     /**

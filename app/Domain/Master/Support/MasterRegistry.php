@@ -220,6 +220,9 @@ final class MasterRegistry
                 columns: [
                     'department' => 'department_id', 'post_name' => 'name',
                     'class_level' => 'class_level', 'pay_scale' => 'pay_scale_id',
+                    // No longer asked on the mapping (item 1); the values recorded
+                    // before 2026-12-06 are still exported (safety audit, 2026-12-06).
+                    'promotion_duration_years' => 'promotion_duration_years',
                     'retirement_age' => 'retirement_age',
                     'effective_from' => 'effective_from', 'status' => 'status',
                 ],

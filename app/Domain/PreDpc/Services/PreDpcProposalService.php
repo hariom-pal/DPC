@@ -441,7 +441,7 @@ class PreDpcProposalService
                     'promotion_percentage',
                     'min_experience_years',
                     'experience_unit',
-                    'promotion_duration_years',
+                    // No Promotion Duration on a new order (CGPSC, 2026-12-06).
                     'sort_order',
                 ]));
 
@@ -548,10 +548,7 @@ class PreDpcProposalService
                 'min_experience_years' => $source['min_experience_years'] ?? 0,
                 'experience_unit' => $source['experience_unit'] ?? ExperienceUnit::Years->value,
 
-                // Copied from the feeder's own mapping, never posted: a signed order
-                // states the qualifying service it sanctioned, and a master edited
-                // later must not change what it said.
-                'promotion_duration_years' => $attributes->promotionDurationYears,
+                // No Promotion Duration (CGPSC, 2026-12-06); an older order keeps its own.
 
                 'sort_order' => $order++,
             ]);
@@ -657,19 +654,19 @@ class PreDpcProposalService
         $blockers = [];
 
         if ($proposal->promotion_to_post_id === null) {
-            $blockers[] = 'Choose the Promotion To Post before submitting.';
+            $blockers[] = (string) __('predpc.blockers.to_post');
         }
 
         if ($proposal->promotionSources()->count() === 0) {
-            $blockers[] = 'Name at least one Promotion From Post before submitting — the post or posts officers are promoted from.';
+            $blockers[] = (string) __('predpc.blockers.from_posts');
         }
 
         if ($proposal->dpc_year === null) {
-            $blockers[] = 'The DPC Year is required before submitting.';
+            $blockers[] = (string) __('predpc.blockers.dpc_year');
         }
 
         if (trim((string) $proposal->government_order_number) === '' || $proposal->effective_from === null) {
-            $blockers[] = 'The Adyatan Vibhagiy Bharti Niyam and its Publish Date are required before submitting.';
+            $blockers[] = (string) __('predpc.blockers.rules');
         }
 
         // The Updated Recruitment Rules PDF carries its title (MoM of 27 November 2026, point 3).

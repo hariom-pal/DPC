@@ -97,9 +97,8 @@ class DepartmentPostMappingService
 
                 'class_level' => $attributes['class_level'],
                 'pay_scale_id' => $attributes['pay_scale_id'] ?? null,
-                // No longer asked on a mapping (CGPSC correction list, 2026-12-06):
-                // the successor keeps the figure its predecessor had, if any.
-                'promotion_duration_years' => array_key_exists('promotion_duration_years', $attributes) ? $attributes['promotion_duration_years'] : $current->promotion_duration_years,
+                // Promotion Duration is removed (CGPSC, 2026-12-06): the successor
+                // records none; the predecessor keeps its own for the record.
                 'retirement_age' => array_key_exists('retirement_age', $attributes) ? $attributes['retirement_age'] : $current->retirement_age,
 
                 /*

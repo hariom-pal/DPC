@@ -129,7 +129,7 @@ DPC year 2026.
 | C7 | AO | Compare the reconciliation | A mismatch names both figures. Fix it by correcting the chart, or by **revising** the Vacancy Master (Part B33). Promotion vacancies are shown for comparison and are **not required to match**, because the chart cannot express higher-post vacancies. |
 | C8 | AO | **S17 Seniority List** upload — exactly as many officers as the Zone of Consideration states | Complete when the count matches the zone. The page shows *Seniority list reference date (rule 1.6): 01-04-2025*. |
 | C9 | AO | **S18 Evaluation Chart**: CR grades, loyalty, property per year; **Missing records** with reason + PDF where needed | Complete when it matches the seniority list |
-| C10 | AO | **Pre-submission Verification (Rule 1.1)**: confirm sanctioned strength, Recruitment Rule, Seniority List; working strength vs previous DPC (choose *No DPC has been held for this post before*, remarks required) | Section complete; history shows who/when |
+| C10 | AO | **Pre-submission Verification (Rule 1.1)**: confirm sanctioned strength, Recruitment Rule, Seniority List; working strength vs previous DPC (choose *No DPC has been held for this post before*: no remarks, reference, date or upload is asked since the CGPSC correction list of 2026-12-06, item 10) | Section complete; history shows who/when |
 | C11 | AO | **Submit** | *Submitted*. Sections are locked. If a finalized Vacancy Master exists, the proposal records it. |
 | C12 | AH | **Review** steps 1–5 (the last step shows the Rule 1.1 confirmations) → **Return** with remarks | *Returned*; Revision 2 |
 | C13 | AO | Correct, **re-confirm Rule 1.1** (confirmations do not carry across a return), **Submit** | *Submitted* |

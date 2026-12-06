@@ -302,7 +302,7 @@ class PreDpcProposalController extends Controller
     }
 
     /**
-     * Pay Scale, Class and Promotion Duration for the posts asked about
+     * Pay Scale and Class for the posts asked about
      * (change item 5).
      *
      * **The form does not compute these; it asks for them.** The one derivation
@@ -372,7 +372,7 @@ class PreDpcProposalController extends Controller
             'qualifications' => Qualification::query()->selectable()->inDropdownOrder()->get(),
             'experienceUnits' => ExperienceUnit::cases(),
 
-            // Pay Scale, Class and Promotion Duration are shown, never chosen
+            // Pay Scale and Class are shown, never chosen
             // (item 5) — so the form is given the values for the posts already
             // selected and asks the endpoint above for the rest as rows change.
             'derived' => $this->postAttributes->resolveMany(

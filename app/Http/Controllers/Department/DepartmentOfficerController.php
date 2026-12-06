@@ -109,7 +109,7 @@ class DepartmentOfficerController extends Controller
     public function sendMobileOtp(Request $request, User $officer): JsonResponse
     {
         $admin = $this->admin($request);
-        abort_unless($this->pool->isSelectable($officer, (int) $admin->department_id), 403);
+        abort_unless($this->mayEdit($admin, $officer), 403);
 
         $data = $this->validated($request, ['mobile' => $this->mobileRule($officer)]);
         if ($data instanceof JsonResponse) {
@@ -132,7 +132,7 @@ class DepartmentOfficerController extends Controller
     public function updateMobile(Request $request, User $officer): JsonResponse
     {
         $admin = $this->admin($request);
-        abort_unless($this->pool->isSelectable($officer, (int) $admin->department_id), 403);
+        abort_unless($this->mayEdit($admin, $officer), 403);
 
         $data = $this->validated($request, [
             'mobile' => $this->mobileRule($officer),
@@ -161,7 +161,7 @@ class DepartmentOfficerController extends Controller
     public function updateDesignation(Request $request, User $officer): JsonResponse
     {
         $admin = $this->admin($request);
-        abort_unless($this->pool->isSelectable($officer, (int) $admin->department_id), 403);
+        abort_unless($this->mayEdit($admin, $officer), 403);
 
         $data = $this->validated($request, ['designation_id' => $this->designationRule()]);
         if ($data instanceof JsonResponse) {
@@ -260,7 +260,7 @@ class DepartmentOfficerController extends Controller
     {
         $admin = $this->admin($request);
 
-        abort_unless($this->isCurrentOfficerHere($officer, (int) $admin->department_id), 403);
+        abort_unless($this->isCurrentOfficerHere($officer, (int) $admin->department_id) && $this->ownsAccount($admin, $officer), 403);
 
         if ($officer->identity_verified_at !== null) {
             return back()->withErrors(['officer_details' => __('identity.errors.locked')]);
@@ -312,6 +312,43 @@ class DepartmentOfficerController extends Controller
         });
 
         return back()->with('status', __('allotments.details.saved', ['name' => $officer->fresh()?->name]));
+    }
+
+    /**
+     * Whether this Department Admin may change the officer's account — the login
+     * mobile (sign-in is by mobile OTP), the post, the personal details. The
+     * picker's own rule (the officer is selectable here) and, besides, the account
+     * belongs to this department: an additional charge opens a department's DPC
+     * work to an officer, never the officer's account (safety audit, 2026-12-06).
+     */
+    private function mayEdit(User $admin, User $officer): bool
+    {
+        return $this->pool->isSelectable($officer, (int) $admin->department_id)
+            && $this->ownsAccount($admin, $officer);
+    }
+
+    /**
+     * The officer's home posting is in the Department Admin's department
+     * (DepartmentUserAuthority::canManage), or the officer is released and posted
+     * nowhere, for the department picking them up (MoM of 2026-10-29).
+     *
+     * canManage() reads activeAssignment(), which falls back to an additional
+     * charge when no primary posting is left; a charge never hands over the
+     * account, so the primary posting itself must be here (independent review,
+     * 2026-12-06).
+     */
+    private function ownsAccount(User $admin, User $officer): bool
+    {
+        if ($this->pool->isReleased($officer)) {
+            return true;
+        }
+
+        $primaryHere = $officer->activeAssignments()
+            ->whereNotNull('primary_flag')
+            ->where('department_id', (int) $admin->department_id)
+            ->exists();
+
+        return $primaryHere && $this->authority->canManage($admin, $officer);
     }
 
     private function isCurrentOfficerHere(User $officer, int $departmentId): bool

@@ -253,6 +253,33 @@ final class ResultDocumentTest extends TestCase
         $this->assertSame($html(array_replace($data, ['format' => 'class_1_to_1'])), $html(array_replace($data, ['format' => 'other'])));
     }
 
+    /**
+     * Promotion Duration was removed by the CGPSC (2026-12-06): paragraph 06 no longer
+     * prints a number of years. A document made before keeps its own data, and is
+     * rendered — finalized — exactly as it was made.
+     */
+    public function test_paragraph_06_prints_no_promotion_duration_and_an_older_document_is_unchanged(): void
+    {
+        $this->proceeding->proposal->forceFill(['promotion_duration_years' => 5])->save();
+        $this->generateOverHttp();
+        $data = $this->service()->documents($this->proceeding->fresh())->first()->data;
+        $html = fn (array $d): string => view('documents.result.karyavahi', ['d' => $d, 'signatures' => [], 'final' => false, 'digest' => null])->render();
+
+        $this->assertArrayNotHasKey('qualifying_years', $data, 'Not taken from the proposal any more.');
+        $page = $html($data);
+        $this->assertStringContainsString('06 अर्हकारी सेवा', $page);
+        $this->assertStringContainsString('के पद पर अर्हकारी सेवा पूर्ण कर ली हो।', $page);
+        $this->assertStringNotContainsString('वर्षों की सेवा', $page);
+        foreach (['05 संनिष्ठा प्रमाण पत्र', '<span class="head">07</span>', '08 रिक्तियां'] as $neighbour) {
+            $this->assertStringContainsString($neighbour, $page, 'The other paragraphs stay.');
+        }
+
+        // Data of a document made before 2026-12-06 carries the key: printed as made.
+        $older = $html([...$data, 'qualifying_years' => 5]);
+        $this->assertStringContainsString('के पद पर 5 वर्षों की सेवा पूर्ण कर ली हो।', $older);
+        $this->assertStringContainsString('के पद पर — वर्षों की सेवा पूर्ण कर ली हो।', $html([...$data, 'qualifying_years' => null]));
+    }
+
     /** The portal's record of who signed, never presented as a certificate-based digital signature. */
     public function test_the_signed_copy_says_it_is_a_portal_record_not_a_digital_certificate(): void
     {

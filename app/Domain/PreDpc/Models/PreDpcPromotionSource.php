@@ -29,8 +29,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * from five years as a Research Officer — so they belong on the source and not on
  * the order.
  *
- * `promotion_duration_years` is copied from the feeder post's own mapping when the
- * order is saved rather than read live, for the same reason every other figure on a
+ * `promotion_duration_years` is no longer written (CGPSC, 2026-12-06); an order made
+ * before keeps the value it was saved with. It was copied rather than read live, for the same reason every other figure on a
  * signed order is copied: the order states what it sanctioned, and a master edited
  * two years later must not change what a tribunal reads.
  *

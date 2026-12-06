@@ -116,6 +116,17 @@ class AssignmentRequest extends Model implements Auditable
     }
 
     /**
+     * Whether the asking department may still withdraw it: sent and not decided,
+     * or approved but not yet in effect, so nothing has been granted (safety audit
+     * of 2026-12-06).
+     */
+    public function isWithdrawable(): bool
+    {
+        return $this->status === self::STATUS_SUBMITTED
+            || ($this->status === self::STATUS_APPROVED && $this->effective_from->isAfter(today()));
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

@@ -6,6 +6,7 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
+use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Designation;
 use App\Domain\Master\Models\District;
 use App\Domain\Master\Models\Qualification;
@@ -87,6 +88,29 @@ final class MasterDataPortabilityTest extends TestCase
 
         $this->assertStringContainsString('code,name,status', $csv);
         $this->assertStringContainsString('DS,"Deputy Secretary",active', $csv);
+    }
+
+    /**
+     * Promotion Duration is no longer asked on the mapping (item 1), but values
+     * recorded before 2026-12-06 still exist: the export keeps carrying them
+     * (safety audit of 2026-12-06).
+     */
+    public function test_the_post_mapping_export_still_carries_the_recorded_promotion_duration(): void
+    {
+        $department = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education', 'status' => 'active']);
+        $post = DepartmentPost::query()->create(['department_id' => $department->id, 'name' => 'Joint Director', 'class_level' => 'I', 'retirement_age' => 62, 'status' => MasterStatus::Active->value]);
+        $post->forceFill(['promotion_duration_years' => 5])->save();
+
+        $csv = $this->actingAs($this->admin)
+            ->get(route('admin.master-data.export', 'department-posts'))
+            ->assertOk()
+            ->streamedContent();
+
+        $lines = array_values(array_filter(explode("\n", str_replace("\r", '', ltrim($csv, "\u{FEFF}")))));
+        $header = str_getcsv($lines[0]);
+        $row = array_combine($header, str_getcsv($lines[1]));
+        $this->assertArrayHasKey('promotion_duration_years', $row);
+        $this->assertSame('5', $row['promotion_duration_years']);
     }
 
     /**

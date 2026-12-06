@@ -36,7 +36,14 @@
 
 <div class="para"><span class="head">05 संनिष्ठा प्रमाण पत्र:-</span> विचारक्षेत्र में आने वाले अधिकारियों के संबंध में विभाग ने संनिष्ठा प्रमाण-पत्र जारी किया है।</div>
 
+{{-- Promotion Duration was removed by the CGPSC (2026-12-06), so no number of years is
+     printed. A document made before keeps `qualifying_years` in its own data and is
+     rendered — and finalized — exactly as it was made. --}}
+@if (array_key_exists('qualifying_years', $d))
 <div class="para"><span class="head">06 अर्हकारी सेवा:-</span> पदोन्नति के लिये उन्हीं अधिकारियों के नामों पर विचार किया गया, जिन्होंने दिनांक {{ $d['qualifying_as_on'] }} की स्थिति में विभाग के भर्ती नियम के अनुसार {{ $d['from_post'] }} के पद पर {{ $d['qualifying_years'] ?? $dash }} वर्षों की सेवा पूर्ण कर ली हो।</div>
+@else
+<div class="para"><span class="head">06 अर्हकारी सेवा:-</span> पदोन्नति के लिये उन्हीं अधिकारियों के नामों पर विचार किया गया, जिन्होंने दिनांक {{ $d['qualifying_as_on'] }} की स्थिति में विभाग के भर्ती नियम के अनुसार {{ $d['from_post'] }} के पद पर अर्हकारी सेवा पूर्ण कर ली हो।</div>
+@endif
 
 <div class="para"><span class="head">07</span> पदोन्नति की पात्रता अर्जित करने के वर्ष की 01 जनवरी को विचारक्षेत्र में आने वाले अधिकारियों के विरूद्ध अनुशासनात्मक कार्यवाही, आपराधिक प्रकरण पंजीबद्ध होने या नहीं होने के संबंध में प्रमाण पत्र प्रेषित किया गया है।</div>
 

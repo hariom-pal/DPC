@@ -233,7 +233,7 @@ class DpcWorkingOfficersTest extends TestCase
         $this->actingAs($this->ao)->put(route('dpc-proposals.working-officers.update', $this->proposal), $this->payload([
             'officers' => [[
                 'sn' => 1,
-                'employee_number' => 'EMP-77',
+                'employee_number' => '20077',
                 'name' => 'DS1',
                 'dob' => '1972-03-20',
                 'qualification' => 'M.A.',
@@ -248,7 +248,7 @@ class DpcWorkingOfficersTest extends TestCase
 
         $officer = $this->proposal->workingOfficers()->firstOrFail();
 
-        $this->assertSame('EMP-77', $officer->employee_number);
+        $this->assertSame('20077', $officer->employee_number);
         $this->assertSame('M.A.', $officer->qualification);
         $this->assertSame('Deputy Secretary', $officer->promotion_to_post);
         $this->assertSame('Under Secretary', $officer->promotion_from_post);
@@ -394,6 +394,15 @@ class DpcWorkingOfficersTest extends TestCase
             'officers' => [
                 ['sn' => 1, 'name' => 'DS1', 'dob' => '1972-03-20', 'reservation_category_id' => $this->ur->id,
                     'date_of_retirement' => $year.'-12-31'],
+            ],
+        ]))->assertSessionHasErrors('officers.0.date_of_retirement');
+
+        // CGPSC, 2026-12-06: retiring on 31-12 the post falls vacant on 01-01 of the
+        // next year, so the last retirement of this year is 30-12.
+        $this->actingAs($this->ao)->put(route('dpc-proposals.working-officers.update', $this->proposal), $this->payload([
+            'officers' => [
+                ['sn' => 1, 'name' => 'DS1', 'dob' => '1972-03-20', 'reservation_category_id' => $this->ur->id,
+                    'date_of_retirement' => $year.'-12-30'],
             ],
         ]))->assertSessionHasNoErrors();
     }

@@ -41,6 +41,10 @@ return [
     // Found before submission rather than when finalizing Vacancy Management (2026-11-03).
     'blockers' => [
         'title' => 'Fix this before submitting — the Pre-DPC cannot be submitted, and its Vacancy Management cannot be finalized, otherwise',
+        'to_post' => 'Choose the Promotion To Post before submitting.',
+        'from_posts' => 'Name at least one Promotion From Post before submitting — the post or posts officers are promoted from.',
+        'dpc_year' => 'The DPC Year is required before submitting.',
+        'rules' => 'The Adyatan Vibhagiy Bharti Niyam and its Publish Date are required before submitting.',
         'mapping_not_in_force' => 'The Department Post Mapping of :post is not in force on :date, the first day of Vacancy Year :year (it takes effect from :from). The Authorized Officer should edit the mapping under Department Posts and set its Effective From on or before :date.',
     ],
     'summary' => [

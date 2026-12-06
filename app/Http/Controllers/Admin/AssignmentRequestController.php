@@ -28,7 +28,10 @@ class AssignmentRequestController extends Controller
     public function index(): View
     {
         return view('admin.assignment-requests.index', [
+            // Additional charge only: a transfer is Release and pick-up (item 2), and
+            // one approved here would bypass Release's checks (safety audit, 2026-12-06).
             'requests' => AssignmentRequest::query()
+                ->where('type', AssignmentRequest::TYPE_ADDITIONAL_CHARGE)
                 ->with(['user', 'fromDepartment', 'toDepartment', 'requestedBy', 'decidedBy'])
                 ->orderByRaw("status = 'submitted' DESC")
                 ->latest('id')
@@ -38,6 +41,7 @@ class AssignmentRequestController extends Controller
 
     public function decide(Request $request, AssignmentRequest $assignmentRequest): RedirectResponse
     {
+        abort_unless($assignmentRequest->type === AssignmentRequest::TYPE_ADDITIONAL_CHARGE, 404);
         $request->validate(['decision' => ['required', 'in:approve,reject'], 'reason' => ['nullable', 'string', 'max:1000']]);
 
         try {

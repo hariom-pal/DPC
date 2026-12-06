@@ -454,7 +454,8 @@ class ReviewDpcService
             'dpc_year' => $original->dpc_year,
             'pay_scale_id' => $original->pay_scale_id,
             'class_level' => $original->class_level?->value,
-            'promotion_duration_years' => $original->promotion_duration_years,
+            // Promotion Duration is no longer a condition (CGPSC, 2026-12-06): a
+            // Review records none; the original keeps its own.
             'recruitment_rule_id' => $original->recruitment_rule_id,
             'promotion_cr_rule_id' => $original->promotion_cr_rule_id,
 

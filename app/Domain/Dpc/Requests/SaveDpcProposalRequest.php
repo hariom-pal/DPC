@@ -18,7 +18,7 @@ use Illuminate\Validation\Rule;
  * longer sent. The register: *"There will be NO standalone New DPC button. A DPC
  * can ONLY be created from an Active Approved Pre-DPC… The AO should not enter
  * these details again."* So the Promotion From Post, the Promotion To Post, the
- * Class, the Pay Scale, the Promotion Duration, the DPC Year and the Recruitment
+ * Class, the Pay Scale, the DPC Year and the Recruitment
  * Rule are all read from the Pre-DPC, and the Proposal Date is generated (item
  * 12).
  *

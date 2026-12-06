@@ -308,6 +308,16 @@ class VacancyMasterService
             $issues[] = ['key' => 'pending_entries', 'params' => ['count' => $pending->count()]];
         }
 
+        // A C retirement no longer in this year — carried into a revision from a
+        // record finalized under the earlier check (safety audit of 2026-12-06) — is
+        // shown for the officer to withdraw, never dropped silently.
+        $outside = $anticipated->filter(fn (VacancyPositionEntry $entry): bool => $entry->reason === VacancyReason::Retirement
+            && ! self::retirementInYear($entry->effective_date, $from, $to));
+
+        if ($outside->isNotEmpty()) {
+            $issues[] = ['key' => 'retirement_outside_year', 'params' => ['names' => $outside->pluck('officer_name')->implode(', ')]];
+        }
+
         if ($total !== null && $total > $sanctioned) {
             $issues[] = ['key' => 'total_exceeds_sanctioned', 'params' => ['total' => $total, 'sanctioned' => $sanctioned]];
         }
@@ -1391,6 +1401,21 @@ class VacancyMasterService
     }
 
     /**
+     * Whether a retirement is C of the Vacancy Year from $from to $to: retiring on
+     * or after 1 January — so the officer is in the working strength of that day
+     * (2026-11-04) — and vacant, the day after, no later than 31 December (item 5,
+     * 2026-12-06). Retiring on 31 December of the year before, the officer is not
+     * in the working strength, so the vacancy is already in A (sanctioned −
+     * working); a C row too would count it twice (safety audit of 2026-12-06).
+     */
+    public static function retirementInYear(Carbon $retires, Carbon $from, Carbon $to): bool
+    {
+        $retires = $retires->copy()->startOfDay();
+
+        return $retires->gte($from->copy()->startOfDay()) && self::vacantFrom($retires)->lte($to);
+    }
+
+    /**
      * Whether a deputation that began on this date is more than one year long by
      * the end of the Vacancy Year (rule 2.3): exactly one year is not.
      */
@@ -1438,7 +1463,14 @@ class VacancyMasterService
             $effective = self::retirementDate($dateOfBirth, $retirementAge);
             $vacant = self::vacantFrom($effective);
 
-            if (! $vacant->betweenIncluded($from->copy()->startOfDay(), $to)) {
+            if ($effective->lt($from->copy()->startOfDay())) {
+                throw new WorkflowException(__('vacancymaster.errors.retired_before_year', [
+                    'date' => $effective->format('d-m-Y'),
+                    'year' => $from->year,
+                ]), 'date_of_birth');
+            }
+
+            if (! self::retirementInYear($effective, $from, $to)) {
                 throw new WorkflowException(__('vacancymaster.errors.retires_outside_year', [
                     'date' => $effective->format('d-m-Y'),
                     'vacant' => $vacant->format('d-m-Y'),
@@ -1452,9 +1484,9 @@ class VacancyMasterService
             $effective = Carbon::parse((string) $data['effective_date'])->startOfDay();
         }
 
-        // The Vacancy Year boundaries, both inclusive. A retirement is in the year
-        // its vacancy falls in, the day after it (item 5, 2026-12-06).
-        if (! ($reason === VacancyReason::Retirement ? self::vacantFrom($effective) : $effective)->betweenIncluded($from->copy()->startOfDay(), $to)) {
+        // The Vacancy Year boundaries, both inclusive. A retirement: see
+        // retirementInYear() (item 5 and the safety audit, 2026-12-06).
+        if (! ($reason === VacancyReason::Retirement ? self::retirementInYear($effective, $from, $to) : $effective->betweenIncluded($from->copy()->startOfDay(), $to))) {
             throw new WorkflowException(__('vacancymaster.errors.anticipated_outside_year', [
                 'from' => $from->format('d-m-Y'),
                 'to' => $to->format('d-m-Y'),

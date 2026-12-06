@@ -271,7 +271,7 @@ class ExcelImportService
         $this->timeline->record(
             'dpc_proposal.import_cancelled',
             $batch->proposal()->first(),
-            "{$batch->template->label()} import cancelled",
+            EnumLabel::english($batch->template).' import cancelled',
             ['batch_id' => $batch->id],
             $actor,
         );

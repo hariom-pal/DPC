@@ -468,8 +468,7 @@ class VacancyEngine
         /** @var Collection<int, array{sn: int, name: string, ground: string, detail: string}> $rows */
         $rows = $proposal->workingOfficers
             ->filter(fn (DpcWorkingOfficer $officer): bool => $officer->isWorking()
-                && $officer->date_of_retirement !== null
-                && $officer->date_of_retirement->betweenIncluded($from, $to))
+                && $officer->retiresDuring($from, $to))
             ->map(fn (DpcWorkingOfficer $officer): array => [
                 'sn' => (int) $officer->sn,
                 'name' => $officer->displayName(),

@@ -35,7 +35,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * 2026-08-24). There is no standalone "New DPC": a DPC exists because an active
  * approved Pre-DPC sanctioned that promotion exercise, and it inherits its
  * Department, DPC Year, Promotion From Post, Promotion To Post, Recruitment Rule,
- * Class, Pay Scale and Promotion Duration from it. The inherited values are stored
+ * Class and Pay Scale from it (Promotion Duration only on proposals made before
+ * the CGPSC removed it, 2026-12-06). The inherited values are stored
  * rather than read live, so a later amendment to the Pre-DPC cannot restate the
  * terms a concluded promotion ran under.
  *

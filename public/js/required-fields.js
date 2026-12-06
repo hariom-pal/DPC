@@ -26,30 +26,42 @@
         return field.form && !field.form.noValidate ? field.form : null;
     }
 
-    function starred(field) {
+    // The searchable dropdown moves its label to its own box (`<id>-search`).
+    function labelOf(field) {
         if (!field.id) {
-            return false;
+            return null;
         }
 
-        var label = document.querySelector('label[for="' + field.id.replace(/"/g, '\\"') + '"]');
+        var id = field.id.replace(/"/g, '\\"');
+
+        return document.querySelector('label[for="' + id + '"]')
+            || (box(field) ? document.querySelector('label[for="' + id + '-search"]') : null);
+    }
+
+    // A hidden asterisk (one a script shows only in some cases) marks nothing.
+    function starred(field) {
+        var label = labelOf(field);
         var star = label ? label.querySelector('.text-danger') : null;
 
-        return star !== null && star.textContent.trim() === '*';
+        return star !== null && star.textContent.trim() === '*' && star.getClientRects().length > 0;
     }
 
     function mandatory(field) {
+        // The searchable dropdown's own text box is never asked: its select is.
         return field.matches(FIELDS)
+            && !field.classList.contains('ss-input')
             && SKIPPED_TYPES.indexOf(field.type) === -1
             && !field.disabled
             && !field.readOnly
             && (field.required || starred(field));
     }
 
-    // A select the searchable dropdown replaced is hidden; its box stands in for it.
+    // A select the searchable dropdown replaced is hidden inside its box
+    // (searchable-select.js moves it into `.ss-wrap`); the box stands in for it.
     function box(field) {
-        var previous = field.previousElementSibling;
+        var parent = field.parentElement;
 
-        return field.tagName === 'SELECT' && previous && previous.classList.contains('ss-wrap') ? previous : null;
+        return field.tagName === 'SELECT' && parent && parent.classList.contains('ss-wrap') ? parent : null;
     }
 
     function shown(field) {
@@ -82,16 +94,11 @@
             return field.closest('.form-check') || field;
         }
 
-        return field;
+        return box(field) || field;
     }
 
     function feedback(field) {
-        var after = anchor(field);
-        var next = after.nextElementSibling;
-
-        while (next && !next.hasAttribute('data-required-feedback') && (next.classList.contains('ss-wrap') || next.tagName === 'SELECT')) {
-            next = next.nextElementSibling;
-        }
+        var next = anchor(field).nextElementSibling;
 
         return next && next.hasAttribute('data-required-feedback') ? next : null;
     }
@@ -149,8 +156,8 @@
 
         // Leaving a searchable dropdown's box leaves its select.
         var wrap = target.closest('.ss-wrap');
-        if (wrap && wrap.nextElementSibling && wrap.nextElementSibling.tagName === 'SELECT') {
-            return wrap.nextElementSibling;
+        if (wrap) {
+            return wrap.querySelector('select');
         }
 
         return target.matches(FIELDS) ? target : null;

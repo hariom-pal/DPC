@@ -96,7 +96,7 @@
         @include('admin.partials.master-toolbar', ['master' => 'department-posts'])
 
         {{-- Four columns, so the list fits without sideways scrolling. The
-             Government Orders, effective dates and promotion duration are on the
+             Government Orders and effective dates are on the
              detail screen ("View"), where each mapping is shown in full. --}}
         <p class="small text-muted px-3 pt-2 mb-0">{{ __('admin.department_posts.index.details_hint') }}</p>
         <div class="table-responsive">

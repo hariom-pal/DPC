@@ -37,7 +37,8 @@ final class EnumLabel
      * The canonical English label, for text that is stored — a timeline entry, a
      * signed statement, an exception logged — so that what is recorded does not
      * depend on the language the officer happened to be using (CGPSC correction
-     * list, item 3, 2026-12-06). The screen translates it again when shown.
+     * list, item 3, 2026-12-06). The stored text is shown as it was stored, in
+     * English: nothing translates it back on screen (safety audit, 2026-12-06).
      */
     public static function english(\UnitEnum $enum): string
     {

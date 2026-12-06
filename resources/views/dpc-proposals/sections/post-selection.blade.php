@@ -27,8 +27,11 @@
                         {{-- Rule 1.5: effective from 1 January of the DPC year. --}}
                         <dt class="col-sm-3">{{ __('dpc.sections.post_selection.effective_date') }}</dt>
                         <dd class="col-sm-9" id="proposal-effective-date">{{ __('dpc.sections.post_selection.effective_date_value', ['date' => $proposal->effectiveDate()->format('d-m-Y'), 'end' => '31-12-'.$proposal->effectiveDate()->year]) }}</dd>
-                        <dt class="col-sm-3">{{ __('ui.promotion_duration') }}</dt>
-                        <dd class="col-sm-9">{{ $proposal->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $proposal->promotion_duration_years]) }}</dd>
+                        @if ($proposal->promotion_duration_years !== null)
+                            {{-- Removed by the CGPSC (2026-12-06); an older proposal's record only. --}}
+                            <dt class="col-sm-3">{{ __('ui.promotion_duration') }}</dt>
+                            <dd class="col-sm-9">{{ __('ui.n_years', ['count' => $proposal->promotion_duration_years]) }}</dd>
+                        @endif
                         @if ($proposal->preDpcProposal)
                             <dt class="col-sm-3">{{ __('dpc.sections.post_selection.sanctioned_by') }}</dt>
                             <dd class="col-sm-9">

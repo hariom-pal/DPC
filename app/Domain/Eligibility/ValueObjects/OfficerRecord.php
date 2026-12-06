@@ -34,7 +34,7 @@ use Illuminate\Support\Str;
  * | `justifiedCrGapYears`, `justifiedLoyaltyGapYears` | the CIR gate | 14, 15, 19 |
  * | `tribalAreaByYear` | reporting; **not** the formula | 18 |
  * | `qualification`, `requiredQualifications` | the recruitment-rule gate | 12 |
- * | `serviceMonthsOnFeederPost`, `requiredExperienceMonths`, `requiredPromotionDurationMonths` | the recruitment-rule gate | 12 |
+ * | `serviceMonthsOnFeederPost`, `requiredExperienceMonths` | the recruitment-rule gate | 12 |
  *
  * **`tribalAreaByYear` is carried but not scored**, and that is the register's own
  * tension rather than an oversight: item 18 wants the benefit attributed to its CR
@@ -70,7 +70,6 @@ final class OfficerRecord
         public readonly array $requiredQualifications = [],
         public readonly ?int $serviceMonthsOnFeederPost = null,
         public readonly ?int $requiredExperienceMonths = null,
-        public readonly ?int $requiredPromotionDurationMonths = null,
         /** @var array<int, int> Each CR year's points on the Eligible CR Grades (Class Master rule runs). */
         public readonly array $crPoints = [],
         /** Why the finding is kept in a sealed cover (rule 2.2), or null. */
@@ -102,8 +101,8 @@ final class OfficerRecord
      * Build from a saved evaluation row.
      *
      * `$source` is the recruitment rule's promotion source for this DPC's feeder
-     * post, which is where the qualification, the qualifying service and the
-     * promotion duration the officer is judged against come from (item 12). Null
+     * post, which is where the qualification and the qualifying service the
+     * officer is judged against come from (item 12). Null
      * when the proposal records no rule — in which case those gates have nothing to
      * check and are skipped, rather than failing everybody.
      */
@@ -224,22 +223,17 @@ final class OfficerRecord
             serviceMonthsOnFeederPost: self::monthsOnFeederPost($row),
 
             /*
-             | Both requirements arrive in months, and they come from two places.
-             |
              | **Experience** is the recruitment rule's, and the rule publishes it in
              | years *or* months — `min_experience_unit` exists because rounding 18
              | months up to a year changes who is eligible. So it is converted once,
              | on the master, rather than compared against a number whose unit the
              | gate would have to guess.
              |
-             | **Promotion Duration** is the *proposal's*. It is not a column on
-             | `recruitment_rule_sources` at all — it sits on `dpc_proposals`, carried
-             | across from the Pre-DPC that sanctioned the exercise. Reading it off
-             | the source (as this did until PHPStan caught it) returned null for
-             | every officer, which silently switched item 12's third check off.
+             | Promotion Duration is no longer a condition (CGPSC, 2026-12-06), and is
+             | never read in its place: `dpc_proposals.promotion_duration_years` stays
+             | only as the record of older proposals.
              */
             requiredExperienceMonths: $source?->minExperienceInMonths(),
-            requiredPromotionDurationMonths: self::promotionDurationMonths($row),
             crPoints: $points,
             sealedCover: match (true) {
                 // The first enquiry question (2026-11-18).
@@ -323,19 +317,6 @@ final class OfficerRecord
         }
 
         return false;
-    }
-
-    /**
-     * The Promotion Duration the proposal is being run under, in months.
-     *
-     * Recorded on the proposal in whole years, which is how the Schedule-IV entry
-     * publishes it; converted here so the gate compares one unit throughout.
-     */
-    private static function promotionDurationMonths(DpcEvaluationRow $row): ?int
-    {
-        $years = $row->proposal?->promotion_duration_years;
-
-        return $years === null || $years <= 0 ? null : $years * 12;
     }
 
     /**

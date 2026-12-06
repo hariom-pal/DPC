@@ -8,6 +8,7 @@ use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Models\DpcWorkingOfficer;
 use App\Domain\Dpc\Services\SanctionedStrengthSource;
 use App\Domain\Dpc\Services\VacancyEngine;
+use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Dpc\Validation\DpcRowRules;
 use App\Domain\Import\Services\ExcelImportService;
 use App\Domain\Master\Support\ReservationMode;
@@ -215,12 +216,14 @@ class SaveWorkingOfficersRequest extends FormRequest
                 continue; // The `date` rule above already said so.
             }
 
-            if (! $parsed->betweenIncluded($from, $to)) {
+            // In this year only when the post falls vacant in it, the day after
+            // (CGPSC, 2026-12-06): so the last retirement date of the year is 30-12.
+            if (! VacancyMasterService::retirementInYear($parsed, $from, $to)) {
                 $validator->errors()->add(
                     "officers.{$index}.date_of_retirement",
                     __('dpc.working_officers.validation.retirement_outside_period', [
                         'from' => $from->format('d-m-Y'),
-                        'to' => $to->format('d-m-Y'),
+                        'to' => $to->copy()->startOfDay()->subDay()->format('d-m-Y'),
                     ]),
                 );
             }

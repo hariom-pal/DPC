@@ -30,7 +30,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * The four attributes below travel *with* the post rather than being re-entered
  * on each proposal, which is what makes item 5's auto-population possible:
  * choosing a Promotion From Post and a Promotion To Post is enough to determine
- * the Pay Scale, the Class and the Promotion Duration. See
+ * the Pay Scale and the Class (Promotion Duration was removed by the CGPSC,
+ * 2026-12-06; the column keeps older values for the record). See
  * {@see PostAttributeResolver} for the one place
  * that derivation happens.
  *

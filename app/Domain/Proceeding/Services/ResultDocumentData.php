@@ -80,7 +80,9 @@ final class ResultDocumentData
             'seniority_as_on' => $proposal->seniority_list_as_on?->format('d.m.Y'),
             'zone' => $this->zone($run),
             'qualifying_as_on' => '01.01.'.(int) $proposal->dpc_year,
-            'qualifying_years' => $proposal->promotion_duration_years,
+            // No `qualifying_years`: Promotion Duration was removed by the CGPSC
+            // (2026-12-06). Paragraph 06 prints it only from a document's own data
+            // made before then.
             'vacancies' => $this->vacancies($proposal),
             'previous_dpc_year' => $this->previousDpcYear($proposal),
             'criteria' => $this->criteria($run, $fromClass, $toClass, (int) $proposal->dpc_year),

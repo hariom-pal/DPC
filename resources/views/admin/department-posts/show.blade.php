@@ -154,6 +154,11 @@
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white"><strong>{{ __('admin.department_posts.show.history') }}</strong></div>
             <div class="table-responsive">
+                {{-- Promotion Duration was removed by the CGPSC (2026-12-06): a column only
+                     while an older version recorded one. --}}
+                @php
+                    $showDuration = $history->contains(fn ($v) => $v->promotion_duration_years !== null);
+                @endphp
                 <table class="table table-sm align-middle mb-0">
                     <thead class="table-light">
                         <tr>
@@ -161,7 +166,7 @@
                             <th>{{ __('admin.department_posts.form.go_number') }}</th>
                             <th>{{ __('ui.pay_scale') }}</th>
                             <th>{{ __('ui.class') }}</th>
-                            <th>{{ __('ui.promotion_duration') }}</th>
+                            @if ($showDuration)<th>{{ __('ui.promotion_duration') }}</th>@endif
                             <th class="text-end">{{ __('ui.action') }}</th>
                         </tr>
                     </thead>
@@ -175,9 +180,11 @@
                                 <td class="small">{{ $version->governmentOrderLabel() }}</td>
                                 <td class="small">{{ $version->payScale?->label ?? '—' }}</td>
                                 <td class="small">{{ $version->class_level?->label() ?? '—' }}</td>
-                                <td class="small">
-                                    {{ $version->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $version->promotion_duration_years]) }}
-                                </td>
+                                @if ($showDuration)
+                                    <td class="small">
+                                        {{ $version->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $version->promotion_duration_years]) }}
+                                    </td>
+                                @endif
                                 <td class="text-end">
                                     <a class="btn btn-outline-secondary btn-sm" href="{{ route($routePrefix.'.show', $version) }}">
                                         {{ __('ui.view') }}
