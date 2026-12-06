@@ -135,7 +135,7 @@ nothing else**.
 | Removed | Count | Why |
 |---|---|---|
 | Higher Education's AO and AH | 2 | The department has no posts and no recruitment rules, so the pair could reach nothing |
-| Promotion Candidates | 33 | **§5.9 creates these itself.** Accounts standing under `SE/BEO/1001` … `SE/BEO/1010` would be *matched* rather than created, and the panel the presenter is told to read would report nothing provisioned |
+| Promotion Candidates | 33 | **§5.9 creates these itself.** Accounts standing under `821001` … `821010` would be *matched* rather than created, and the panel the presenter is told to read would report nothing provisioned |
 | Role-less accounts | 6 | Registration attempts and committee records that never completed |
 
 `php artisan demo:credentials` is what makes the sheet true: it sets one password on
@@ -179,7 +179,7 @@ appending to it.
 | # | Screen | CSV file | Rows | Expected result |
 |---|---|---|---|---|
 | 1 | DPC → **Working Officers & Vacancies (S16)** | `demo-working-officers.csv` | 10 | Total 10 · Valid 10 · Rejected 0 → *"10 rows committed, 0 rejected."* **Total Vacancy 4** derived (UR 1, ST 1, OBC 1, SC 1); **no zone formula** applies to a Class-II → Class-I promotion |
-| 2 | DPC → **Seniority List (S17)** | `demo-seniority-list.csv` | 10 | Total 10 · Valid 10 · Rejected 0 → 10 seniority entries, **10 evaluation rows projected**, and **ten Promotion Candidate accounts created** under the employee numbers the list carries — `SE/BEO/1001` … `SE/BEO/1010`, each password shown once |
+| 2 | DPC → **Seniority List (S17)** | `demo-seniority-list.csv` | 10 | Total 10 · Valid 10 · Rejected 0 → 10 seniority entries, **10 evaluation rows projected**, and **ten Promotion Candidate accounts created** under the employee numbers the list carries — `821001` … `821010`, each password shown once |
 | 3 | DPC → **Evaluation / Tabulation Chart (S18)** | `demo-evaluation-chart.csv` | 10 | Total 10 · Valid 10 · Rejected 0 → **50 CR grades · 50 loyalty · 50 property** — five recorded years per officer, not six, because the 2026 columns are deliberately blank. All five sections green; **Submit for Approval** enabled |
 
 **Common rules.** `.xlsx` `.xls` `.csv` `.txt` · max 5 MB · max 500 rows · dates
@@ -426,14 +426,14 @@ Recruitment Rule allows · Total Vacancy must be at least 1.
 **the Evaluation Chart is projected from it** (the officers appear on S18 by
 themselves and cannot be added, removed or renamed there); and **Promotion Candidate
 accounts are provisioned**. All **ten** are new, and each is created under the
-employee number the list carries — `SE/BEO/1001` … `SE/BEO/1010` — not a minted one.
+employee number the list carries — `821001` … `821010` — not a minted one.
 A number is only invented for an officer who arrives without one. The ten one-time
 passwords appear in *"Hand these over to the officers named."*
 
 **Expected result** 10 seniority entries · 10 evaluation rows · ten accounts created
 · **S17** green: *"10 officer(s) in the feeder seniority list."*
 
-**Now press Reissue password** on `SE/BEO/1001` — *Shri Ramesh Chandra Verma*, who
+**Now press Reissue password** on `821001` — *Shri Ramesh Chandra Verma*, who
 turns out to be the Super Seat — and write the value down; you need it at §5.19.
 
 ---
@@ -680,7 +680,7 @@ compliance — under *"DATA BEING CONSIDERED AS PROVIDED BY YOUR DEPARTMENT."*
 
 ## 5.19 · Candidate login
 
-**Who** `SE/BEO/1001` — *Shri Ramesh Chandra Verma* — with the password reissued
+**Who** `821001` — *Shri Ramesh Chandra Verma* — with the password reissued
 at §5.9
 
 **Expected result** Forced password change → **My Promotion** → the DPC, their own
@@ -1020,7 +1020,7 @@ DEPARTMENT SIDE
   ☐  Import Working Officers (S16)       → 10/10 valid
   ☐  Vacancy derived                     → TOTAL VACANCY 4 (UR, ST, OBC, SC)
   ☐  Import Seniority List (S17)         → 10/10 valid; ten accounts created
-  ☐  Candidate password reissued         → value written down (SE/BEO/1001)
+  ☐  Candidate password reissued         → value written down (821001)
   ☐  Import Evaluation Chart (S18)       → 10/10 valid; 50/50/50
   ☐  Calculate                           → Main 4 · Waiting 3 · Not Eligible 3
   ☐  Explain Result on SN 9              → adverse grade घ named

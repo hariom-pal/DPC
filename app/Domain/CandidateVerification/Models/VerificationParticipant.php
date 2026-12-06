@@ -54,6 +54,16 @@ class VerificationParticipant extends Model
         return ['uuid'];
     }
 
+    /**
+     * Addressed by UUID, never the sequential id (AD-8). The grievance routes
+     * already bind `{participant:uuid}` and the candidate's own routes look it up
+     * by UUID; this makes every other route and `route()` call do the same.
+     */
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
+    }
+
     /** @return BelongsTo<VerificationCycle, $this> */
     public function cycle(): BelongsTo
     {

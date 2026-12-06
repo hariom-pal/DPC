@@ -1280,6 +1280,17 @@ return [
                 ],
             ],
 
+            // The result documents every member signs (2026-11-26): the
+            // snapshot, the file and its digest never move; the signed copy is
+            // recorded once (DpcResultDocument::booted mirrors this list).
+            'dpc_result_documents' => [
+                'update' => ['final_path', 'final_sha256', 'finalized_at', 'updated_at'],
+            ],
+            'dpc_result_document_signatures' => [
+                // A member's signature is written once, never transitioned.
+                'update' => [],
+            ],
+
             // M6. Who the Commission gave the DPC to, and when it sits.
             // Neither was in the original runbook: it predated M6.
             'dpc_allotments' => [

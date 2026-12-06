@@ -6,6 +6,8 @@ namespace Tests\Feature\Committee;
 
 use App\Domain\Authentication\Models\OtpVerification;
 use App\Domain\Authentication\Models\User;
+use App\Domain\Cgpsc\Enums\AllotmentStatus;
+use App\Domain\Cgpsc\Models\DpcAllotment;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Models\DpcCommitteeDecision;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
@@ -240,6 +242,18 @@ class CommitteeMemberAccountTest extends TestCase
         $member = $this->seat('seated@cg.gov.in')->user;
         $member->forceFill(['must_change_password' => false, 'email_verified_at' => now(), 'mobile_verified_at' => now()])->save();
         $stranger = User::factory()->create();
+
+        // A seat counts only once the CGPSC Chairman has allotted the DPC (2026-11-24;
+        // MoM 27-11-2026, point 11): before that the seated member is refused too.
+        $this->actingAs($member)->get(route('sitting.show', $this->proposal))->assertForbidden();
+        DpcAllotment::query()->create([
+            'dpc_proposal_id' => $this->proposal->id,
+            'allotted_to' => $this->admin->id,
+            'allotted_by' => $this->admin->id,
+            'allotted_at' => now(),
+            'default_dpc_date' => now()->addMonth()->toDateString(),
+            'status' => AllotmentStatus::Pending->value,
+        ]);
 
         $this->actingAs($member)->get(route('sitting.show', $this->proposal))->assertOk();
         $this->actingAs($stranger)->get(route('sitting.show', $this->proposal))->assertForbidden();

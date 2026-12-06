@@ -174,7 +174,7 @@ DPC detail → **Seniority List (S17)** → **Upload from Excel**
 **File name** `demo-seniority-list.csv`
 **Location** `docs/demo/sample-data/demo-seniority-list.csv`
 **Format** CSV (UTF-8)
-**Sample record count** **10 data rows** — employee numbers `SE/BEO/1001`–`SE/BEO/1010`
+**Sample record count** **10 data rows** — employee numbers `821001`–`821010`
 
 **Required columns**
 
@@ -375,7 +375,7 @@ CSVs through `ExcelImportService` exactly as the screens do, then asserts:
 | Sanctioned / chart rows / working | 10 / 10 / 7 |
 | Promotion chairs held | 6 — the deputed officer holds no quota |
 | **Total Vacancy** | **4**, one in each of UR · ST · OBC · SC |
-| Candidate accounts provisioned | 10, under `SE/BEO/1001`–`SE/BEO/1010` |
+| Candidate accounts provisioned | 10, under `821001`–`821010` |
 | Evaluation records | 50 CR · 50 loyalty · 50 property |
 | Lists | **Main 4 · Waiting 3 · Not eligible 3**, Main = Total Vacancy |
 | Super Seat | SN 1 |

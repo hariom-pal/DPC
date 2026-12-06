@@ -17,14 +17,18 @@ use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\CommitteeCapacity;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Services\DpcProposalService;
+use App\Domain\Master\Models\ProceedingInstruction;
 use App\Domain\Master\Models\ReviewReason;
 use App\Domain\Proceeding\Enums\CorrectableField;
 use App\Domain\Proceeding\Models\DpcProceeding;
+use App\Domain\Proceeding\Services\CirRemarkService;
+use App\Domain\Proceeding\Services\GenerateProceedingService;
 use App\Domain\Proceeding\Services\ProceedingCalculationService;
 use App\Domain\Proceeding\Services\ProceedingCorrectionService;
 use App\Domain\Proceeding\Services\ProceedingDocumentService;
 use App\Domain\Proceeding\Services\ProceedingService;
 use App\Domain\Proceeding\Services\ResultApprovalService;
+use App\Domain\Proceeding\Services\ResultDocumentService;
 use App\Domain\Review\Services\ReviewDpcService;
 use App\Enums\Role;
 use Illuminate\Database\Seeder;
@@ -414,6 +418,53 @@ class DemoJourneySeeder extends Seeder
     // ------------------------------------------------------------------
 
     /**
+     * What the MoM of 27 November 2026 (points 10, 12 and 13) puts before a result's
+     * approval, done through the same services the screens use: the DPC Chairman's
+     * remark on each CIR candidate and Karyawahi Vivran ("None of the Above"), the
+     * Secretary, CGPSC making the result documents, and every member signing them.
+     */
+    private function completeKaryavahi(DpcProceeding $proceeding, User $dpcChairman): void
+    {
+        $run = $this->calculations->latestRun($proceeding);
+        if ($run === null) {
+            return;
+        }
+
+        $remarks = app(CirRemarkService::class);
+        foreach ($remarks->missing($run) as $cir) {
+            $remarks->save($run, $cir, $dpcChairman, 'Held for want of a mandatory record.');
+        }
+
+        // The instructions are a CGPSC Admin master. The demonstration seeds one
+        // placeholder, marked as such, only when none is configured; the Chairman
+        // ticks "None of the Above", so its text is never printed.
+        if (! ProceedingInstruction::query()->exists()) {
+            ProceedingInstruction::query()->create([
+                'sort_order' => 1,
+                'text_en' => '(Demonstration) Instruction configured by the CGPSC Admin.',
+                'text_hi' => '(प्रदर्शन) CGPSC Admin द्वारा निर्धारित निर्देश।',
+                'status' => 'active',
+            ]);
+        }
+
+        $generate = app(GenerateProceedingService::class);
+        if ($generate->currentRequest($proceeding) === null) {
+            $generate->requestKaryavahi($proceeding, $dpcChairman, [], true, null);
+        }
+
+        $secretary = User::query()->where('email', DemoAccountSeeder::SECRETARY['email'])->firstOrFail();
+        $documents = app(ResultDocumentService::class);
+        DemoActor::as($secretary, fn () => $documents->generate($proceeding->refresh(), $secretary));
+
+        foreach (array_filter(array_column($documents->signers($proceeding->refresh()), 'user_id')) as $userId) {
+            $signer = User::query()->findOrFail($userId);
+            if ($documents->signRefusal($proceeding->refresh(), $signer) === null) {
+                DemoActor::as($signer, fn () => $documents->sign($proceeding->refresh(), $signer));
+            }
+        }
+    }
+
+    /**
      * S31–S34 — open the sitting, calculate, optionally record a correction and
      * recalculate, approve the result, and generate the documents.
      *
@@ -444,6 +495,9 @@ class DemoJourneySeeder extends Seeder
 
                 DemoClock::at($correction['recalculated_at'], fn () => $this->calculations->calculate($proceeding->refresh(), $member));
             }
+
+            // The Karyawahi comes before the approval (MoM 27-11-2026, points 10, 12, 13).
+            DemoClock::at($timing['approved_at'], fn () => $this->completeKaryavahi($proceeding->refresh(), $member));
 
             DemoClock::at($timing['approved_at'], fn () => $this->results->approve(
                 $proceeding->refresh(),

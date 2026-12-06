@@ -38,7 +38,7 @@ The code makes **no identity match** between them. Their only link is numerical:
   - Also accepted: `DD/MM/YYYY`, `YYYY-MM-DD`, `DD.MM.YYYY`, `DD-MM-YY`, `DD/MM/YY`.
   - `5-1-1999` is **rejected**, because the text must round-trip exactly.
   - A bare number in a date column is read as an Excel serial number (`parseDate` :1072-1106).
-- **Employee ID:** keep at least one letter or `/`, e.g. `SE/BEO/2001`. An all-digit ID may arrive as a number and fail the `string` rule *(inferred)*.
+- **Employee ID:** digits 0–9 only (CGPSC correction list, item 7, 2026-12-06), e.g. `822001`. Format the column as **Text** in Excel, or an ID with leading zeros loses them before the file is uploaded.
 - **Mobile, if given:** 10 digits starting with 6–9. The dummy files leave it blank, so no phone number appears.
 
 ## 3. Mandatory columns
@@ -158,13 +158,13 @@ Yes, any number of times while the proposal is **Draft** or **Returned**, by the
 **`dummy_seniority_list.csv`:**
 - 10 Block Education Officers.
 - Seniority 1–10.
-- IDs `SE/BEO/2001`–`2010`.
+- IDs `822001`–`822010`.
 - DOB 1971–1977, appointment 1996–2000, posting 2012–2016.
 - Every row's CURRENT POST is "Block Education Officer".
 
 **`dummy_working_officers.csv`:**
 - 10 rows for the To Post "Additional Director, Education":
-  - rows 1–7: **working, promotion**, IDs `SE/ADE/1001`–`1007`;
+  - rows 1–7: **working, promotion**, IDs `811001`–`811007`;
   - rows 8–10: **vacant**.
 - All 19 template columns are present.
 

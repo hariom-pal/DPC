@@ -97,7 +97,7 @@ class SampleDataTest extends TestCase
         $this->assertSame($usersBefore + 10, User::query()->count(), 'Ten candidate accounts are provisioned.');
 
         $this->assertTrue(
-            User::query()->where('employee_number', 'SE/BEO/1001')->exists(),
+            User::query()->where('employee_number', '821001')->exists(),
             'Candidates are provisioned under the employee number the list carries, not a minted one.',
         );
 

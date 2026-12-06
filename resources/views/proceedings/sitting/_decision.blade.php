@@ -31,7 +31,7 @@
              Remark, until its result is approved (2026-11-25). --}}
         @can('committeeReturn', $proposal)
             <form method="POST" action="{{ route('sitting.return', $proposal) }}" class="border border-danger rounded p-2 mb-3" id="chairman-return"
-                  onsubmit="return confirm(@js(__('dpc.committee_decision.return_confirm')))">
+                  data-confirm="{{ __('dpc.committee_decision.return_confirm') }}">
                 @csrf
                 <p class="small text-muted mb-1">{{ __('dpc.committee_decision.return_help') }}</p>
                 <label class="form-label small" for="return-remarks">{{ __('dpc.committee_decision.remarks') }}</label>

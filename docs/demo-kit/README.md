@@ -559,11 +559,11 @@ Expect **TOTAL VACANCY 4**, broken down **UR · ST · OBC · SC**. The arithmeti
 
 This is the seniority list **of the FROM post** — ten Block Education Officers. Three
 things happen on one commit: the list is recorded; the Evaluation Chart is projected from
-it; and **ten Promotion Candidate accounts are provisioned** — `SE/BEO/1001` …
-`SE/BEO/1010`, under the employee numbers the list carries. Their one-time passwords appear
+it; and **ten Promotion Candidate accounts are provisioned** — `821001` …
+`821010`, under the employee numbers the list carries. Their one-time passwords appear
 once, in *"Hand these over to the officers named."*
 
-**Press Reissue password on `SE/BEO/1001`** — Shri Ramesh Chandra Verma, who turns out to be
+**Press Reissue password on `821001`** — Shri Ramesh Chandra Verma, who turns out to be
 the Super Seat — and **write the value down**. Step 17 needs it.
 
 ## Step 10 · Evaluation Chart (S18)
@@ -631,7 +631,7 @@ date of birth **28-02-1976**, date of joining the feeder post **12-03-2019**.
 **`member1@cgpsc.gov.in`** → **Open sitting** → Calculate (Commission run: Main 4 · Waiting
 3) → **Approve by CGPSC**, promotion as on **2026** → generate and sign the Proceedings.
 
-Then **candidate login**: `SE/BEO/1001` with the password you wrote down at Step 9.
+Then **candidate login**: `821001` with the password you wrote down at Step 9.
 
 > **The sitting is dated 22-12-2026, in the future — open it anyway.** Early opening is
 > permitted (`DPC_ALLOW_EARLY_PROCEEDING` defaults to true) and the actual opening time is
@@ -671,7 +671,7 @@ nowhere else** — this file is the only place they are written.
 | Notification bell empty at Step 15 | `queue:work` is not running |
 | *"The completion date cannot be in the past"* at Step 13 | §7 above — the dates have expired |
 | An extra Higher Education officer appears under Users | Somebody ran an old `demo:credentials`; the current one creates nobody |
-| Candidate panel at Step 9 reports nothing created | Accounts already exist under `SE/BEO/1001`–`1010` — they must not exist beforehand |
+| Candidate panel at Step 9 reports nothing created | Accounts already exist under `821001`–`821010` — they must not exist beforehand |
 
 ---
 

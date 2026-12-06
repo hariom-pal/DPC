@@ -73,7 +73,7 @@
                 @endif
                 @if ($signRefusal === null)
                     <form method="POST" action="{{ route('result-documents.sign', $resultProceeding) }}" class="m-0"
-                          onsubmit="return confirm(@js(__('proceeding.result_documents.sign_confirm')))">
+                          data-confirm="{{ __('proceeding.result_documents.sign_confirm') }}">
                         @csrf<button class="btn btn-primary btn-sm" id="sign-result-documents">{{ __('proceeding.result_documents.sign') }}</button>
                     </form>
                 @endif
