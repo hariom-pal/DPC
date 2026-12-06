@@ -32,6 +32,6 @@ class PasswordChangeController extends Controller
         // From My Profile, back to it (2026-11-03).
         return redirect()
             ->route($request->input('return_to') === 'account' ? 'account.show' : 'dashboard')
-            ->with('status', 'Your password has been updated.');
+            ->with('status', __('messages.flash.your_password_updated'));
     }
 }

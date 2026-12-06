@@ -40,7 +40,7 @@ class DistrictController extends Controller
     {
         $this->crud->create(new District, $request->validated());
 
-        return redirect()->route('admin.districts.index')->with('status', 'District created.');
+        return redirect()->route('admin.districts.index')->with('status', __('messages.flash.district_created'));
     }
 
     public function edit(District $district): View
@@ -55,13 +55,13 @@ class DistrictController extends Controller
     {
         $this->crud->update($district, $request->validated());
 
-        return redirect()->route('admin.districts.index')->with('status', 'District updated.');
+        return redirect()->route('admin.districts.index')->with('status', __('messages.flash.district_updated'));
     }
 
     public function destroy(District $district): RedirectResponse
     {
         $this->crud->delete($district);
 
-        return redirect()->route('admin.districts.index')->with('status', 'District deleted.');
+        return redirect()->route('admin.districts.index')->with('status', __('messages.flash.district_deleted'));
     }
 }

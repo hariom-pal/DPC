@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Every feature flag in the system, as a type (architect ruling,
  * 2026-08-13).
@@ -51,17 +53,7 @@ enum Feature: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Hrms => 'HRMS',
-            self::CscDigiSign => 'CSC DigiSign / eSign',
-            self::SmsGateway => 'SMS Gateway',
-            self::EmailGateway => 'E-mail Gateway',
-            self::S3Storage => 'S3 Object Storage',
-            self::LgdSync => 'LGD Directory Sync',
-            self::Notifications => 'Notifications',
-            self::UidaiAadhaarOtp => 'UIDAI Aadhaar OTP',
-            self::DigiLocker => 'DigiLocker identity verification',
-        };
+        return EnumLabel::get('feature.'.$this->value);
     }
 
     /**
@@ -71,17 +63,7 @@ enum Feature: string
      */
     public function fallbackBehaviour(): string
     {
-        return match ($this) {
-            self::Hrms => 'Officer records are entered manually or imported from the Excel templates. No workflow is affected.',
-            self::CscDigiSign => 'Non-production signs through the mock provider. Production refuses to sign and reports a business error — it never falls back to the mock.',
-            self::SmsGateway => 'Messages are written to the application log instead of being sent.',
-            self::EmailGateway => "Mail uses the framework's configured non-delivering driver.",
-            self::S3Storage => 'Signed documents and uploaded imports are stored on the local filesystem disk.',
-            self::LgdSync => 'The seeded Chhattisgarh district list is served.',
-            self::Notifications => 'No workflow or OTP notifications are dispatched.',
-            self::UidaiAadhaarOtp => 'Department registration authenticates Aadhaar against the mock provider: no code is sent, and the configured mock code is accepted.',
-            self::DigiLocker => 'Officer identity is checked against the simulated DigiLocker (local and testing only; refused in production).',
-        };
+        return EnumLabel::get('feature_fallback.'.$this->value);
     }
 
     /**

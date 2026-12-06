@@ -210,13 +210,13 @@ class HoldService
             ->firstWhere('sn', $sn);
 
         if ($row === null) {
-            throw new WorkflowException('No officer with that serial number is on this chart.');
+            throw new WorkflowException((string) __('messages.errors.no_officer_with_serial_number'));
         }
 
         $existing = $this->existing($proceeding, $sn, HoldReason::Manual);
 
         if ($existing !== null) {
-            throw new WorkflowException('This officer is already held by the Commission.');
+            throw new WorkflowException((string) __('messages.errors.officer_already_held_by_commission'));
         }
 
         return DB::transaction(function () use ($proceeding, $actor, $sn, $row, $detail): DpcProceedingHold {
@@ -240,18 +240,15 @@ class HoldService
         $this->assertOpen($proceeding);
 
         if ($hold->dpc_proceeding_id !== $proceeding->id) {
-            throw new WorkflowException('That hold belongs to a different proceeding.');
+            throw new WorkflowException((string) __('messages.errors.hold_belongs_different_proceeding'));
         }
 
         if ($hold->released_at !== null) {
-            throw new WorkflowException('That hold has already been released.');
+            throw new WorkflowException((string) __('messages.errors.hold_already_released'));
         }
 
         if ($hold->is_automatic) {
-            throw new WorkflowException(
-                'This hold was determined from the chart. Correct the underlying entry and calculate again; '
-                .'it will clear itself.'
-            );
+            throw new WorkflowException((string) __('messages.errors.hold_automatic'));
         }
 
         return DB::transaction(function () use ($proceeding, $actor, $hold): DpcProceedingHold {
@@ -409,7 +406,7 @@ class HoldService
     private function assertOpen(DpcProceeding $proceeding): void
     {
         if (! $proceeding->isOpen()) {
-            throw new WorkflowException('This proceeding has concluded; holds can no longer be changed.');
+            throw new WorkflowException((string) __('messages.errors.proceeding_concluded_holds_can_no'));
         }
     }
 }

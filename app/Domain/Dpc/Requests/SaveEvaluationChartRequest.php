@@ -72,7 +72,7 @@ class SaveEvaluationChartRequest extends FormRequest
 
             $serialNumbers = array_column($rows, 'sn');
             if (count($serialNumbers) !== count(array_unique($serialNumbers))) {
-                $validator->errors()->add('rows', 'Each S.N. must be unique within the evaluation chart.');
+                $validator->errors()->add('rows', (string) __('messages.errors.sn_not_unique'));
             }
 
             $this->assertOfficersMatchTheSeniorityList($validator, $rows);

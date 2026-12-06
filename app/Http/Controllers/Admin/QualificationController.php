@@ -42,7 +42,7 @@ class QualificationController extends Controller
     {
         $this->crud->create(new Qualification, $request->validated());
 
-        return redirect()->route('admin.qualifications.index')->with('status', 'Qualification created.');
+        return redirect()->route('admin.qualifications.index')->with('status', __('messages.flash.qualification_created'));
     }
 
     public function edit(Qualification $qualification): View
@@ -57,7 +57,7 @@ class QualificationController extends Controller
     {
         $this->crud->update($qualification, $request->validated());
 
-        return redirect()->route('admin.qualifications.index')->with('status', 'Qualification updated.');
+        return redirect()->route('admin.qualifications.index')->with('status', __('messages.flash.qualification_updated'));
     }
 
     /**
@@ -75,13 +75,12 @@ class QualificationController extends Controller
         if ($inUse > 0) {
             return redirect()->route('admin.qualifications.index')->with(
                 'status',
-                "\"{$qualification->name_en}\" is required by {$inUse} recruitment-rule feeder(s) and was not deleted. "
-                .'Set its status to Inactive instead — that removes it from the dropdown without altering the rules that already cite it.',
+                __('messages.flash.qualification_in_use', ['name' => $qualification->name_en, 'count' => $inUse]),
             );
         }
 
         $this->crud->delete($qualification);
 
-        return redirect()->route('admin.qualifications.index')->with('status', 'Qualification deleted.');
+        return redirect()->route('admin.qualifications.index')->with('status', __('messages.flash.qualification_deleted'));
     }
 }

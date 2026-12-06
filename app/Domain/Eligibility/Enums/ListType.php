@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Eligibility\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Which list an officer lands on (§5.7 — मुख्य सूचि / अनुपूरक सूचि) —
  * M5 Phase 3.
@@ -22,10 +24,6 @@ enum ListType: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Main => 'Main List (मुख्य सूचि)',
-            self::Waiting => 'Waiting List (अनुपूरक सूचि)',
-            self::None => 'Not Listed',
-        };
+        return EnumLabel::get('list_type.'.$this->value);
     }
 }

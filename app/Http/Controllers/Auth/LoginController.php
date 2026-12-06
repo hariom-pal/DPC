@@ -76,7 +76,7 @@ class LoginController extends Controller
             $this->log->record('login.refused_inactive', $user, $request);
 
             throw ValidationException::withMessages([
-                'login' => 'This account is deactivated. Please contact the CGPSC administrator.',
+                'login' => __('messages.errors.account_deactivated_contact_admin'),
             ]);
         }
 

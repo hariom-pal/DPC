@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The states a circulation note passes through (PPT S45, S47) — M9 Phases 1–2.
  *
@@ -33,15 +35,7 @@ enum CirculationStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Draft => 'Draft',
-            self::Submitted => 'Submitted to Administrative Head',
-            self::Returned => 'Returned for correction',
-            self::Approved => 'Approved — forwarded to the Commission',
-            self::Consented => 'Consented by the Commission — awaiting signature',
-            self::Signed => 'Signed by the Commission — promotions released',
-            self::Cancelled => 'Cancelled',
-        };
+        return EnumLabel::get('circulation_status.'.$this->value);
     }
 
     /**

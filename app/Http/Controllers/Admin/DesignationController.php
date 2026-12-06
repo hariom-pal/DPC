@@ -37,7 +37,7 @@ class DesignationController extends Controller
     {
         $this->crud->create(new Designation, $request->validated());
 
-        return redirect()->route('admin.designations.index')->with('status', 'Designation created.');
+        return redirect()->route('admin.designations.index')->with('status', __('messages.flash.designation_created'));
     }
 
     public function edit(Designation $designation): View
@@ -49,13 +49,13 @@ class DesignationController extends Controller
     {
         $this->crud->update($designation, $request->validated());
 
-        return redirect()->route('admin.designations.index')->with('status', 'Designation updated.');
+        return redirect()->route('admin.designations.index')->with('status', __('messages.flash.designation_updated'));
     }
 
     public function destroy(Designation $designation): RedirectResponse
     {
         $this->crud->delete($designation);
 
-        return redirect()->route('admin.designations.index')->with('status', 'Designation deleted.');
+        return redirect()->route('admin.designations.index')->with('status', __('messages.flash.designation_deleted'));
     }
 }

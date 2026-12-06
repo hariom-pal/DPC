@@ -63,9 +63,7 @@ class ResultApprovalService
             $run = $this->calculations->latestRun($locked);
 
             if ($run === null) {
-                throw new WorkflowException(
-                    'This DPC has not been calculated yet, so there is no result to approve.'
-                );
+                throw new WorkflowException((string) __('messages.errors.dpc_not_calculated'));
             }
 
             // AQ-2: never approve a stale calculation.
@@ -73,11 +71,9 @@ class ResultApprovalService
                 $affected = $this->calculations->correctionsSinceCalculation($locked)
                     ->pluck('officer_name')->unique()->implode(', ');
 
-                throw new WorkflowException(
-                    'Corrections have been recorded since this result was calculated'
-                    .($affected === '' ? '' : ' (for '.$affected.')')
-                    .'. Calculate again and review the result before approving it.'
-                );
+                throw new WorkflowException($affected === ''
+                    ? (string) __('messages.errors.result_stale')
+                    : (string) __('messages.errors.result_stale_for', ['officers' => $affected]));
             }
 
             // Every CIR candidate carries the DPC Chairman's remark (MoM of 27 November 2026, point 10).
@@ -216,7 +212,7 @@ class ResultApprovalService
     private function assertOpen(DpcProceeding $proceeding): void
     {
         if (! $proceeding->isOpen()) {
-            throw new WorkflowException('This proceeding has already been concluded.');
+            throw new WorkflowException((string) __('messages.errors.proceeding_already_concluded'));
         }
     }
 
@@ -227,7 +223,7 @@ class ResultApprovalService
     private function assertConductor(DpcProceeding $proceeding, User $actor): void
     {
         if ($proceeding->conducted_by !== $actor->id) {
-            throw new WorkflowException('This proceeding is being conducted by another member.');
+            throw new WorkflowException((string) __('messages.errors.proceeding_being_conducted_by_another'));
         }
     }
 }

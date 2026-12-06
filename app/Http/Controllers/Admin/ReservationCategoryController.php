@@ -37,7 +37,7 @@ class ReservationCategoryController extends Controller
     {
         $this->crud->create(new ReservationCategory, $request->validated());
 
-        return redirect()->route('admin.reservation-categories.index')->with('status', 'Reservation category created.');
+        return redirect()->route('admin.reservation-categories.index')->with('status', __('messages.flash.reservation_category_created'));
     }
 
     public function edit(ReservationCategory $reservationCategory): View
@@ -49,13 +49,13 @@ class ReservationCategoryController extends Controller
     {
         $this->crud->update($reservationCategory, $request->validated());
 
-        return redirect()->route('admin.reservation-categories.index')->with('status', 'Reservation category updated.');
+        return redirect()->route('admin.reservation-categories.index')->with('status', __('messages.flash.reservation_category_updated'));
     }
 
     public function destroy(ReservationCategory $reservationCategory): RedirectResponse
     {
         $this->crud->delete($reservationCategory);
 
-        return redirect()->route('admin.reservation-categories.index')->with('status', 'Reservation category deleted.');
+        return redirect()->route('admin.reservation-categories.index')->with('status', __('messages.flash.reservation_category_deleted'));
     }
 }

@@ -37,7 +37,7 @@ class PayScaleController extends Controller
     {
         $this->crud->create(new PayScale, $request->validated());
 
-        return redirect()->route('admin.pay-scales.index')->with('status', 'Pay scale created.');
+        return redirect()->route('admin.pay-scales.index')->with('status', __('messages.flash.pay_scale_created'));
     }
 
     public function edit(PayScale $payScale): View
@@ -49,13 +49,13 @@ class PayScaleController extends Controller
     {
         $this->crud->update($payScale, $request->validated());
 
-        return redirect()->route('admin.pay-scales.index')->with('status', 'Pay scale updated.');
+        return redirect()->route('admin.pay-scales.index')->with('status', __('messages.flash.pay_scale_updated'));
     }
 
     public function destroy(PayScale $payScale): RedirectResponse
     {
         $this->crud->delete($payScale);
 
-        return redirect()->route('admin.pay-scales.index')->with('status', 'Pay scale deleted.');
+        return redirect()->route('admin.pay-scales.index')->with('status', __('messages.flash.pay_scale_deleted'));
     }
 }

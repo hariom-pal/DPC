@@ -63,7 +63,7 @@ class PreDpcProposalController extends Controller
         // author at all gets a 403. Authorising `update` first would turn the
         // first case into the second and lose the message.
         if (! $preDpc->status->isEditable()) {
-            return redirect()->route('pre-dpc.show', $preDpc)->with('status', 'Only draft/returned proposals can be edited.');
+            return redirect()->route('pre-dpc.show', $preDpc)->with('status', __('messages.flash.only_draft_returned_proposals_can'));
         }
 
         $this->authorize('update', $preDpc);
@@ -117,7 +117,7 @@ class PreDpcProposalController extends Controller
             return redirect()->route('department.allotments.pre-dpc.edit', $preDpc)->with('status', __('allotments.saved_assign_next'));
         }
 
-        return redirect()->route('pre-dpc.show', $preDpc)->with('status', 'Draft updated.');
+        return redirect()->route('pre-dpc.show', $preDpc)->with('status', __('messages.flash.draft_updated'));
     }
 
     /**
@@ -202,22 +202,22 @@ class PreDpcProposalController extends Controller
 
     public function submit(Request $request, PreDpcProposal $preDpc): RedirectResponse
     {
-        return $this->runTransition($request, $preDpc, fn () => $this->service->submit($preDpc, $request->user(), $request), 'Proposal submitted for approval.');
+        return $this->runTransition($request, $preDpc, fn () => $this->service->submit($preDpc, $request->user(), $request), (string) __('messages.flash.proposal_submitted_approval'));
     }
 
     public function approve(Request $request, PreDpcProposal $preDpc): RedirectResponse
     {
-        return $this->runTransition($request, $preDpc, fn () => $this->service->approve($preDpc, $request->user(), $request), 'Proposal approved and signed.');
+        return $this->runTransition($request, $preDpc, fn () => $this->service->approve($preDpc, $request->user(), $request), (string) __('messages.flash.proposal_approved_signed'));
     }
 
     public function return(ReturnPreDpcProposalRequest $request, PreDpcProposal $preDpc): RedirectResponse
     {
-        return $this->runTransition($request, $preDpc, fn () => $this->service->return($preDpc, $request->user(), (string) $request->validated('return_remarks'), $request), 'Proposal returned to the officer.');
+        return $this->runTransition($request, $preDpc, fn () => $this->service->return($preDpc, $request->user(), (string) $request->validated('return_remarks'), $request), (string) __('messages.flash.proposal_returned_officer'));
     }
 
     public function cancel(Request $request, PreDpcProposal $preDpc): RedirectResponse
     {
-        return $this->runTransition($request, $preDpc, fn () => $this->service->cancel($preDpc, $request->user(), $request), 'Proposal cancelled.');
+        return $this->runTransition($request, $preDpc, fn () => $this->service->cancel($preDpc, $request->user(), $request), (string) __('messages.flash.proposal_cancelled'));
     }
 
     /**
@@ -249,7 +249,7 @@ class PreDpcProposalController extends Controller
 
         $draft = $this->service->amend($preDpc, $request->user());
 
-        return redirect()->route('pre-dpc.edit', $draft)->with('status', "New draft version v{$draft->version} created.");
+        return redirect()->route('pre-dpc.edit', $draft)->with('status', __('messages.flash.new_draft_version', ['version' => $draft->version]));
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\UserManagement\Exceptions\AssignmentRefused;
 use App\Domain\UserManagement\Models\UserDepartmentAssignment;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -94,12 +95,12 @@ class DepartmentAssignmentService
                 $previous === null ? 'user.assigned' : 'user.transferred',
                 $user,
                 $previous === null
-                    ? sprintf('Posted to %s as %s with effect from %s.', $department->name, $role->label(), $from->toDateString())
+                    ? sprintf('Posted to %s as %s with effect from %s.', $department->name, EnumLabel::english($role), $from->toDateString())
                     : sprintf(
                         'Transferred from %s to %s as %s with effect from %s.',
                         $previous->department === null ? 'a previous department' : $previous->department->name,
                         $department->name,
-                        $role->label(),
+                        EnumLabel::english($role),
                         $from->toDateString(),
                     ),
             );
@@ -240,7 +241,7 @@ class DepartmentAssignmentService
             $this->timeline->record('user.additional_charge_started', $user, sprintf(
                 'Additional charge of %s as %s from %s%s.',
                 $department->name,
-                $role->label(),
+                EnumLabel::english($role),
                 $effectiveFrom->toDateString(),
                 $effectiveTo === null ? '' : ' until '.$effectiveTo->toDateString(),
             ), causer: $approvedBy);

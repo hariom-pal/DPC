@@ -69,7 +69,7 @@ class ReviewDpcService
         $this->assertReviewable($original);
 
         if ($reasons === []) {
-            throw new WorkflowException('State at least one reason for the Review.');
+            throw new WorkflowException((string) __('messages.errors.state_at_least_one_reason'));
         }
 
         return DB::transaction(function () use ($original, $actor, $proposalDate, $reasons): DpcProposal {
@@ -364,23 +364,16 @@ class ReviewDpcService
     private function assertReviewable(DpcProposal $original): void
     {
         if ($original->status !== DpcProposalStatus::Approved) {
-            throw new WorkflowException(
-                'Only a DPC the department has approved and forwarded can be reviewed.'
-            );
+            throw new WorkflowException((string) __('messages.errors.review_needs_forwarded_dpc'));
         }
 
         if (! in_array($original->id, $this->concludedProposalIds(), true)) {
-            throw new WorkflowException(
-                'This DPC has not been conducted yet. A Review corrects a DPC whose result the Commission '
-                .'has approved; a DPC still in progress is corrected by returning it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.review_dpc_not_conducted'));
         }
 
         if ($this->linkFor($original) !== null) {
             // AQ-14: only the latest in a chain may itself be reviewed.
-            throw new WorkflowException(
-                'This DPC has already been reviewed. Raise the Review against the latest DPC in the chain.'
-            );
+            throw new WorkflowException((string) __('messages.errors.review_dpc_already_reviewed'));
         }
     }
 

@@ -10,6 +10,7 @@ use App\Domain\Circulation\Models\DpcCirculation;
 use App\Domain\Shared\Workflow\WorkflowEngine;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\SignatureService;
+use App\Support\EnumLabel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -48,9 +49,7 @@ class CirculationWorkflowService
             $locked = $this->lock($circulation);
 
             if ($locked->items()->count() === 0) {
-                throw new WorkflowException(
-                    'This circulation covers no officers and cannot be submitted.'
-                );
+                throw new WorkflowException((string) __('messages.errors.circulation_no_officers'));
             }
 
             $from = $locked->status->value;
@@ -214,7 +213,7 @@ class CirculationWorkflowService
                 '  %d. %s — %s (resolution received %s)',
                 $item->sn,
                 $item->officer_name,
-                $item->reason_code->label(),
+                EnumLabel::english($item->reason_code),
                 $item->resolution_received_on->toDateString(),
             );
         }

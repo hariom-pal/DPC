@@ -66,7 +66,7 @@ class DepartmentController extends Controller
     {
         $this->crud->create(new Department, $request->validated());
 
-        return redirect()->route('admin.departments.index')->with('status', 'Department created.');
+        return redirect()->route('admin.departments.index')->with('status', __('messages.flash.department_created'));
     }
 
     public function edit(Department $department): View
@@ -91,7 +91,7 @@ class DepartmentController extends Controller
 
         $this->crud->update($department, $data);
 
-        return redirect()->route('admin.departments.index')->with('status', 'Department updated.');
+        return redirect()->route('admin.departments.index')->with('status', __('messages.flash.department_updated'));
     }
 
     public function destroy(Department $department): RedirectResponse
@@ -101,13 +101,12 @@ class DepartmentController extends Controller
         if ($blockers !== []) {
             return redirect()
                 ->route('admin.departments.index')
-                ->withErrors(['department' => 'This department cannot be deleted — '.implode('; ', $blockers)
-                    .'. Set its status to Unregistered to withdraw it from the registration list instead.']);
+                ->withErrors(['department' => __('messages.errors.department_cannot_be_deleted', ['blockers' => implode('; ', $blockers)])]);
         }
 
         $this->crud->delete($department);
 
-        return redirect()->route('admin.departments.index')->with('status', 'Department deleted.');
+        return redirect()->route('admin.departments.index')->with('status', __('messages.flash.department_deleted'));
     }
 
     /**
@@ -134,19 +133,19 @@ class DepartmentController extends Controller
         $blockers = [];
 
         if ($department->status !== DepartmentStatus::Unregistered) {
-            $blockers[] = 'it is already registered on the portal';
+            $blockers[] = (string) __('messages.errors.department_blockers.registered');
         }
 
         if ($department->users()->exists()) {
-            $blockers[] = 'officer accounts belong to it';
+            $blockers[] = (string) __('messages.errors.department_blockers.officers');
         }
 
         if ($department->posts()->exists()) {
-            $blockers[] = 'posts are defined under it';
+            $blockers[] = (string) __('messages.errors.department_blockers.posts');
         }
 
         if ($this->hasIssuedDpcIds($department)) {
-            $blockers[] = 'DPC proposals have been raised under it';
+            $blockers[] = (string) __('messages.errors.department_blockers.proposals');
         }
 
         return $blockers;

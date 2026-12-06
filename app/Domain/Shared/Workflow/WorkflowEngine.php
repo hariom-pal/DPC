@@ -81,11 +81,11 @@ class WorkflowEngine
         $def = $raw;
 
         if (! in_array($from, $def['from'], true)) {
-            throw new WorkflowException("Transition [{$event}] is not allowed from state [{$from}].");
+            throw new WorkflowException((string) __('messages.errors.transition_not_allowed', ['event' => $event, 'from' => $from]));
         }
 
         if ($def['role'] !== null && ! $actor->hasRole($def['role'])) {
-            throw new WorkflowException("You are not permitted to perform [{$event}].");
+            throw new WorkflowException((string) __('messages.errors.transition_not_permitted', ['event' => $event]));
         }
 
         return $def;

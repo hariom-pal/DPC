@@ -51,7 +51,7 @@ final class ResultDocumentData
         $proposal = $proceeding->proposal()->with(['department', 'promotionFromPost', 'promotionToPost', 'recruitmentRule'])->firstOrFail();
         $run ??= $proceeding->finalCalculationRun;
         if (! $run instanceof DpcCalculationRun) {
-            throw new WorkflowException('The result is not approved: there is no final calculation to make its documents from.');
+            throw new WorkflowException((string) __('messages.errors.result_not_approved'));
         }
 
         $results = DpcCalculationResult::query()->where('dpc_calculation_run_id', $run->id)->orderBy('sn')->get();

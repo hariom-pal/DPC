@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use App\Support\EnumLabel;
+
 enum DepartmentStatus: string
 {
     case Unregistered = 'unregistered';
@@ -12,10 +14,6 @@ enum DepartmentStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Unregistered => 'Unregistered',
-            self::Registered => 'Registered',
-            self::Active => 'Active',
-        };
+        return EnumLabel::get('department_status.'.$this->value);
     }
 }

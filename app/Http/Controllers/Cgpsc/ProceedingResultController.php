@@ -54,7 +54,7 @@ class ProceedingResultController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.result', $proceeding)
-            ->with('status', 'The result has been calculated.');
+            ->with('status', __('messages.flash.result_calculated'));
     }
 
     /**
@@ -108,7 +108,7 @@ class ProceedingResultController extends Controller
         // 27 November 2026, point 13); the approval makes nothing.
         return redirect()
             ->route('cgpsc.proceedings.result', $proceeding)
-            ->with('status', 'The result has been approved by CGPSC. It is now a permanent record.');
+            ->with('status', __('messages.flash.result_approved_by_cgpsc_permanent'));
     }
 
     /**
@@ -124,6 +124,6 @@ class ProceedingResultController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.show', $proceeding)
-            ->with('status', 'The DPC has been cancelled.');
+            ->with('status', __('messages.flash.dpc_cancelled'));
     }
 }

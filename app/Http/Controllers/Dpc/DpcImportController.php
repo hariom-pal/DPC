@@ -107,7 +107,11 @@ class DpcImportController extends Controller
 
         return redirect()
             ->route('dpc-proposals.show', $dpcProposal)
-            ->with('status', "{$importBatch->template->label()} imported: {$importBatch->imported_count} rows committed, {$importBatch->rejected_count} rejected.");
+            ->with('status', __('messages.flash.import_committed', [
+                'template' => $importBatch->template->label(),
+                'imported' => $importBatch->imported_count,
+                'rejected' => $importBatch->rejected_count,
+            ]));
     }
 
     public function cancel(Request $request, DpcProposal $dpcProposal, ImportBatch $importBatch): RedirectResponse
@@ -125,7 +129,7 @@ class DpcImportController extends Controller
 
         return redirect()
             ->route($importBatch->template->sectionRoute(), $dpcProposal)
-            ->with('status', 'Import cancelled. Nothing was changed.');
+            ->with('status', __('messages.flash.import_cancelled_nothing_changed'));
     }
 
     /**

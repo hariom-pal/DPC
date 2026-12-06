@@ -55,9 +55,7 @@ class ProceedingCalculationService
     public function calculate(DpcProceeding $proceeding, User $actor): DpcCalculationRun
     {
         if (! $proceeding->isOpen()) {
-            throw new WorkflowException(
-                'This proceeding has concluded, so no further calculation can be made against it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.proceeding_concluded_no_calculation'));
         }
 
         $proposal = $proceeding->proposal;

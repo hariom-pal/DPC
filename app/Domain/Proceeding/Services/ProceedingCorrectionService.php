@@ -12,6 +12,7 @@ use App\Domain\Proceeding\Models\DpcProceedingOverride;
 use App\Domain\Shared\Models\ActivityTimeline;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
+use App\Support\EnumLabel;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -60,7 +61,7 @@ class ProceedingCorrectionService
         $previous = $this->effectiveValue($proceeding, $row, $field, $year);
 
         if ($this->normalise($previous) === $this->normalise($newValue)) {
-            throw new WorkflowException('That is already the value in force; nothing has been changed.');
+            throw new WorkflowException((string) __('messages.errors.already_value_force_nothing_changed'));
         }
 
         return DB::transaction(function () use ($proceeding, $actor, $field, $sn, $year, $newValue, $reason, $row, $previous): DpcProceedingOverride {
@@ -90,7 +91,7 @@ class ProceedingCorrectionService
             $this->timeline->record(
                 'dpc_proceeding.correction',
                 $proceeding->proposal,
-                "Correction recorded: {$field->label()} for {$row->name}",
+                'Correction recorded: '.EnumLabel::english($field)." for {$row->name}",
                 array_merge(
                     // Directive 3 — the proceeding UUID appears on every event.
                     ['proceeding_uuid' => $proceeding->uuid],
@@ -124,11 +125,11 @@ class ProceedingCorrectionService
         $this->assertOpen($proceeding);
 
         if ($override->dpc_proceeding_id !== $proceeding->id) {
-            throw new WorkflowException('That correction belongs to a different proceeding.');
+            throw new WorkflowException((string) __('messages.errors.correction_belongs_different_proceeding'));
         }
 
         if ($override->superseded_by_id !== null) {
-            throw new WorkflowException('That correction has already been superseded.');
+            throw new WorkflowException((string) __('messages.errors.correction_already_superseded'));
         }
 
         return DB::transaction(function () use ($proceeding, $actor, $override, $reason): DpcProceedingOverride {
@@ -402,7 +403,7 @@ class ProceedingCorrectionService
             ->first();
 
         if ($row === null) {
-            throw new WorkflowException('No officer with that serial number is on this chart.');
+            throw new WorkflowException((string) __('messages.errors.no_officer_with_serial_number'));
         }
 
         return $row;
@@ -411,27 +412,25 @@ class ProceedingCorrectionService
     private function assertOpen(DpcProceeding $proceeding): void
     {
         if (! $proceeding->isOpen()) {
-            throw new WorkflowException(
-                'This proceeding has concluded. A correction after conclusion is made through a Review DPC.'
-            );
+            throw new WorkflowException((string) __('messages.errors.proceeding_concluded_use_review'));
         }
     }
 
     private function assertFieldEnabled(CorrectableField $field): void
     {
         if (! in_array($field, CorrectableField::enabled(), true)) {
-            throw new WorkflowException('That field cannot be corrected during a proceeding.');
+            throw new WorkflowException((string) __('messages.errors.field_cannot_corrected_during_proceeding'));
         }
     }
 
     private function assertYearShape(CorrectableField $field, ?int $year): void
     {
         if ($field->isPerYear() && $year === null) {
-            throw new WorkflowException('A year is required for this correction.');
+            throw new WorkflowException((string) __('messages.errors.year_required_correction'));
         }
 
         if (! $field->isPerYear() && $year !== null) {
-            throw new WorkflowException('This correction does not apply to a single year.');
+            throw new WorkflowException((string) __('messages.errors.correction_does_not_apply_single'));
         }
     }
 

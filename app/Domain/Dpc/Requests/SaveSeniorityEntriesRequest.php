@@ -68,7 +68,7 @@ class SaveSeniorityEntriesRequest extends FormRequest
 
             $numbers = array_column($entries, 'seniority_number');
             if (count($numbers) !== count(array_unique($numbers))) {
-                $validator->errors()->add('entries', 'Each Seniority Number must be unique within the list.');
+                $validator->errors()->add('entries', (string) __('messages.errors.seniority_number_not_unique'));
             }
 
             $employees = array_filter(array_map(

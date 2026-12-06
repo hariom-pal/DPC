@@ -57,7 +57,7 @@ class ProceedingDocumentController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.documents.index', $proceeding)
-            ->with('status', 'The documents have been generated and signed.');
+            ->with('status', __('messages.flash.documents_have_generated_signed'));
     }
 
     /**
@@ -76,7 +76,7 @@ class ProceedingDocumentController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.documents.index', $proceeding)
-            ->with('status', 'The documents are now available to the department.');
+            ->with('status', __('messages.flash.documents_are_available_department'));
     }
 
     /**

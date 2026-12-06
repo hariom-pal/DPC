@@ -38,7 +38,7 @@ class ProceedingHoldController extends Controller
             return back()->withErrors(['hold' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'Held promotions have been re-checked against the chart.');
+        return back()->with('status', __('messages.flash.held_promotions_have_re_checked'));
     }
 
     public function store(RecordHoldRequest $request, DpcProceeding $proceeding): RedirectResponse
@@ -54,7 +54,7 @@ class ProceedingHoldController extends Controller
             return back()->withErrors(['hold' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'The promotion has been held.');
+        return back()->with('status', __('messages.flash.promotion_held'));
     }
 
     public function destroy(Request $request, DpcProceeding $proceeding, DpcProceedingHold $hold): RedirectResponse
@@ -67,6 +67,6 @@ class ProceedingHoldController extends Controller
             return back()->withErrors(['hold' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'The hold has been released.');
+        return back()->with('status', __('messages.flash.hold_released'));
     }
 }

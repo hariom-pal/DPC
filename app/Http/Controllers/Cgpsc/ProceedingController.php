@@ -101,7 +101,7 @@ class ProceedingController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.show', $proceeding)
-            ->with('status', 'The DPC proceeding has been opened.');
+            ->with('status', __('messages.flash.dpc_proceeding_opened'));
     }
 
     /**

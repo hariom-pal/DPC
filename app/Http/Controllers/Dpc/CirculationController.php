@@ -113,7 +113,7 @@ class CirculationController extends Controller
 
         return redirect()
             ->route('dpc-circulations.show', $circulation)
-            ->with('status', 'The circulation has been raised. The DPC and its result are unchanged.');
+            ->with('status', __('messages.flash.circulation_raised_dpc_result_are'));
     }
 
     public function show(DpcCirculation $dpcCirculation): View
@@ -135,7 +135,7 @@ class CirculationController extends Controller
             return back()->withErrors(['circulation' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'Submitted to the Administrative Head.');
+        return back()->with('status', __('messages.flash.submitted_administrative_head'));
     }
 
     public function approve(DpcCirculation $dpcCirculation, Request $request): RedirectResponse
@@ -150,7 +150,7 @@ class CirculationController extends Controller
 
         return back()->with(
             'status',
-            'Approved and signed. Circulation '.$circulation->circulation_code.' is forwarded to the Commission.'
+            __('messages.flash.circulation_approved', ['code' => $circulation->circulation_code])
         );
     }
 
@@ -166,7 +166,7 @@ class CirculationController extends Controller
             return back()->withErrors(['circulation' => $e->getMessage()]);
         }
 
-        return back()->with('status', 'Returned to the Authorized Officer.');
+        return back()->with('status', __('messages.flash.returned_authorized_officer'));
     }
 
     public function cancel(DpcCirculation $dpcCirculation, Request $request): RedirectResponse
@@ -179,6 +179,6 @@ class CirculationController extends Controller
             return back()->withErrors(['circulation' => $e->getMessage()]);
         }
 
-        return redirect()->route('dpc-circulations.index')->with('status', 'The circulation has been cancelled.');
+        return redirect()->route('dpc-circulations.index')->with('status', __('messages.flash.circulation_cancelled'));
     }
 }

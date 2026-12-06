@@ -87,7 +87,7 @@ class AllotmentController extends Controller
             $this->defaultDpcDate($request),
             // One month, not chosen (MoM of 27 November 2026, point 7).
             AllotDpcRequest::defaultCompleteBy(),
-        ), 'DPC allotted.');
+        ), (string) __('messages.flash.dpc_allotted'));
     }
 
     public function reallot(AllotDpcRequest $request, DpcProposal $dpcProposal): RedirectResponse
@@ -102,7 +102,7 @@ class AllotmentController extends Controller
             (string) $request->validated('reallotment_reason'),
             $this->defaultDpcDate($request),
             $this->completeBy($request),
-        ), 'DPC re-allotted. The previous allotment is retained in the history.');
+        ), (string) __('messages.flash.dpc_reallotted'));
     }
 
     /**

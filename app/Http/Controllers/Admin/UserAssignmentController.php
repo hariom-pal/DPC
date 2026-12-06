@@ -69,7 +69,7 @@ class UserAssignmentController extends Controller
         );
 
         return redirect()->route('admin.users.assignments.index', $user)
-            ->with('status', 'Assignment recorded. The previous posting has been closed and kept.');
+            ->with('status', __('messages.flash.assignment_recorded_previous_posting_closed'));
     }
 
     public function release(User $user): RedirectResponse
@@ -79,8 +79,8 @@ class UserAssignmentController extends Controller
         return redirect()->route('admin.users.assignments.index', $user)->with(
             'status',
             $released === null
-                ? 'This account held no current posting, so nothing changed.'
-                : 'Posting closed. The account keeps its login and its history, and now holds no department role.',
+                ? __('messages.flash.posting_none_to_release')
+                : __('messages.flash.posting_closed'),
         );
     }
 }

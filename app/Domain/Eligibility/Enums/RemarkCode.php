@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Eligibility\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The status the engine reaches for one candidate (requirements §6.3; change
  * register of 2026-08-27, item 24).
@@ -72,14 +74,7 @@ enum RemarkCode: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Eligible => 'Eligible',
-            self::NotEligible => 'Not Eligible',
-            self::SuperSeat => 'Super Seat',
-            self::Circulation => 'CIR',
-            self::Rejected => 'Rejected',
-            self::SealedCover => 'Sealed Cover',
-        };
+        return EnumLabel::get('remark_code.'.$this->value);
     }
 
     public function badgeClass(): string

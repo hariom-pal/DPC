@@ -20,7 +20,7 @@ class ReservationRosterPointController extends Controller
         $point = $reservationRoster->points()->create($request->validated());
         $this->timeline->record('roster.point_added', $reservationRoster, "Roster point {$point->point_no} added");
 
-        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', 'Roster point added.');
+        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', __('messages.flash.roster_point_added'));
     }
 
     public function destroy(ReservationRoster $reservationRoster, ReservationRosterPoint $point): RedirectResponse
@@ -30,6 +30,6 @@ class ReservationRosterPointController extends Controller
         $point->delete();
         $this->timeline->record('roster.point_removed', $reservationRoster, "Roster point {$point->point_no} removed");
 
-        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', 'Roster point removed.');
+        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', __('messages.flash.roster_point_removed'));
     }
 }

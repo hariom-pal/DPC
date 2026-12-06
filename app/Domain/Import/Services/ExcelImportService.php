@@ -21,6 +21,7 @@ use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Master\Support\ReservationMode;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
+use App\Support\EnumLabel;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -113,8 +114,8 @@ class ExcelImportService
              | is replaced by what to do about it.
              */
             throw new WorkflowException($e instanceof WorkflowException
-                ? 'The file was not imported: '.$e->getMessage()
-                : 'The file could not be read as a spreadsheet. Save it as .xlsx or .csv from the downloaded template and upload it again.');
+                ? (string) __('messages.errors.import_not_imported', ['reason' => $e->getMessage()])
+                : (string) __('messages.errors.import_unreadable'));
         }
 
         if ($template === ImportTemplate::FinalSeniorityListUs) {
@@ -165,7 +166,7 @@ class ExcelImportService
         $this->timeline->record(
             'dpc_proposal.import_previewed',
             $proposal,
-            "{$template->label()} file previewed: {$valid} valid, {$rejected} rejected",
+            EnumLabel::english($template)." file previewed: {$valid} valid, {$rejected} rejected",
             ['batch_id' => $batch->id, 'template' => $template->value, 'valid' => $valid, 'rejected' => $rejected],
             $actor,
         );
@@ -182,7 +183,7 @@ class ExcelImportService
         $this->assertProposalEditable($proposal);
 
         if (! $batch->status->isCommittable()) {
-            throw new WorkflowException('This import can no longer be committed — it is '.$batch->status->label().'.');
+            throw new WorkflowException((string) __('messages.errors.import_not_committable', ['status' => $batch->status->label()]));
         }
 
         /** @var list<array<string, mixed>> $payloads */
@@ -191,7 +192,7 @@ class ExcelImportService
             ->all();
 
         if ($payloads === []) {
-            throw new WorkflowException('This import has no valid rows to commit. Fix the rejected rows and upload the file again.');
+            throw new WorkflowException((string) __('messages.errors.import_no_valid_rows_commit'));
         }
 
         $template = $batch->template;
@@ -248,7 +249,7 @@ class ExcelImportService
         $this->timeline->record(
             'dpc_proposal.import_committed',
             $proposal,
-            "{$template->label()} import committed: ".count($payloads).' rows',
+            EnumLabel::english($template).' import committed: '.count($payloads).' rows',
             ['batch_id' => $batch->id, 'template' => $template->value, 'imported' => count($payloads), 'rejected' => $batch->rejected_count],
             $actor,
         );
@@ -259,7 +260,7 @@ class ExcelImportService
     public function cancel(ImportBatch $batch, User $actor): ImportBatch
     {
         if ($batch->status->isTerminal()) {
-            throw new WorkflowException('This import is already '.$batch->status->label().'.');
+            throw new WorkflowException((string) __('messages.errors.import_already', ['status' => $batch->status->label()]));
         }
 
         $batch->forceFill([
@@ -341,7 +342,7 @@ class ExcelImportService
     {
         $handle = fopen('php://temp', 'r+');
         if ($handle === false) {
-            throw new WorkflowException('Could not generate the error report.');
+            throw new WorkflowException((string) __('messages.errors.could_not_generate_error_report'));
         }
 
         fputcsv($handle, ['Row Number', 'Name', 'Errors']);
@@ -437,10 +438,7 @@ class ExcelImportService
             : app(SanctionedStrengthSource::class)->forProposal($proposal) ?? $proposal->sanctioned_post_count;
 
         if ($sanctioned !== null && $incoming > $sanctioned) {
-            throw new WorkflowException(
-                'Working Officers cannot exceed the sanctioned strength.'
-                ." This file carries {$incoming} row(s) against a sanctioned strength of {$sanctioned}."
-            );
+            throw new WorkflowException((string) __('messages.errors.working_officers_exceed_sanctioned', ['incoming' => $incoming, 'sanctioned' => $sanctioned]));
         }
     }
 
@@ -675,7 +673,7 @@ class ExcelImportService
     private function assertProposalEditable(DpcProposal $proposal): void
     {
         if (! $proposal->status->isEditable()) {
-            throw new WorkflowException('This proposal can no longer be edited — it is not in Draft/Returned status.');
+            throw new WorkflowException((string) __('messages.errors.proposal_can_no_longer_edited'));
         }
     }
 
@@ -745,7 +743,7 @@ class ExcelImportService
 
         $sheet = $reader->rows;
         if ($sheet === []) {
-            throw new WorkflowException('the file is empty.');
+            throw new WorkflowException((string) __('messages.errors.file_empty'));
         }
 
         $headerRow = array_shift($sheet);
@@ -765,14 +763,14 @@ class ExcelImportService
             }
 
             if (count($parsed) >= $maxRows) {
-                throw new WorkflowException("This file has more than {$maxRows} data rows, which is the maximum a single import may carry.");
+                throw new WorkflowException((string) __('messages.errors.import_too_many_rows', ['max' => $maxRows]));
             }
 
             $parsed[] = $this->mapRow($template, $map, $rawRow, $lineNumber, $categories->all());
         }
 
         if ($parsed === []) {
-            throw new WorkflowException('it has the column headings but no officer rows.');
+            throw new WorkflowException((string) __('messages.errors.column_headings_but_no_officer'));
         }
 
         return $parsed;
@@ -811,7 +809,7 @@ class ExcelImportService
         }
 
         if ($fields === []) {
-            throw new WorkflowException('its first row has none of the template\'s column headings. Expected: '.implode(', ', $expectedHeaders !== [] ? $expectedHeaders : $template->expectedHeaders()).'.');
+            throw new WorkflowException((string) __('messages.errors.import_no_headings', ['headers' => implode(', ', $expectedHeaders !== [] ? $expectedHeaders : $template->expectedHeaders())]));
         }
 
         return ['fields' => $fields, 'years' => $years];

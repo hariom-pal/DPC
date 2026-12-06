@@ -256,7 +256,7 @@ return [
             'email_domain' => 'A committee member\'s e-mail address must be a government address ending in gov.in or nic.in.',
             'capacity_not_selectable' => 'Only ordinary members may be added here. The CGPSC Chairman\'s seat is added automatically.',
             'duplicate_email' => 'The same e-mail address cannot appear on more than one committee member.',
-                'duplicate_user' => 'The same user cannot appear twice in the committee.',
+            'duplicate_user' => 'The same user cannot appear twice in the committee.',
             'name_required' => 'A committee member needs a name, unless an existing user was selected.',
             'replacement_reason_required' => 'State why this member is being replaced — the outgoing member is kept on record with the reason.',
         ],

@@ -7,6 +7,7 @@ namespace App\Domain\Authentication\Services;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Illuminate\Contracts\Session\Session;
 use RuntimeException;
 
@@ -130,7 +131,7 @@ class ActiveRoleService
         if (! in_array($role, $this->available($user), true)) {
             throw new RuntimeException(sprintf(
                 'This account does not hold the %s role, so it cannot act as one.',
-                $role->label(),
+                EnumLabel::english($role),
             ));
         }
 
@@ -151,7 +152,7 @@ class ActiveRoleService
         $this->timeline->record(
             'user.role_switched',
             $user,
-            sprintf('%s is now acting as %s', $user->name, $role->label()),
+            sprintf('%s is now acting as %s', $user->name, EnumLabel::english($role)),
             ['from' => $previous?->value, 'to' => $role->value],
             $user,
         );

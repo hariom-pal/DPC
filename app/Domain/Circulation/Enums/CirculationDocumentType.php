@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The two documents a circulation produces (PPT S45, S48) — M9 Phase 3.
  *
@@ -22,10 +24,7 @@ enum CirculationDocumentType: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::CirculationNote => 'Circulation Note (परिभ्रमण टीप)',
-            self::RevisedPromotionList => 'Revised Promotion List',
-        };
+        return EnumLabel::get('circulation_document_type.'.$this->value);
     }
 
     public function view(): string

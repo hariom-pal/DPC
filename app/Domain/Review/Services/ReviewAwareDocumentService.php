@@ -154,7 +154,7 @@ class ReviewAwareDocumentService extends ProceedingDocumentService
     public function storedContents(DpcProceedingDocument $document): string
     {
         if (! $document->isAvailable()) {
-            throw new WorkflowException('That document has not been generated.');
+            throw new WorkflowException((string) __('messages.errors.document_not_generated'));
         }
 
         return (string) Storage::disk((string) $document->disk)->get((string) $document->path);

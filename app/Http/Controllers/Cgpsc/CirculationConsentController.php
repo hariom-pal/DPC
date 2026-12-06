@@ -102,7 +102,7 @@ class CirculationConsentController extends Controller
             return response()->json($decided->toTimelineProperties());
         }
 
-        return back()->with('status', $decided->officer_name.' — '.$decided->decision->label().'.');
+        return back()->with('status', __('messages.flash.circulation_decided', ['officer' => $decided->officer_name, 'decision' => $decided->decision->label()]));
     }
 
     /**
@@ -118,7 +118,7 @@ class CirculationConsentController extends Controller
             return $this->fail($request, $e);
         }
 
-        return $this->ok($request, 'Consented. The note is ready for signature.');
+        return $this->ok($request, (string) __('messages.flash.consented_note_ready_signature'));
     }
 
     /**
@@ -139,8 +139,8 @@ class CirculationConsentController extends Controller
         return $this->ok(
             $request,
             $released === 0
-                ? 'Signed. No promotion was released — every officer was returned for further evidence.'
-                : "Signed. {$released} held promotion(s) released."
+                ? (string) __('messages.flash.circulation_signed_none_released')
+                : (string) __('messages.flash.circulation_signed_released', ['count' => $released])
         );
     }
 
@@ -161,7 +161,7 @@ class CirculationConsentController extends Controller
             return $this->fail($request, $e);
         }
 
-        return $this->ok($request, 'Returned to the department for further evidence.');
+        return $this->ok($request, (string) __('messages.flash.returned_department_further_evidence'));
     }
 
     // ------------------------------------------------------------- internals

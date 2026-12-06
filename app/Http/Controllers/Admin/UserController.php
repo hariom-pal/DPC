@@ -81,7 +81,7 @@ class UserController extends Controller
         $data = $request->validated();
         $this->provisioning->update($user, $data, $request->user());
 
-        return redirect()->route('admin.users.index')->with('status', 'Account updated.');
+        return redirect()->route('admin.users.index')->with('status', __('messages.flash.account_updated'));
     }
 
     public function toggleActive(Request $request, User $user): RedirectResponse
@@ -93,7 +93,7 @@ class UserController extends Controller
         }
 
         return redirect()->route('admin.users.index')
-            ->with('status', $user->is_active ? 'Account deactivated.' : 'Account activated.');
+            ->with('status', $user->is_active ? __('messages.flash.account_deactivated') : __('messages.flash.account_activated'));
     }
 
     /**

@@ -79,7 +79,7 @@ class DpcCalculationController extends Controller
         // the calculation's own page, as before.
         return (int) app(CalculationGate::class)->proceeding($dpcProposal)?->latest_calculation_run_id === (int) $run->id
             ? redirect()->route('sitting.proceeding', $dpcProposal)->with('status', __('proceeding.generate.generated'))
-            : redirect()->route('dpc-proposals.calculations.show', [$dpcProposal, $run->uuid])->with('status', 'Calculation complete.');
+            : redirect()->route('dpc-proposals.calculations.show', [$dpcProposal, $run->uuid])->with('status', __('messages.flash.calculation_complete'));
     }
 
     public function show(Request $request, DpcProposal $dpcProposal, DpcCalculationRun $calculationRun): View

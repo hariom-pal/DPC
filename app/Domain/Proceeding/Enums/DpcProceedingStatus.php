@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Lifecycle of a DPC proceeding (PPT S31–S34) — M7 Phase 1.
  *
@@ -30,11 +32,7 @@ enum DpcProceedingStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::InProceeding => 'In Proceeding',
-            self::ResultApproved => 'Result Approved',
-            self::Cancelled => 'Cancelled',
-        };
+        return EnumLabel::get('dpc_proceeding_status.'.$this->value);
     }
 
     public function badgeClass(): string

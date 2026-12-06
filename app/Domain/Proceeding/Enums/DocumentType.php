@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The two documents a concluded DPC produces (PPT S33–S34) — M7 Phase 4.
  *
@@ -21,10 +23,7 @@ enum DocumentType: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Proceedings => 'DPC Proceedings',
-            self::PromotionList => 'Promotion List (Main & Waiting)',
-        };
+        return EnumLabel::get('proceeding_document_type.'.$this->value);
     }
 
     public function view(): string

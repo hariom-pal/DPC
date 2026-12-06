@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Cgpsc\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Lifecycle of a single allotment record (PPT S28's STATUS column) — M6
  * Phase 1.
@@ -67,14 +69,7 @@ enum AllotmentStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Pending => 'Pending',
-            self::Accepted => 'Accepted',
-            self::Scheduled => 'Scheduled',
-            self::Superseded => 'Superseded',
-            self::Returned => 'Returned — not concluded by the due date',
-            self::Declined => 'Declined by the allottee',
-        };
+        return EnumLabel::get('allotment_status.'.$this->value);
     }
 
     public function badgeClass(): string

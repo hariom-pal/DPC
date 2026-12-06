@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Import\Enums;
 
 use App\Domain\Dpc\Validation\DpcRowRules;
+use App\Support\EnumLabel;
 use Illuminate\Support\Carbon;
 
 /**
@@ -24,11 +25,7 @@ enum ImportTemplate: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::CurrentlyWorkingUs => 'Currently Working Officers (S16)',
-            self::FinalSeniorityListUs => 'Final Seniority List (S17)',
-            self::EvaluationChartUs => 'Evaluation Chart (S18)',
-        };
+        return EnumLabel::get('import_template.'.$this->value);
     }
 
     /**

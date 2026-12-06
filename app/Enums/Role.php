@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Application roles (RBAC via spatie/laravel-permission).
  *
@@ -70,18 +72,7 @@ enum Role: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Admin => 'CGPSC Administrator',
-            self::AuthorizedOfficer => 'Authorized Officer',
-            self::AdministrativeHead => 'Administrative Head',
-            self::Chairman => 'Chairman, CGPSC',
-            self::Member => 'Member, CGPSC',
-            self::Individual => 'Individual under Consideration',
-            self::PromotionCandidate => 'Promotion Candidate',
-            self::CgpscStaff => 'CGPSC Staff',
-            self::DepartmentAdmin => 'Department Admin',
-            self::Secretary => 'Secretary, CGPSC',
-        };
+        return EnumLabel::get('role.'.$this->value);
     }
 
     /**

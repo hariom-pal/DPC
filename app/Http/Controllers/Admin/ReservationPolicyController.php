@@ -37,7 +37,7 @@ class ReservationPolicyController extends Controller
         $policy = $this->crud->create(new ReservationPolicy, $request->safe()->except('document'));
         $this->storeDocument($policy, $request);
 
-        return redirect()->route('admin.reservation-policies.index')->with('status', 'Reservation policy created.');
+        return redirect()->route('admin.reservation-policies.index')->with('status', __('messages.flash.reservation_policy_created'));
     }
 
     public function edit(ReservationPolicy $reservationPolicy): View
@@ -50,14 +50,14 @@ class ReservationPolicyController extends Controller
         $this->crud->update($reservationPolicy, $request->safe()->except('document'));
         $this->storeDocument($reservationPolicy, $request);
 
-        return redirect()->route('admin.reservation-policies.index')->with('status', 'Reservation policy updated.');
+        return redirect()->route('admin.reservation-policies.index')->with('status', __('messages.flash.reservation_policy_updated'));
     }
 
     public function destroy(ReservationPolicy $reservationPolicy): RedirectResponse
     {
         $this->crud->delete($reservationPolicy);
 
-        return redirect()->route('admin.reservation-policies.index')->with('status', 'Reservation policy deleted.');
+        return redirect()->route('admin.reservation-policies.index')->with('status', __('messages.flash.reservation_policy_deleted'));
     }
 
     public function document(ReservationPolicy $reservationPolicy): StreamedResponse

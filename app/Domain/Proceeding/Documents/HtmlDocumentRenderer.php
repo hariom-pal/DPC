@@ -10,6 +10,7 @@ use App\Domain\Proceeding\Services\HoldService;
 use App\Domain\Proceeding\Services\ProceedingCorrectionService;
 use App\Domain\Proceeding\Services\ResultApprovalService;
 use Illuminate\Contracts\View\Factory as ViewFactory;
+use Illuminate\Support\Traits\Localizable;
 
 /**
  * Renders proceedings documents as self-contained HTML — M7 Phase 4.
@@ -26,6 +27,10 @@ use Illuminate\Contracts\View\Factory as ViewFactory;
  */
 class HtmlDocumentRenderer implements DocumentRenderer
 {
+    // The documents are official English formats: an enum label in them must not
+    // follow the locale of whoever happened to press Generate.
+    use Localizable;
+
     public function __construct(
         private readonly ViewFactory $views,
         private readonly ResultApprovalService $approvals,
@@ -59,7 +64,7 @@ class HtmlDocumentRenderer implements DocumentRenderer
             ? $proceeding->finalCalculationRun
             : null;
 
-        return $this->views->make($type->view(), [
+        return $this->withLocale('en', fn (): string => $this->views->make($type->view(), [
             'proceeding' => $proceeding,
             'proposal' => $proceeding->proposal,
             'run' => $run,
@@ -69,6 +74,6 @@ class HtmlDocumentRenderer implements DocumentRenderer
             'generatorVersion' => $this->version(),
             'generatorCommit' => (string) config('dpc.application.git_commit'),
             'engineVersion' => $proceeding->calculation_engine_version,
-        ])->render();
+        ])->render());
     }
 }

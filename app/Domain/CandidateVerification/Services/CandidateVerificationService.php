@@ -18,6 +18,7 @@ use App\Domain\Signature\Exceptions\SignatureVerificationFailed;
 use App\Domain\Signature\Services\SignatureAttemptLog;
 use App\Domain\Signature\Services\SignatureService;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -230,7 +231,7 @@ final class CandidateVerificationService
             'Verification cycle: '.$participant->cycle->uuid,
         ];
         foreach ($snapshot['decisions'] as $section => $decision) {
-            $lines[] = VerificationSection::from($section)->label().': '.($decision === VerificationDecision::AGREED ? 'Agreed' : 'Grievance');
+            $lines[] = EnumLabel::english(VerificationSection::from($section)).': '.($decision === VerificationDecision::AGREED ? 'Agreed' : 'Grievance');
         }
         foreach ($snapshot['grievances'] as $g) {
             $lines[] = 'Grievance ['.$g['section'].', '.$g['category'].($g['related_year'] ? ', '.$g['related_year'] : '').']: '.$g['remark'].' — document '.$g['document'].' (SHA-256 '.$g['document_sha256'].')';

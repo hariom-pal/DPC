@@ -482,10 +482,7 @@ class PreDpcProposalService
         );
 
         if ($toPost === null) {
-            throw new WorkflowException(
-                'The Promotion To Post must be a live post of this department. '
-                .'Register it in the Department Post master first.'
-            );
+            throw new WorkflowException((string) __('messages.errors.promotion_to_post_not_live'));
         }
 
         $proposal->fill([
@@ -532,21 +529,15 @@ class PreDpcProposalService
             $attributes = $this->postAttributes->resolve($department->id, $postId);
 
             if ($attributes === null) {
-                throw new WorkflowException(
-                    'Every Promotion From Post must be a live post of this department. '
-                    .'Register it in the Department Post master first.'
-                );
+                throw new WorkflowException((string) __('messages.errors.promotion_from_post_not_live'));
             }
 
             if ($attributes->post->id === $proposal->promotion_to_post_id) {
-                throw new WorkflowException('A post cannot be promoted into itself.');
+                throw new WorkflowException((string) __('messages.errors.post_cannot_promoted_into_itself'));
             }
 
             if (in_array($attributes->post->id, $seen, true)) {
-                throw new WorkflowException(sprintf(
-                    '%s is named twice. A post appears once in an order, with one set of terms.',
-                    $attributes->post->name,
-                ));
+                throw new WorkflowException((string) __('messages.errors.post_named_twice', ['post' => $attributes->post->name]));
             }
 
             $seen[] = $attributes->post->id;
@@ -574,9 +565,7 @@ class PreDpcProposalService
         }
 
         if ($seen === []) {
-            throw new WorkflowException(
-                'An order must name at least one Promotion From Post — the post or posts officers are promoted from.'
-            );
+            throw new WorkflowException((string) __('messages.errors.order_needs_promotion_from_post'));
         }
     }
 
@@ -773,10 +762,7 @@ class PreDpcProposalService
     private function assertSignatureAvailable(): void
     {
         if (app()->environment('production') && Feature::CscDigiSign->disabled()) {
-            throw new WorkflowException(
-                'Digital signing is unavailable: CSC DigiSign is not enabled on this environment, and a Pre-DPC '
-                .'proposal may not be approved without a legally valid digital signature. Contact the system administrator.'
-            );
+            throw new WorkflowException((string) __('messages.errors.signing_unavailable_pre_dpc'));
         }
     }
 

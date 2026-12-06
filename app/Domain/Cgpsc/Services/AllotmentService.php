@@ -165,7 +165,7 @@ class AllotmentService
         $this->assertDeadlineIsUsable($completeBy, $defaultDpcDate);
 
         if ($this->current($proposal) !== null) {
-            throw new WorkflowException('This DPC is already allotted. Use re-allotment to move it to another member.');
+            throw new WorkflowException((string) __('messages.errors.dpc_already_allotted_use_re'));
         }
 
         return $this->transition($proposal, $allottee, $chairman, $request, 'allot', $defaultDpcDate, null, $completeBy, $dpcChairman);
@@ -210,16 +210,11 @@ class AllotmentService
         $current = $this->current($proposal);
 
         if ($current === null) {
-            throw new WorkflowException(
-                'This DPC has no DPC Chairman yet. The CGPSC Chairman allots it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_no_chairman_yet'));
         }
 
         if ($current->allotted_to !== $actor->id) {
-            throw new WorkflowException(sprintf(
-                'Only the CGPSC Chairman or this DPC\'s Chairman may allot it, and that is %s.',
-                $current->allottee->name ?? '—',
-            ));
+            throw new WorkflowException((string) __('messages.errors.only_chairman_may_allot', ['name' => $current->allottee->name ?? '—']));
         }
     }
 
@@ -242,13 +237,11 @@ class AllotmentService
         }
 
         if ($completeBy->lt(Carbon::today())) {
-            throw new WorkflowException('The completion date cannot be in the past.');
+            throw new WorkflowException((string) __('messages.errors.completion_date_cannot_past'));
         }
 
         if ($defaultDpcDate !== null && $defaultDpcDate->gt($completeBy)) {
-            throw new WorkflowException(
-                'The suggested DPC date falls after the date the DPC must be concluded by.'
-            );
+            throw new WorkflowException((string) __('messages.errors.suggested_date_after_completion'));
         }
     }
 
@@ -276,7 +269,7 @@ class AllotmentService
         $existing = $this->current($proposal);
 
         if ($existing === null) {
-            throw new WorkflowException('This DPC has not been allotted yet, so it cannot be re-allotted.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_allotted_yet_cannot'));
         }
 
         /*
@@ -296,10 +289,7 @@ class AllotmentService
          | unreadable.
          */
         if ($existing->allotted_to === $allottee->id && ! $this->changesSomething($existing, $completeBy, $dpcChairman)) {
-            throw new WorkflowException(
-                'This DPC is already allotted to that member on those terms. '
-                .'Change the completion date or the DPC Chairman, or allot it to somebody else.'
-            );
+            throw new WorkflowException((string) __('messages.errors.already_allotted_same_terms'));
         }
 
         return $this->transition($proposal, $allottee, $chairman, $request, 'reallot', $defaultDpcDate, $reason, $completeBy, $dpcChairman);
@@ -472,9 +462,7 @@ class AllotmentService
     private function assertForwardedToCgpsc(DpcProposal $proposal): void
     {
         if ($proposal->status !== DpcProposalStatus::Approved || $proposal->forwarded_at === null) {
-            throw new WorkflowException(
-                'This proposal has not been approved and forwarded to CGPSC, so it cannot be allotted.'
-            );
+            throw new WorkflowException((string) __('messages.errors.proposal_not_forwarded'));
         }
     }
 
@@ -517,11 +505,11 @@ class AllotmentService
          | DPC member ko nahi").
          */
         if (! $allottee->hasAnyRole(AllotDpcRequest::allottableRoles())) {
-            throw new WorkflowException('A DPC is allotted to a Member, CGPSC or the Chairman, CGPSC.');
+            throw new WorkflowException((string) __('messages.errors.dpc_allotted_member_cgpsc_or'));
         }
 
         if (! $allottee->is_active) {
-            throw new WorkflowException('That account is deactivated and cannot be allotted a DPC.');
+            throw new WorkflowException((string) __('messages.errors.account_deactivated_cannot_allotted_dpc'));
         }
     }
 
@@ -667,23 +655,21 @@ class AllotmentService
         $allotment = $this->current($proposal);
 
         if ($allotment === null) {
-            throw new WorkflowException('This DPC is not allotted, so there is nothing to decline.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_allotted_there_nothing'));
         }
 
         if ($allotment->allotted_to !== $allottee->id) {
-            throw new WorkflowException('Only the member a DPC is allotted to may decline it.');
+            throw new WorkflowException((string) __('messages.errors.only_member_dpc_allotted_may'));
         }
 
         if ($allotment->status !== AllotmentStatus::Pending) {
-            throw new WorkflowException(
-                'This DPC has already been accepted. Ask the CGPSC Chairman to re-allot it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_already_accepted_ask_reallot'));
         }
 
         $reason = trim($reason);
 
         if ($reason === '') {
-            throw new WorkflowException('State why you are declining this DPC — the Chairman allots it again from that.');
+            throw new WorkflowException((string) __('messages.errors.state_why_you_are_declining'));
         }
 
         return DB::transaction(function () use ($allotment, $proposal, $allottee, $reason): DpcAllotment {

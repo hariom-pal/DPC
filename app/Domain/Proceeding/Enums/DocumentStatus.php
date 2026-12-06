@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Lifecycle of a generated document — M7 Phase 4.
  *
@@ -20,11 +22,7 @@ enum DocumentStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Pending => 'Awaiting Generation',
-            self::Generated => 'Generated',
-            self::Failed => 'Generation Failed',
-        };
+        return EnumLabel::get('proceeding_document_status.'.$this->value);
     }
 
     public function badgeClass(): string

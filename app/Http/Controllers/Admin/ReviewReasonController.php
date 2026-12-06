@@ -37,7 +37,7 @@ class ReviewReasonController extends Controller
     {
         $this->crud->create(new ReviewReason, $request->validated());
 
-        return redirect()->route('admin.review-reasons.index')->with('status', 'Review reason created.');
+        return redirect()->route('admin.review-reasons.index')->with('status', __('messages.flash.review_reason_created'));
     }
 
     public function edit(ReviewReason $reviewReason): View
@@ -49,13 +49,13 @@ class ReviewReasonController extends Controller
     {
         $this->crud->update($reviewReason, $request->validated());
 
-        return redirect()->route('admin.review-reasons.index')->with('status', 'Review reason updated.');
+        return redirect()->route('admin.review-reasons.index')->with('status', __('messages.flash.review_reason_updated'));
     }
 
     public function destroy(ReviewReason $reviewReason): RedirectResponse
     {
         $this->crud->delete($reviewReason);
 
-        return redirect()->route('admin.review-reasons.index')->with('status', 'Review reason deleted.');
+        return redirect()->route('admin.review-reasons.index')->with('status', __('messages.flash.review_reason_deleted'));
     }
 }

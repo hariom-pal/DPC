@@ -84,7 +84,7 @@ class SchedulingController extends Controller
 
         return $this->run(
             fn () => $this->scheduling->accept($dpcProposal, $request->user(), $request),
-            'DPC accepted. You can now set the date and time.',
+            (string) __('messages.flash.dpc_accepted'),
             $this->returnTo($request, $dpcProposal),
         );
     }
@@ -127,7 +127,7 @@ class SchedulingController extends Controller
             $request,
             Carbon::parse((string) $request->validated('dpc_date')),
             (string) $request->validated('dpc_time'),
-        ), 'DPC scheduled.', $this->returnTo($request, $dpcProposal));
+        ), (string) __('messages.flash.dpc_scheduled'), $this->returnTo($request, $dpcProposal));
     }
 
     public function reschedule(RescheduleDpcRequest $request, DpcProposal $dpcProposal): RedirectResponse
@@ -141,7 +141,7 @@ class SchedulingController extends Controller
             Carbon::parse((string) $request->validated('dpc_date')),
             (string) $request->validated('dpc_time'),
             (string) $request->validated('reschedule_reason'),
-        ), 'DPC re-scheduled. The previous date and time are retained in the history.');
+        ), (string) __('messages.flash.dpc_rescheduled'));
     }
 
     /**

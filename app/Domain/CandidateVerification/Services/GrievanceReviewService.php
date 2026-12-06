@@ -22,6 +22,7 @@ use App\Domain\Shared\Workflow\WorkflowEngine;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\SignatureService;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -176,7 +177,7 @@ final class GrievanceReviewService
                 'GRIEVANCE NOT UPHELD',
                 'DPC: '.CandidateRecordView::reference($proposal),
                 "Candidate: {$row->name} (S.N. {$row->sn})",
-                'Section: '.$locked->section->label().($locked->related_year ? ' '.$locked->related_year : ''),
+                'Section: '.EnumLabel::english($locked->section).($locked->related_year ? ' '.$locked->related_year : ''),
                 'Reason: '.trim($reason),
                 "Decided by: {$ah->name}",
                 'Date: '.now()->toDateTimeString(),
@@ -222,7 +223,7 @@ final class GrievanceReviewService
                 'GRIEVANCE CORRECTIONS APPROVED',
                 'DPC: '.CandidateRecordView::reference($proposal),
                 "Candidate: {$row->name} (S.N. {$row->sn})",
-                ...$grievances->map(fn (Grievance $g): string => '- '.$g->section->label().($g->related_year ? ' '.$g->related_year : '').': '.$g->remark)->all(),
+                ...$grievances->map(fn (Grievance $g): string => '- '.EnumLabel::english($g->section).($g->related_year ? ' '.$g->related_year : '').': '.$g->remark)->all(),
                 'Remark: '.trim($remark),
                 "Approved by: {$ah->name}",
                 'Date: '.now()->toDateTimeString(),
@@ -255,7 +256,7 @@ final class GrievanceReviewService
         ])->save();
 
         $this->timeline->record('dpc_proposal.grievance_resolved', $proposal, sprintf(
-            'Grievance on %s of %s decided: %s', $grievance->section->label(), $grievance->participant->row->name, $decision->label(),
+            'Grievance on %s of %s decided: %s', EnumLabel::english($grievance->section), $grievance->participant->row->name, EnumLabel::english($decision),
         ), ['grievance' => $grievance->uuid, 'decision' => $decision->value, 'remark' => trim($remark), 'signed' => true], $ah);
     }
 
@@ -342,7 +343,7 @@ final class GrievanceReviewService
                     GrievanceDecision::Revised => 'Grievance on %s of %s revised: opened for the AO to correct to the original record',
                     default => 'Correction of %s of %s sent back to the AO',
                 },
-                $locked->section->label(), $locked->participant->row->name,
+                EnumLabel::english($locked->section), $locked->participant->row->name,
             ), ['grievance' => $locked->uuid, 'section' => $locked->section->value, 'instructions' => trim($instructions)], $ah);
 
             return $correction;
@@ -401,7 +402,7 @@ final class GrievanceReviewService
             ]);
 
             $this->timeline->record('dpc_proposal.grievance_correction_submitted', $proposal, sprintf(
-                'Correction of %s of %s submitted to the AH%s', $grievance->section->label(), $participant->row->name,
+                'Correction of %s of %s submitted to the AH%s', EnumLabel::english($grievance->section), $participant->row->name,
                 $changes === [] ? ' (no value changed)' : ': '.implode('; ', $changes),
             ), ['grievance' => $grievance->uuid, 'remarks' => trim($remarks), 'changes' => $changes], $ao);
 

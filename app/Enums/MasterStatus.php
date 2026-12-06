@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Lifecycle status shared by all reference masters (architect directive).
  */
@@ -16,7 +18,7 @@ enum MasterStatus: string
 
     public function label(): string
     {
-        return ucfirst($this->value);
+        return EnumLabel::get('master_status.'.$this->value);
     }
 
     /**

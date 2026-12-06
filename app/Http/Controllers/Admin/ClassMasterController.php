@@ -40,7 +40,7 @@ class ClassMasterController extends Controller
     {
         $this->crud->create(new ClassMaster, $request->validated());
 
-        return redirect()->route('admin.service-classes.index')->with('status', 'Class added to the master.');
+        return redirect()->route('admin.service-classes.index')->with('status', __('messages.flash.class_added_master'));
     }
 
     public function edit(ClassMaster $classMaster): View
@@ -52,7 +52,7 @@ class ClassMasterController extends Controller
     {
         $this->crud->update($classMaster, $request->validated());
 
-        return redirect()->route('admin.service-classes.index')->with('status', 'Class updated. Every screen shows the new name immediately.');
+        return redirect()->route('admin.service-classes.index')->with('status', __('messages.flash.class_updated_every_screen_shows'));
     }
 
     public function destroy(ClassMaster $classMaster): RedirectResponse
@@ -60,7 +60,7 @@ class ClassMasterController extends Controller
         $this->crud->delete($classMaster);
 
         return redirect()->route('admin.service-classes.index')
-            ->with('status', 'Class withdrawn. Posts and proposals that already cite it still display it.');
+            ->with('status', __('messages.flash.class_withdrawn_posts_proposals_already'));
     }
 
     /**

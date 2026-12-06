@@ -48,7 +48,7 @@ class ProceedingCorrectionController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.show', $proceeding)
-            ->with('status', 'The correction has been recorded. The department\'s entry is unchanged beside it.');
+            ->with('status', __('messages.flash.correction_recorded_department_s_entry'));
     }
 
     /**
@@ -73,7 +73,7 @@ class ProceedingCorrectionController extends Controller
 
         return redirect()
             ->route('cgpsc.proceedings.show', $proceeding)
-            ->with('status', 'The correction has been withdrawn. Both entries remain on the record.');
+            ->with('status', __('messages.flash.correction_withdrawn_both_entries_remain'));
     }
 
     /**

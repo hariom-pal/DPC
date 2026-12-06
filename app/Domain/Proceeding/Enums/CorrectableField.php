@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * What the Commission may correct during a sitting (PPT S33 EDIT / TRIBAL) —
  * M7 Phase 2.
@@ -38,12 +40,7 @@ enum CorrectableField: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::TribalAreaServiceYears => 'Service in Tribal Area (years)',
-            self::CrGrade => 'CR Grade',
-            self::LoyaltyFlag => 'Integrity (Loyalty)',
-            self::PropertyFlag => 'Immovable Property File',
-        };
+        return EnumLabel::get('correctable_field.'.$this->value);
     }
 
     /**

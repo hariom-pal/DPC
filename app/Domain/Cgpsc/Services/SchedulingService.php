@@ -58,7 +58,7 @@ class SchedulingService
         $allotment = $this->assertAllottee($proposal, $member);
 
         if ($allotment->status !== AllotmentStatus::Pending) {
-            throw new WorkflowException('This DPC has already been accepted.');
+            throw new WorkflowException((string) __('messages.errors.dpc_already_accepted'));
         }
 
         $from = $this->allotments->state($proposal);
@@ -112,12 +112,10 @@ class SchedulingService
         }
 
         if ($date->gt($allotment->complete_by)) {
-            throw new WorkflowException(sprintf(
-                'This DPC must be concluded by %s, so it cannot be scheduled for %s. '
-                .'Ask the Chairman to re-allot it if it needs longer.',
-                $allotment->complete_by->format('d-m-Y'),
-                $date->format('d-m-Y'),
-            ));
+            throw new WorkflowException((string) __('messages.errors.schedule_after_completion', [
+                'complete_by' => $allotment->complete_by->format('d-m-Y'),
+                'date' => $date->format('d-m-Y'),
+            ]));
         }
     }
 
@@ -131,7 +129,7 @@ class SchedulingService
         $allotment = $this->assertAllottee($proposal, $member);
 
         if ($allotment->status !== AllotmentStatus::Accepted) {
-            throw new WorkflowException('This DPC must be accepted before it can be scheduled.');
+            throw new WorkflowException((string) __('messages.errors.dpc_must_accepted_before_can'));
         }
 
         $this->assertWithinCompletionDate($allotment, $date);
@@ -205,7 +203,7 @@ class SchedulingService
         $existing = $this->current($proposal);
 
         if ($existing === null) {
-            throw new WorkflowException('This DPC has not been scheduled yet, so it cannot be re-scheduled.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_scheduled_yet_cannot'));
         }
 
         $this->assertWithinCompletionDate($allotment, $date);
@@ -213,7 +211,7 @@ class SchedulingService
         $normalisedTime = Carbon::parse($time)->format('H:i:s');
 
         if ($existing->dpc_date->toDateString() === $date->toDateString() && $existing->dpc_time === $normalisedTime) {
-            throw new WorkflowException('That is already the scheduled date and time.');
+            throw new WorkflowException((string) __('messages.errors.already_scheduled_date_time'));
         }
 
         $from = $this->allotments->state($proposal);
@@ -309,11 +307,11 @@ class SchedulingService
         $allotment = $this->allotments->current($proposal);
 
         if ($allotment === null) {
-            throw new WorkflowException('This DPC has not been allotted yet.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_allotted_yet'));
         }
 
         if ($allotment->allotted_to !== $member->id) {
-            throw new WorkflowException('This DPC is allotted to another member.');
+            throw new WorkflowException((string) __('messages.errors.dpc_allotted_another_member'));
         }
 
         return $allotment;

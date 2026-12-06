@@ -37,7 +37,7 @@ class DpcTypeController extends Controller
     {
         $this->crud->create(new DpcType, $request->validated());
 
-        return redirect()->route('admin.dpc-types.index')->with('status', 'DPC type created.');
+        return redirect()->route('admin.dpc-types.index')->with('status', __('messages.flash.dpc_type_created'));
     }
 
     public function edit(DpcType $dpcType): View
@@ -49,13 +49,13 @@ class DpcTypeController extends Controller
     {
         $this->crud->update($dpcType, $request->validated());
 
-        return redirect()->route('admin.dpc-types.index')->with('status', 'DPC type updated.');
+        return redirect()->route('admin.dpc-types.index')->with('status', __('messages.flash.dpc_type_updated'));
     }
 
     public function destroy(DpcType $dpcType): RedirectResponse
     {
         $this->crud->delete($dpcType);
 
-        return redirect()->route('admin.dpc-types.index')->with('status', 'DPC type deleted.');
+        return redirect()->route('admin.dpc-types.index')->with('status', __('messages.flash.dpc_type_deleted'));
     }
 }

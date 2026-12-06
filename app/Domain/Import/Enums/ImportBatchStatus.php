@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Import\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Lifecycle of one uploaded file through the architect-directed pipeline:
  * Preview -> Validation -> Error Report -> Commit.
@@ -32,13 +34,7 @@ enum ImportBatchStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Pending => 'Uploading',
-            self::Previewed => 'Awaiting Confirmation',
-            self::Committed => 'Committed',
-            self::Cancelled => 'Cancelled',
-            self::Failed => 'Failed',
-        };
+        return EnumLabel::get('import_batch_status.'.$this->value);
     }
 
     public function badgeClass(): string

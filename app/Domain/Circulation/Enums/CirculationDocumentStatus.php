@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Generation status of a circulation document — M9 Phase 3.
  *
@@ -24,10 +26,6 @@ enum CirculationDocumentStatus: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Pending => 'Generating',
-            self::Generated => 'Generated',
-            self::Failed => 'Failed',
-        };
+        return EnumLabel::get('circulation_document_status.'.$this->value);
     }
 }

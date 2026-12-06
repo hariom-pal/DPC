@@ -14,6 +14,7 @@ use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowEngine;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\SignatureService;
+use App\Support\EnumLabel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -67,7 +68,7 @@ class CirculationCommissionService
         $this->assertAllottee($circulation, $actor);
 
         if ($item->dpc_circulation_id !== $circulation->id) {
-            throw new WorkflowException('That officer is not on this circulation.');
+            throw new WorkflowException((string) __('messages.errors.officer_not_circulation'));
         }
 
         return DB::transaction(function () use ($circulation, $item, $actor, $decision): DpcCirculationItem {
@@ -81,7 +82,7 @@ class CirculationCommissionService
             $this->timeline->record(
                 'dpc_circulation.item_decided',
                 $circulation->originProposal,
-                $decision->label().': '.$item->officer_name,
+                EnumLabel::english($decision).': '.$item->officer_name,
                 array_merge(
                     ['circulation_uuid' => $circulation->uuid],
                     $item->fresh()->toTimelineProperties(),
@@ -103,9 +104,7 @@ class CirculationCommissionService
             $this->assertAllottee($locked, $actor);
 
             if (! $locked->isFullyDecided()) {
-                throw new WorkflowException(
-                    'Every officer on this circulation must be decided before it can be consented to.'
-                );
+                throw new WorkflowException((string) __('messages.errors.circulation_officers_undecided'));
             }
 
             $from = $locked->status->value;
@@ -281,18 +280,14 @@ class CirculationCommissionService
         $conductedBy = $circulation->originProceeding?->conducted_by;
 
         if ($conductedBy === null || $conductedBy !== $actor->id) {
-            throw new WorkflowException(
-                'Only the Member who conducted the original DPC may act on this circulation.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_only_conducting_member'));
         }
     }
 
     private function assertWithCommission(DpcCirculation $circulation): void
     {
         if (! $circulation->status->isWithCommission()) {
-            throw new WorkflowException(
-                'This circulation is not currently with the Commission.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_not_with_commission'));
         }
     }
 
@@ -362,7 +357,7 @@ class CirculationCommissionService
                 '  %d. %s — %s',
                 $item->sn,
                 $item->officer_name,
-                $item->decision?->label() ?? 'undecided',
+                ($item->decision === null ? 'undecided' : EnumLabel::english($item->decision)),
             );
         }
 

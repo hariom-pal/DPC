@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * Why a promotion is held (`CIR`) — PPT S45, Conventional deck C3 — M7 Phase 4.
  *
@@ -40,12 +42,7 @@ enum HoldReason: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::CrYearsMissing => 'CR not available for the required years',
-            self::LatestCrMissing => 'Latest CR (year before the DPC year) not available — Circulation DPC',
-            self::PropertyMissing => 'Immovable property file not recorded',
-            self::Manual => 'Held by the Commission',
-        };
+        return EnumLabel::get('hold_reason.'.$this->value);
     }
 
     public function isAutomatic(): bool

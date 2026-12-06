@@ -174,7 +174,7 @@ class CirculationService
         $proceeding = $this->assertCirculable($origin, $actor);
 
         if ($items === []) {
-            throw new WorkflowException('Select at least one held officer for the circulation.');
+            throw new WorkflowException((string) __('messages.errors.select_at_least_one_held'));
         }
 
         $holds = $this->resolveHolds($proceeding, $items);
@@ -285,22 +285,17 @@ class CirculationService
     private function assertCirculable(DpcProposal $origin, User $actor): DpcProceeding
     {
         if ($origin->department_id !== $actor->department_id) {
-            throw new WorkflowException('That DPC belongs to another department.');
+            throw new WorkflowException((string) __('messages.errors.dpc_belongs_another_department'));
         }
 
         $proceeding = $this->concludedProceeding($origin);
 
         if ($proceeding === null) {
-            throw new WorkflowException(
-                'A circulation may only be raised against a DPC whose proceeding has concluded.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_needs_concluded_proceeding'));
         }
 
         if (in_array($origin->id, $this->supersededProposalIds(), true)) {
-            throw new WorkflowException(
-                'This DPC has been superseded by a Review and no longer governs. Raise the circulation '
-                .'against the operative DPC in the correction chain.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_dpc_superseded'));
         }
 
         return $proceeding;
@@ -327,10 +322,7 @@ class CirculationService
             ->get();
 
         if ($holds->count() !== count($uuids)) {
-            throw new WorkflowException(
-                'One or more selected officers are not held on this DPC, or their hold has already been '
-                .'released.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_officers_not_held'));
         }
 
         $alreadyCovered = DpcCirculationItem::query()
@@ -347,9 +339,7 @@ class CirculationService
             ->exists();
 
         if ($alreadyCovered) {
-            throw new WorkflowException(
-                'One or more of these officers is already covered by an open circulation.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_officers_already_covered'));
         }
 
         return $holds;

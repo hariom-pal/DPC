@@ -53,20 +53,17 @@ class ProceedingService
         $schedule = $this->scheduling->current($proposal);
 
         if ($schedule === null) {
-            throw new WorkflowException('This DPC has not been scheduled yet, so the proceeding cannot be opened.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_scheduled_yet_proceeding'));
         }
 
         $existing = $this->current($proposal);
 
         if ($existing !== null) {
-            throw new WorkflowException('A proceeding for this DPC is already open.');
+            throw new WorkflowException((string) __('messages.errors.proceeding_dpc_already_open'));
         }
 
         if ($this->concluded($proposal) !== null) {
-            throw new WorkflowException(
-                'This DPC has already been conducted. A concluded DPC is corrected through a Review DPC, '
-                .'never by re-opening it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_already_conducted'));
         }
 
         $this->assertScheduledTimeReached($schedule);
@@ -266,10 +263,7 @@ class ProceedingService
         }
 
         if (now()->lt($schedule->scheduledFor())) {
-            throw new WorkflowException(
-                'This DPC is scheduled for '.$schedule->scheduledFor()->format('d/m/Y H:i')
-                .' and cannot be opened before then.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_scheduled_not_yet', ['at' => $schedule->scheduledFor()->format('d/m/Y H:i')]));
         }
     }
 
@@ -287,14 +281,11 @@ class ProceedingService
         $allotment = $this->allotments->current($proposal);
 
         if ($allotment === null) {
-            throw new WorkflowException('This DPC has not been allotted yet.');
+            throw new WorkflowException((string) __('messages.errors.dpc_not_allotted_yet'));
         }
 
         if ($allotment->allotted_to !== $member->id) {
-            throw new WorkflowException(
-                'This DPC is allotted to another member. A Chairman who wishes to conduct it must re-allot it '
-                .'to themselves first.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_allotted_another_member_chairman'));
         }
 
         return $allotment;

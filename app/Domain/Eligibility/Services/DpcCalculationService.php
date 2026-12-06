@@ -96,7 +96,7 @@ class DpcCalculationService
         );
 
         if ($proposal->evaluationRows->isEmpty()) {
-            throw new WorkflowException('This proposal has no evaluation chart entries, so there is nothing to calculate.');
+            throw new WorkflowException((string) __('messages.errors.nothing_to_calculate'));
         }
 
         $fromClass = $proposal->promotionFromPost->class_level;

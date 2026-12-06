@@ -36,7 +36,7 @@ class ReservationRosterController extends Controller
         $roster = $this->crud->create(new ReservationRoster, $request->validated());
 
         return redirect()->route('admin.reservation-rosters.edit', $roster)
-            ->with('status', 'Roster created. Define its points below.');
+            ->with('status', __('messages.flash.roster_created_define_points_below'));
     }
 
     public function edit(ReservationRoster $reservationRoster): View
@@ -50,14 +50,14 @@ class ReservationRosterController extends Controller
     {
         $this->crud->update($reservationRoster, $request->validated());
 
-        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', 'Roster updated.');
+        return redirect()->route('admin.reservation-rosters.edit', $reservationRoster)->with('status', __('messages.flash.roster_updated'));
     }
 
     public function destroy(ReservationRoster $reservationRoster): RedirectResponse
     {
         $this->crud->delete($reservationRoster);
 
-        return redirect()->route('admin.reservation-rosters.index')->with('status', 'Roster deleted.');
+        return redirect()->route('admin.reservation-rosters.index')->with('status', __('messages.flash.roster_deleted'));
     }
 
     /**

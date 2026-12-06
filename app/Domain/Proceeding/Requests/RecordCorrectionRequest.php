@@ -94,14 +94,14 @@ class RecordCorrectionRequest extends FormRequest
 
         if (! $field->isPerYear()) {
             if ($year !== null && $year !== '') {
-                $validator->errors()->add('year', 'This correction does not apply to a single year.');
+                $validator->errors()->add('year', (string) __('messages.errors.correction_does_not_apply_single'));
             }
 
             return;
         }
 
         if ($year === null || $year === '') {
-            $validator->errors()->add('year', 'A year is required for this correction.');
+            $validator->errors()->add('year', (string) __('messages.errors.year_required_correction'));
 
             return;
         }

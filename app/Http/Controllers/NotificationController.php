@@ -63,7 +63,7 @@ class NotificationController extends Controller
 
         return redirect()->route('notifications.index')
             ->with('status', $count === 0
-                ? 'You had nothing unread.'
-                : "{$count} notification(s) marked as read.");
+                ? __('messages.flash.notifications_none_unread')
+                : __('messages.flash.notifications_marked_read', ['count' => $count]));
     }
 }

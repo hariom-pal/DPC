@@ -14,6 +14,7 @@ use App\Domain\Proceeding\Models\DpcProceedingDocument;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\SignatureService;
+use App\Support\EnumLabel;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -81,18 +82,13 @@ class ProceedingDocumentService
         $run = $proceeding->finalCalculationRun;
 
         if ($run !== null && $run->has_pending_decisions) {
-            throw new WorkflowException(
-                'This result is provisional: a business rule affecting it has not been settled. '
-                .'It cannot be published until that rule is confirmed.'
-            );
+            throw new WorkflowException((string) __('messages.errors.result_provisional'));
         }
 
         $documents = $this->documents($proceeding);
 
         if ($documents->isEmpty() || $documents->contains(fn (DpcProceedingDocument $d): bool => ! $d->isAvailable())) {
-            throw new WorkflowException(
-                'The documents for this DPC have not all been generated yet, so nothing can be published.'
-            );
+            throw new WorkflowException((string) __('messages.errors.dpc_documents_not_generated'));
         }
 
         DB::transaction(function () use ($proceeding, $actor, $documents): void {
@@ -157,7 +153,7 @@ class ProceedingDocumentService
     public function contents(DpcProceedingDocument $document): string
     {
         if (! $document->isAvailable()) {
-            throw new WorkflowException('That document has not been generated.');
+            throw new WorkflowException((string) __('messages.errors.document_not_generated'));
         }
 
         return (string) Storage::disk((string) $document->disk)->get((string) $document->path);
@@ -237,7 +233,7 @@ class ProceedingDocumentService
             $this->timeline->record(
                 'dpc_proceeding.document_generated',
                 $proceeding->proposal,
-                $type->label().' generated',
+                EnumLabel::english($type).' generated',
                 array_merge($this->eventProperties($document->fresh()), [
                     'content_hash' => $document->fresh()->content_hash,
                 ]),
@@ -255,7 +251,7 @@ class ProceedingDocumentService
             $this->timeline->record(
                 'dpc_proceeding.document_failed',
                 $proceeding->proposal,
-                $type->label().' could not be generated',
+                EnumLabel::english($type).' could not be generated',
                 array_merge($this->eventProperties($document->fresh()), [
                     'failure_reason' => $e->getMessage(),
                 ]),
@@ -299,9 +295,7 @@ class ProceedingDocumentService
     private function assertApproved(DpcProceeding $proceeding): void
     {
         if ($proceeding->final_calculation_run_id === null || $proceeding->approved_at === null) {
-            throw new WorkflowException(
-                'Documents are produced from an approved result. This DPC has not been approved.'
-            );
+            throw new WorkflowException((string) __('messages.errors.documents_need_approved_result'));
         }
     }
 }

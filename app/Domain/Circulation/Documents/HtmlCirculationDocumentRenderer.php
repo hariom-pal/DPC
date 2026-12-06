@@ -8,6 +8,7 @@ use App\Domain\Circulation\Enums\CirculationDocumentType;
 use App\Domain\Circulation\Models\DpcCirculation;
 use App\Domain\Circulation\Services\CirculationResultService;
 use Illuminate\Contracts\View\Factory as ViewFactory;
+use Illuminate\Support\Traits\Localizable;
 
 /**
  * Renders circulation documents as self-contained HTML — M9 Phase 3.
@@ -28,6 +29,10 @@ use Illuminate\Contracts\View\Factory as ViewFactory;
  */
 class HtmlCirculationDocumentRenderer implements CirculationDocumentRenderer
 {
+    // The documents are official English formats: an enum label in them must not
+    // follow the locale of whoever happened to press Generate.
+    use Localizable;
+
     public function __construct(
         private readonly ViewFactory $views,
         private readonly CirculationResultService $results,
@@ -54,7 +59,7 @@ class HtmlCirculationDocumentRenderer implements CirculationDocumentRenderer
             'items.hold', 'department', 'originProposal', 'originProceeding', 'consentedBy', 'approvedBy',
         ]);
 
-        return $this->views->make($type->view(), [
+        return $this->withLocale('en', fn (): string => $this->views->make($type->view(), [
             'circulation' => $circulation,
             'items' => $circulation->items->sortBy('sn'),
             'rows' => $this->results->beforeAndAfter($circulation),
@@ -65,6 +70,6 @@ class HtmlCirculationDocumentRenderer implements CirculationDocumentRenderer
             'generatorVersion' => $this->version(),
             'generatorCommit' => (string) config('dpc.application.git_commit'),
             'renderedAt' => now(),
-        ])->render();
+        ])->render());
     }
 }

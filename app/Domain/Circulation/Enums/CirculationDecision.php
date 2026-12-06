@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The Commission's decision on one held officer (PPT S45, S48) — M9 Phase 2.
  *
@@ -28,9 +30,6 @@ enum CirculationDecision: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Consented => 'Consented — the promotion proceeds',
-            self::Returned => 'Returned for further evidence',
-        };
+        return EnumLabel::get('circulation_decision.'.$this->value);
     }
 }

@@ -57,7 +57,7 @@ class CreateReviewProposalRequest extends FormRequest
                 ->first();
 
             if ($original === null) {
-                $validator->errors()->add('original_dpc_proposal_uuid', 'That DPC could not be found.');
+                $validator->errors()->add('original_dpc_proposal_uuid', (string) __('messages.errors.dpc_not_found'));
 
                 return;
             }

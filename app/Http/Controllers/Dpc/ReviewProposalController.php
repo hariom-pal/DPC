@@ -81,7 +81,7 @@ class ReviewProposalController extends Controller
 
         return redirect()
             ->route('dpc-proposals.show', $review)
-            ->with('status', 'The Review DPC has been raised. The original proposal is unchanged.');
+            ->with('status', __('messages.flash.review_dpc_raised_original_proposal'));
     }
 
     /**

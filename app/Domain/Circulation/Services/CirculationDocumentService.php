@@ -16,6 +16,7 @@ use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\ValueObjects\PendingBusinessDecision;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\SignatureService;
+use App\Support\EnumLabel;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -98,9 +99,7 @@ class CirculationDocumentService
 
         if ($documents->isEmpty()
             || $documents->contains(fn (DpcCirculationDocument $d): bool => ! $d->isAvailable())) {
-            throw new WorkflowException(
-                'The documents for this circulation have not all been generated, so nothing can be published.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_documents_not_generated'));
         }
 
         DB::transaction(function () use ($circulation, $actor, $documents): void {
@@ -200,7 +199,7 @@ class CirculationDocumentService
     public function contents(DpcCirculationDocument $document): string
     {
         if (! $document->isAvailable()) {
-            throw new WorkflowException('That document has not been generated.');
+            throw new WorkflowException((string) __('messages.errors.document_not_generated'));
         }
 
         return (string) Storage::disk((string) $document->disk)->get((string) $document->path);
@@ -280,7 +279,7 @@ class CirculationDocumentService
             $this->timeline->record(
                 'dpc_circulation.document_generated',
                 $circulation->originProposal,
-                $type->label().' generated',
+                EnumLabel::english($type).' generated',
                 array_merge(
                     ['circulation_uuid' => $circulation->uuid],
                     $document->fresh()->toTimelineProperties(),
@@ -319,10 +318,7 @@ class CirculationDocumentService
     private function assertSigned(DpcCirculation $circulation): void
     {
         if ($circulation->status !== CirculationStatus::Signed) {
-            throw new WorkflowException(
-                'The circulation note has not been signed by the Commission, so no document can be '
-                .'produced from it.'
-            );
+            throw new WorkflowException((string) __('messages.errors.circulation_note_not_signed'));
         }
     }
 

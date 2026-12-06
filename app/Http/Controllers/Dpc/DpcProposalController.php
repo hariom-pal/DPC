@@ -147,7 +147,7 @@ class DpcProposalController extends Controller
         }
 
         return redirect()->route('dpc-proposals.show', $proposal)
-            ->with('status', "Draft raised as {$proposal->citation()} from {$preDpc->pre_dpc_number}.");
+            ->with('status', __('messages.flash.draft_raised', ['citation' => $proposal->citation(), 'pre_dpc' => $preDpc->pre_dpc_number]));
     }
 
     public function edit(Request $request, DpcProposal $dpcProposal): View|RedirectResponse
@@ -163,7 +163,7 @@ class DpcProposalController extends Controller
 
         $this->service->updateDraft($dpcProposal, $request->validated());
 
-        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', 'Draft updated.');
+        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', __('messages.flash.draft_updated'));
     }
 
     public function committee(Request $request, DpcProposal $dpcProposal): View
@@ -355,7 +355,7 @@ class DpcProposalController extends Controller
         $this->service->saveWorkingOfficers($dpcProposal, $data['officers'] ?? [], $request->user());
         $this->service->saveVacancies($dpcProposal->refresh(), $request->user());
 
-        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', 'Working officers and vacancies saved.');
+        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', __('messages.flash.working_officers_vacancies_saved'));
     }
 
     /**
@@ -467,7 +467,7 @@ class DpcProposalController extends Controller
 
         $this->service->saveEvaluationRows($dpcProposal, $request->validated('rows') ?? [], $request->user());
 
-        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', 'Evaluation chart saved.');
+        return redirect()->route('dpc-proposals.show', $dpcProposal)->with('status', __('messages.flash.evaluation_chart_saved'));
     }
 
     /**
@@ -543,7 +543,7 @@ class DpcProposalController extends Controller
     {
         $this->authorize('submit', $dpcProposal);
 
-        return $this->runTransition($dpcProposal, fn () => $this->service->submit($dpcProposal, $request->user(), $request), 'Proposal submitted for approval.');
+        return $this->runTransition($dpcProposal, fn () => $this->service->submit($dpcProposal, $request->user(), $request), (string) __('messages.flash.proposal_submitted_approval'));
     }
 
     /**
@@ -586,7 +586,7 @@ class DpcProposalController extends Controller
     {
         $this->authorize('approve', $dpcProposal);
 
-        return $this->runTransition($dpcProposal, fn () => $this->service->approve($dpcProposal, $request->user(), $request), 'Proposal approved, signed, and forwarded to the Secretary, CGPSC.');
+        return $this->runTransition($dpcProposal, fn () => $this->service->approve($dpcProposal, $request->user(), $request), (string) __('messages.flash.proposal_approved_signed_forwarded_secretary'));
     }
 
     /**
@@ -622,14 +622,14 @@ class DpcProposalController extends Controller
     {
         $this->authorize('return', $dpcProposal);
 
-        return $this->runTransition($dpcProposal, fn () => $this->service->return($dpcProposal, $request->user(), (string) $request->validated('return_remarks'), $request), 'Proposal returned to the officer.');
+        return $this->runTransition($dpcProposal, fn () => $this->service->return($dpcProposal, $request->user(), (string) $request->validated('return_remarks'), $request), (string) __('messages.flash.proposal_returned_officer'));
     }
 
     public function cancel(Request $request, DpcProposal $dpcProposal): RedirectResponse
     {
         $this->authorize('cancel', $dpcProposal);
 
-        return $this->runTransition($dpcProposal, fn () => $this->service->cancel($dpcProposal, $request->user(), $request), 'Proposal cancelled.');
+        return $this->runTransition($dpcProposal, fn () => $this->service->cancel($dpcProposal, $request->user(), $request), (string) __('messages.flash.proposal_cancelled'));
     }
 
     private function runTransition(DpcProposal $dpcProposal, callable $action, string $success): RedirectResponse

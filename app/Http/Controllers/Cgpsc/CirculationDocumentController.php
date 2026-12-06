@@ -119,8 +119,8 @@ class CirculationDocumentController extends Controller
         return back()->with(
             'status',
             $intact
-                ? $document->type->label().' verified — the stored file matches its issued hash.'
-                : $document->type->label().' FAILED verification — the stored file does not match its hash.'
+                ? __('messages.flash.document_verified', ['document' => $document->type->label()])
+                : __('messages.flash.document_verification_failed', ['document' => $document->type->label()])
         );
     }
 
@@ -147,7 +147,7 @@ class CirculationDocumentController extends Controller
             return $this->fail($request, $e->getMessage());
         }
 
-        return $this->ok($request, 'The circulation documents have been published to the department.');
+        return $this->ok($request, (string) __('messages.flash.circulation_documents_have_published_department'));
     }
 
     // ------------------------------------------------------------- internals

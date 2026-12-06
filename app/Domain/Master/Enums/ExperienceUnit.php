@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Master\Enums;
 
+use App\Support\EnumLabel;
+
 /**
  * The unit a recruitment rule's minimum experience is expressed in.
  *
@@ -19,10 +21,7 @@ enum ExperienceUnit: string
 
     public function label(): string
     {
-        return match ($this) {
-            self::Years => 'Years',
-            self::Months => 'Months',
-        };
+        return EnumLabel::get('experience_unit.'.$this->value);
     }
 
     /**
@@ -31,10 +30,7 @@ enum ExperienceUnit: string
      */
     public function labelFor(int $value): string
     {
-        $singular = match ($this) {
-            self::Years => 'Year',
-            self::Months => 'Month',
-        };
+        $singular = EnumLabel::get('experience_unit_singular.'.$this->value);
 
         return $value === 1 ? $singular : $this->label();
     }

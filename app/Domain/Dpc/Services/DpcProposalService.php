@@ -32,6 +32,7 @@ use App\Domain\UserManagement\Services\PromotionCandidateProvisioner;
 use App\Enums\Feature;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
+use App\Support\EnumLabel;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -224,19 +225,14 @@ class DpcProposalService
         $sources = $preDpc->promotionSources;
 
         if ($sources->isEmpty()) {
-            throw new WorkflowException(
-                'That Pre-DPC names no Promotion From Post, so there is nothing to raise a DPC from.'
-            );
+            throw new WorkflowException((string) __('messages.errors.pre_dpc_no_promotion_from_post'));
         }
 
         $chosen = isset($data['promotion_from_post_id']) ? (int) $data['promotion_from_post_id'] : null;
 
         if ($chosen === null) {
             if ($sources->count() > 1) {
-                throw new WorkflowException(
-                    'This Pre-DPC sanctions promotion from more than one post. Choose which Promotion From Post '
-                    .'this DPC is for.'
-                );
+                throw new WorkflowException((string) __('messages.errors.pre_dpc_choose_promotion_from_post'));
             }
 
             return $sources->first();
@@ -245,9 +241,7 @@ class DpcProposalService
         $source = $sources->firstWhere('promotion_from_post_id', $chosen);
 
         if ($source === null) {
-            throw new WorkflowException(
-                'That Promotion From Post is not one the selected Pre-DPC sanctions. Choose one it names.'
-            );
+            throw new WorkflowException((string) __('messages.errors.promotion_from_post_not_sanctioned'));
         }
 
         return $source;
@@ -650,10 +644,7 @@ class DpcProposalService
         }
 
         if ($missing !== []) {
-            throw new WorkflowException(
-                'This proposal cannot be submitted yet — the following section(s) are incomplete: '
-                .implode('; ', $missing).'.'
-            );
+            throw new WorkflowException((string) __('messages.errors.proposal_sections_incomplete', ['sections' => implode('; ', $missing)]));
         }
 
         $this->assertSignatureAvailable();
@@ -1032,7 +1023,7 @@ class DpcProposalService
     private function assertEditable(DpcProposal $proposal): void
     {
         if (! $proposal->status->isEditable()) {
-            throw new WorkflowException('This section can no longer be edited — the proposal is not in Draft/Returned status.');
+            throw new WorkflowException((string) __('messages.errors.section_can_no_longer_edited'));
         }
     }
 
@@ -1050,10 +1041,7 @@ class DpcProposalService
     private function assertSignatureAvailable(): void
     {
         if (app()->environment('production') && Feature::CscDigiSign->disabled()) {
-            throw new WorkflowException(
-                'Digital signing is unavailable: CSC DigiSign is not enabled on this environment, and a DPC proposal '
-                .'may not be approved without a legally valid digital signature. Contact the system administrator.'
-            );
+            throw new WorkflowException((string) __('messages.errors.signing_unavailable_dpc'));
         }
     }
 
@@ -1108,7 +1096,7 @@ class DpcProposalService
                 $member->designation ?? '—',
                 $member->mobile ?? '—',
                 $member->email ?? '—',
-                $member->capacity->label(),
+                EnumLabel::english($member->capacity),
             );
         }
         $lines[] = '';
