@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 return [
     'title' => 'Previous DPCs held offline',
-    'lead' => 'Rule 1.1: a DPC held before this portal, entered by the Commission\'s staff so that a department\'s reconciliation can cite it.',
+    'lead' => 'A DPC held before this portal, entered by the Commission\'s staff so that a department\'s reconciliation can cite it.',
     'new' => 'Record a previous DPC',
     'form_lead' => 'Enter the previous DPC in the same detail as a proposal: the posts, the year and date, the reference and minutes, the promotion order and the officers promoted. The final seniority list and the working officers of the promotion post are required when :count or more employees were eligible, optional below that.',
     'open' => 'Open',
@@ -17,7 +17,7 @@ return [
     'officers_help' => 'One officer per line: Employee ID, Name (the Employee ID may be left out).',
     'optional_below' => 'Optional when fewer than :count employees were eligible.',
     'minutes_required' => 'The minutes of the previous DPC are required.',
-    'uploads_required' => 'With :count or more eligible employees, the final seniority list and the working officers are required (rule 1.1).',
+    'uploads_required' => 'With :count or more eligible employees, the final seniority list and the working officers are required.',
     'store_failed' => 'A document could not be stored. Try again.',
     'timeline' => 'Previous DPC :reference (:year) recorded.',
     'fields' => [

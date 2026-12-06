@@ -92,7 +92,7 @@ class DashboardSummaryService
         if ($user->hasRole(Role::CgpscStaff->value)) {
             $groups[] = [
                 'title' => 'Previous DPCs',
-                'subtitle' => 'DPCs held offline before the portal (rule 1.1)',
+                'subtitle' => 'DPCs held offline before the portal',
                 'cards' => [[
                     'label' => 'Previous DPCs recorded',
                     'value' => PreviousDpcRecord::query()->count(),

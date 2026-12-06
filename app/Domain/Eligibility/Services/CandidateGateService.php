@@ -146,11 +146,11 @@ class CandidateGateService
 
         // The department's declarations (Coder Instructions rules 2.3 and 4.4).
         if ($officer->unsanctionedDeputation) {
-            $ruleFailures[] = 'On deputation without a sanctioned setup, so not considered (Coder Instructions rule 2.3).';
+            $ruleFailures[] = 'On deputation without a sanctioned setup, so not considered.';
         }
 
         if ($officer->refusedPromotionLastYear) {
-            $ruleFailures[] = 'Refused promotion to this post last year, so unfit for it (Coder Instructions rule 4.4).';
+            $ruleFailures[] = 'Refused promotion to this post last year, so unfit for it.';
         }
 
         // The employee details' Unfit grounds (2026-11-14): an Unfit Integrity answer, a

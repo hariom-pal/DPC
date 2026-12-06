@@ -100,8 +100,7 @@ class ExplainCalculationService
             RemarkCode::NotEligible => 'Not eligible.',
 
             RemarkCode::SealedCover => 'Sealed Cover — '.($verdict['sealed_cover'] ?? '').'. The committee\'s '
-                .'finding is kept in a sealed cover and the post the officer would take is held (Coder '
-                .'Instructions rule 2.2).',
+                .'finding is kept in a sealed cover and the post the officer would take is held.',
         };
 
         foreach ($verdict['failure_reasons'] ?? [] as $reason) {

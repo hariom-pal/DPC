@@ -147,7 +147,7 @@ class ProposalVerificationTest extends TestCase
         $this->sectionsCompleteButUnverified();
 
         $this->assertSame(
-            ['Pre-submission Verification (Rule 1.1)'],
+            ['Pre-submission Verification (Verification)'],
             app(DpcProposalCompletenessService::class)->missingSections($this->proposal),
         );
 
@@ -163,7 +163,7 @@ class ProposalVerificationTest extends TestCase
         $this->sectionsCompleteButUnverified();
 
         $this->expectException(WorkflowException::class);
-        $this->expectExceptionMessage('Pre-submission Verification (Rule 1.1)');
+        $this->expectExceptionMessage('Pre-submission Verification (Verification)');
 
         app(DpcProposalService::class)->submit($this->proposal, $this->ao, request());
     }
@@ -215,7 +215,7 @@ class ProposalVerificationTest extends TestCase
         // The committee is the AH's, checked at approval (MoM of 27 November 2026, point 4).
         $this->assertNotContains('DPC Committee (S15)', $missing);
         $this->assertContains('Seniority List (S17)', $missing);
-        $this->assertContains('Pre-submission Verification (Rule 1.1)', $missing);
+        $this->assertContains('Pre-submission Verification (Verification)', $missing);
     }
 
     public function test_the_confirmation_box_must_be_ticked(): void

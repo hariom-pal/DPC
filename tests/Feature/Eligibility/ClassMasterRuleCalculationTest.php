@@ -621,9 +621,9 @@ class ClassMasterRuleCalculationTest extends TestCase
         $run = $this->calculate();
 
         $this->assertSame(RemarkCode::NotEligible->value, $this->resultFor($run, 1)->remark);
-        $this->assertStringContainsString('rule 2.3', json_encode($this->resultFor($run, 1)->verdict));
+        $this->assertStringContainsString('On deputation without a sanctioned setup, so not considered.', json_encode($this->resultFor($run, 1)->verdict));
         $this->assertSame(RemarkCode::NotEligible->value, $this->resultFor($run, 2)->remark);
-        $this->assertStringContainsString('rule 4.4', json_encode($this->resultFor($run, 2)->verdict));
+        $this->assertStringContainsString('Refused promotion to this post last year, so unfit for it.', json_encode($this->resultFor($run, 2)->verdict));
         $this->assertSame('main', $this->resultFor($run, 3)->list_type->value);
     }
 

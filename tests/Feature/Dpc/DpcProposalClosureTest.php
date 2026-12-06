@@ -111,7 +111,7 @@ class DpcProposalClosureTest extends TestCase
             'Seniority List (S17)',
             'Evaluation / Tabulation Chart (S18)',
             'Employee Details (Employees)',
-            'Pre-submission Verification (Rule 1.1)',
+            'Pre-submission Verification (Verification)',
         ], $missing);
     }
 
