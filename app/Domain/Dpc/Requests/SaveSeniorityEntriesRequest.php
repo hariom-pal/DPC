@@ -38,7 +38,7 @@ class SaveSeniorityEntriesRequest extends FormRequest
                 'nullable',
                 'date',
             ]],
-            DpcRowRules::prefix('entries.*.', DpcRowRules::seniorityEntry()),
+            DpcRowRules::prefix('entries.*.', DpcRowRules::seniorityEntry($this->storedEmployeeCodes())),
         );
     }
 
@@ -119,5 +119,24 @@ class SaveSeniorityEntriesRequest extends FormRequest
                 'stated' => Carbon::parse($stated)->format('d-m-Y'),
             ]));
         }
+    }
+
+    /**
+     * The Employee Codes this list already holds. Saved again unchanged they are
+     * accepted even if not digits only (CGPSC correction list, item 7, 2026-12-06):
+     * a list saved for an unrelated correction is not refused for an old code.
+     *
+     * @return list<string>
+     */
+    private function storedEmployeeCodes(): array
+    {
+        $proposal = $this->route('dpcProposal');
+
+        if (! $proposal instanceof DpcProposal) {
+            return [];
+        }
+
+        return $proposal->seniorityEntries()->whereNotNull('employee_number')->pluck('employee_number')
+            ->map(fn (mixed $code): string => (string) $code)->values()->all();
     }
 }

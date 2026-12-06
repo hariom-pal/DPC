@@ -129,11 +129,11 @@ class PromotionCandidateTest extends TestCase
     public function test_saving_a_seniority_list_creates_a_login_for_every_officer_on_it(): void
     {
         $this->saveSeniorityList([
-            $this->entry(1, 'Shri A. Officer', 'EMP-001'),
-            $this->entry(2, 'Smt. B. Officer', 'EMP-002'),
+            $this->entry(1, 'Shri A. Officer', '200001'),
+            $this->entry(2, 'Smt. B. Officer', '200002'),
         ]);
 
-        foreach (['EMP-001', 'EMP-002'] as $employeeNumber) {
+        foreach (['200001', '200002'] as $employeeNumber) {
             $account = User::query()->where('employee_number', $employeeNumber)->sole();
 
             $this->assertTrue($account->hasRole(Role::PromotionCandidate->value));
@@ -144,20 +144,20 @@ class PromotionCandidateTest extends TestCase
 
     public function test_an_existing_login_is_reused_and_never_duplicated(): void
     {
-        $this->saveSeniorityList([$this->entry(1, 'Shri A. Officer', 'EMP-001')]);
+        $this->saveSeniorityList([$this->entry(1, 'Shri A. Officer', '200001')]);
 
-        $first = User::query()->where('employee_number', 'EMP-001')->sole();
+        $first = User::query()->where('employee_number', '200001')->sole();
 
         // Re-uploading the chart, and then a second DPC naming the same officer.
-        $this->saveSeniorityList([$this->entry(1, 'Shri A. Officer', 'EMP-001')]);
+        $this->saveSeniorityList([$this->entry(1, 'Shri A. Officer', '200001')]);
 
-        $this->assertSame(1, User::query()->where('employee_number', 'EMP-001')->count());
-        $this->assertSame($first->id, User::query()->where('employee_number', 'EMP-001')->sole()->id);
+        $this->assertSame(1, User::query()->where('employee_number', '200001')->count());
+        $this->assertSame($first->id, User::query()->where('employee_number', '200001')->sole()->id);
     }
 
     public function test_an_officer_transferred_between_departments_keeps_one_account(): void
     {
-        $this->saveSeniorityList([$this->entry(1, 'Hariom Pal', 'EMP-777')]);
+        $this->saveSeniorityList([$this->entry(1, 'Hariom Pal', '200777')]);
 
         $forest = Department::query()->create(['code' => 'FOR', 'name' => 'Forest', 'status' => 'active']);
         $forestAo = User::factory()->assignedTo($forest, Role::AuthorizedOfficer)->create();
@@ -175,12 +175,12 @@ class PromotionCandidateTest extends TestCase
 
         $this->actingAs($forestAo)->put(
             route('dpc-proposals.seniority-list.update', $forestProposal),
-            ['seniority_list_as_on' => $forestProposal->seniorityReferenceDate()->toDateString(), 'entries' => [$this->entry(1, 'Hariom Pal', 'EMP-777')]],
+            ['seniority_list_as_on' => $forestProposal->seniorityReferenceDate()->toDateString(), 'entries' => [$this->entry(1, 'Hariom Pal', '200777')]],
         )->assertSessionHasNoErrors()->assertRedirect();
 
         // The register's instruction in both item 2 and item 17: never create
         // duplicate users.
-        $this->assertSame(1, User::query()->where('employee_number', 'EMP-777')->count());
+        $this->assertSame(1, User::query()->where('employee_number', '200777')->count());
     }
 
     /**
@@ -275,10 +275,10 @@ class PromotionCandidateTest extends TestCase
     {
         $this->actingAs($this->ao)->put(
             route('dpc-proposals.seniority-list.update', $this->proposal),
-            ['seniority_list_as_on' => $this->proposal->seniorityReferenceDate()->toDateString(), 'entries' => [$this->entry(1, 'Shri A. Officer', 'EMP-001')]],
-        )->assertSessionHas('candidateAccounts', fn (array $accounts): bool => array_keys($accounts['created']) === ['EMP-001']);
+            ['seniority_list_as_on' => $this->proposal->seniorityReferenceDate()->toDateString(), 'entries' => [$this->entry(1, 'Shri A. Officer', '200001')]],
+        )->assertSessionHas('candidateAccounts', fn (array $accounts): bool => array_map('strval', array_keys($accounts['created'])) === ['200001']);
 
-        $password = session('candidateAccounts')['created']['EMP-001'];
+        $password = session('candidateAccounts')['created']['200001'];
 
         // The account is made (the candidate's eSign signer on the Candidate Portal);
         // its password is never shown — a candidate does not sign in with one.
@@ -294,7 +294,7 @@ class PromotionCandidateTest extends TestCase
         // without one reaches provisioning only from a list saved before then —
         // written here through the service, as such a list was.
         app(DpcProposalService::class)->saveSeniorityEntries($this->proposal, [
-            $this->entry(1, 'Shri A. Officer', 'EMP-001'),
+            $this->entry(1, 'Shri A. Officer', '200001'),
             $this->entry(2, 'Shri No Number', null),
         ], $this->ao);
 
@@ -308,9 +308,9 @@ class PromotionCandidateTest extends TestCase
 
     public function test_an_authorized_officer_on_their_own_seniority_list_is_not_demoted(): void
     {
-        $this->ao->forceFill(['employee_number' => 'EMP-AO'])->save();
+        $this->ao->forceFill(['employee_number' => '2100'])->save();
 
-        $this->saveSeniorityList([$this->entry(1, $this->ao->name, 'EMP-AO')]);
+        $this->saveSeniorityList([$this->entry(1, $this->ao->name, '2100')]);
 
         $this->ao->refresh()->unsetRelation('roles');
 
@@ -325,11 +325,11 @@ class PromotionCandidateTest extends TestCase
     {
         // One login for a candidate since 2026-11-20: the Candidate Portal (mobile, OTP,
         // eSign). The account stays — it is their eSign signer there.
-        $candidate = $this->provisionedCandidate('EMP-001');
+        $candidate = $this->provisionedCandidate('200001');
         $candidate->forceFill(['password' => bcrypt('known-password'), 'must_change_password' => false])->save();
         auth()->logout();
 
-        $this->post(route('login.store'), ['login' => 'EMP-001', 'password' => 'known-password'])
+        $this->post(route('login.store'), ['login' => '200001', 'password' => 'known-password'])
             ->assertRedirect(route('login'))
             ->assertSessionHasErrors(['login' => __('authui.login.candidate_use_portal')]);
         $this->assertGuest();

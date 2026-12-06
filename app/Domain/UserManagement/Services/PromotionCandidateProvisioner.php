@@ -199,7 +199,9 @@ class PromotionCandidateProvisioner
                 [
                     // The employee numbers, never the passwords. A timeline entry is
                     // permanent and readable by every administrator.
-                    'created' => array_keys($created),
+                    // A digits-only employee number used as an array key becomes an int in
+                    // PHP; it is a code, so it goes back to text (CGPSC point 7).
+                    'created' => array_map('strval', array_keys($created)),
                     'reused' => $reused,
                     'skipped' => $skipped,
                     'conflicts' => $conflicts,

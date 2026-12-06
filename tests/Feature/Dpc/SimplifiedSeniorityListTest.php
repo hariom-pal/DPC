@@ -169,8 +169,8 @@ class SimplifiedSeniorityListTest extends TestCase
     public function test_a_simple_csv_is_accepted_without_cr_property_ph_or_category_columns(): void
     {
         $batch = $this->upload([
-            $this->officer(1, 'E-1', 'Officer One'),
-            $this->officer(2, 'E-2', 'Officer Two'),
+            $this->officer(1, '1001', 'Officer One'),
+            $this->officer(2, '1002', 'Officer Two'),
         ]);
 
         $this->assertSame(ImportBatchStatus::Previewed, $batch->status);
@@ -195,20 +195,20 @@ class SimplifiedSeniorityListTest extends TestCase
 
     public function test_the_preview_screen_renders_the_simple_rows(): void
     {
-        $batch = $this->upload([$this->officer(1, 'E-1', 'Officer One')]);
+        $batch = $this->upload([$this->officer(1, '1001', 'Officer One')]);
 
         $this->actingAs($this->ao)
             ->get(route('dpc-proposals.imports.show', [$this->proposal, $batch]))
             ->assertOk()
             ->assertSee('Officer One')
-            ->assertSee('E-1');
+            ->assertSee('1001');
     }
 
     public function test_a_list_stated_as_on_another_date_is_refused(): void
     {
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.store', $this->proposal), [
             'template' => ImportTemplate::FinalSeniorityListUs->value,
-            'file' => $this->csv([self::HEADER, $this->officer(1, 'E-1', 'Officer One')]),
+            'file' => $this->csv([self::HEADER, $this->officer(1, '1001', 'Officer One')]),
             'seniority_list_as_on' => '2024-04-01',
         ])->assertSessionHasErrors('file');
 
@@ -219,16 +219,16 @@ class SimplifiedSeniorityListTest extends TestCase
     {
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.store', $this->proposal), [
             'template' => ImportTemplate::FinalSeniorityListUs->value,
-            'file' => $this->csv([self::HEADER, $this->officer(1, 'E-1', 'Officer One')]),
+            'file' => $this->csv([self::HEADER, $this->officer(1, '1001', 'Officer One')]),
         ])->assertSessionHasErrors('seniority_list_as_on');
     }
 
     public function test_duplicate_employee_ids_are_rejected_on_every_row_involved(): void
     {
         $batch = $this->upload([
-            $this->officer(1, 'E-1', 'Officer One'),
-            $this->officer(2, 'e-1', 'Officer Two'),
-            $this->officer(3, 'E-3', 'Officer Three'),
+            $this->officer(1, '1001', 'Officer One'),
+            $this->officer(2, '1001', 'Officer Two'),
+            $this->officer(3, '1003', 'Officer Three'),
         ]);
 
         $this->assertSame(2, $batch->rejected_count);
@@ -238,8 +238,8 @@ class SimplifiedSeniorityListTest extends TestCase
     public function test_duplicate_seniority_numbers_are_rejected(): void
     {
         $batch = $this->upload([
-            $this->officer(1, 'E-1', 'Officer One'),
-            $this->officer(1, 'E-2', 'Officer Two'),
+            $this->officer(1, '1001', 'Officer One'),
+            $this->officer(1, '1002', 'Officer Two'),
         ]);
 
         $this->assertSame(2, $batch->rejected_count);
@@ -248,7 +248,7 @@ class SimplifiedSeniorityListTest extends TestCase
 
     public function test_a_current_post_other_than_this_dpcs_is_rejected(): void
     {
-        $row = $this->officer(1, 'E-1', 'Officer One');
+        $row = $this->officer(1, '1001', 'Officer One');
         $row[5] = 'Section Officer';
 
         $batch = $this->upload([$row]);
@@ -268,11 +268,11 @@ class SimplifiedSeniorityListTest extends TestCase
 
     public function test_a_file_with_rejected_rows_is_not_committed(): void
     {
-        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
+        $this->commit($this->upload([$this->officer(1, '1001', 'Officer One')]));
 
         $batch = $this->upload([
-            $this->officer(1, 'E-1', 'Officer One'),
-            $this->officer(2, 'E-1', 'Officer Duplicate'),
+            $this->officer(1, '1001', 'Officer One'),
+            $this->officer(2, '1001', 'Officer Duplicate'),
         ]);
 
         $this->actingAs($this->ao)
@@ -296,8 +296,8 @@ class SimplifiedSeniorityListTest extends TestCase
                 throw new QueryException('sqlite', 'insert into users', [], new \PDOException('UNIQUE constraint failed: users.mobile'));
             });
 
-        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
-        $batch = $this->upload([$this->officer(1, 'E-9', 'Officer Nine')]);
+        $this->commit($this->upload([$this->officer(1, '1001', 'Officer One')]));
+        $batch = $this->upload([$this->officer(1, '1009', 'Officer Nine')]);
 
         $this->actingAs($this->ao)
             ->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))
@@ -314,13 +314,13 @@ class SimplifiedSeniorityListTest extends TestCase
     public function test_a_re_import_keeps_each_officers_details_and_detaches_only_the_removed(): void
     {
         $this->commit($this->upload([
-            $this->officer(1, 'E-1', 'Officer One'),
-            $this->officer(2, 'E-2', 'Officer Two'),
-            $this->officer(3, 'E-3', 'Officer Three'),
+            $this->officer(1, '1001', 'Officer One'),
+            $this->officer(2, '1002', 'Officer Two'),
+            $this->officer(3, '1003', 'Officer Three'),
         ]));
 
-        $two = $this->proposal->evaluationRows()->where('employee_number', 'E-2')->sole();
-        $three = $this->proposal->evaluationRows()->where('employee_number', 'E-3')->sole();
+        $two = $this->proposal->evaluationRows()->where('employee_number', '1002')->sole();
+        $three = $this->proposal->evaluationRows()->where('employee_number', '1003')->sole();
         $details = app(EmployeeDetailsService::class);
 
         $details->savePh($two, ['is_ph' => true, 'ph_previously_availed' => false, 'ph_claims_reservation' => true], $this->ao);
@@ -332,21 +332,21 @@ class SimplifiedSeniorityListTest extends TestCase
         ]);
         $details->upload($three, EvaluationDocumentKind::Other, null, UploadedFile::fake()->create('note.pdf', 10, 'application/pdf'), false, 'A note', $this->ao, true);
 
-        // Re-ordered: E-2 moves to 1, E-3 is dropped, E-4 joins.
+        // Re-ordered: 1002 moves to 1, 1003 is dropped, 1004 joins.
         $batch = $this->upload([
-            $this->officer(1, 'E-2', 'Officer Two'),
-            $this->officer(2, 'E-1', 'Officer One'),
-            $this->officer(3, 'E-4', 'Officer Four'),
+            $this->officer(1, '1002', 'Officer Two'),
+            $this->officer(2, '1001', 'Officer One'),
+            $this->officer(3, '1004', 'Officer Four'),
         ]);
 
         $this->actingAs($this->ao)
             ->get(route('dpc-proposals.imports.show', [$this->proposal, $batch]))
             ->assertOk()
-            ->assertSee('E-3 Officer Three');
+            ->assertSee('1003 Officer Three');
 
         $this->commit($batch);
 
-        $twoAfter = $this->proposal->evaluationRows()->where('employee_number', 'E-2')->sole();
+        $twoAfter = $this->proposal->evaluationRows()->where('employee_number', '1002')->sole();
         $this->assertSame($two->id, $twoAfter->id, 'The officer keeps their row.');
         $this->assertSame(1, $twoAfter->sn);
         $this->assertTrue($twoAfter->ph_claims_reservation);
@@ -354,28 +354,28 @@ class SimplifiedSeniorityListTest extends TestCase
         $this->assertSame(1, $twoAfter->recordGaps()->count(), 'A missing-record justification survives the re-import.');
 
         $this->assertNull(DpcEvaluationRow::query()->find($three->id));
-        $document = DpcEvaluationDocument::query()->where('employee_number', 'E-3')->sole();
+        $document = DpcEvaluationDocument::query()->where('employee_number', '1003')->sole();
         $this->assertNull($document->dpc_evaluation_row_id, 'The removed officer\'s document is kept, unlinked.');
 
         // Corrected back: the document finds the officer again.
         $this->commit($this->upload([
-            $this->officer(1, 'E-2', 'Officer Two'),
-            $this->officer(2, 'E-1', 'Officer One'),
-            $this->officer(3, 'E-3', 'Officer Three'),
+            $this->officer(1, '1002', 'Officer Two'),
+            $this->officer(2, '1001', 'Officer One'),
+            $this->officer(3, '1003', 'Officer Three'),
         ]));
 
-        $threeAgain = $this->proposal->evaluationRows()->where('employee_number', 'E-3')->sole();
+        $threeAgain = $this->proposal->evaluationRows()->where('employee_number', '1003')->sole();
         $this->assertSame($threeAgain->id, $document->refresh()->dpc_evaluation_row_id);
     }
 
     public function test_a_category_recorded_on_the_details_survives_a_re_import_that_carries_none(): void
     {
-        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
+        $this->commit($this->upload([$this->officer(1, '1001', 'Officer One')]));
 
         $row = $this->proposal->evaluationRows()->sole();
         $row->forceFill(['reservation_category_id' => ReservationCategory::query()->value('id')])->save();
 
-        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
+        $this->commit($this->upload([$this->officer(1, '1001', 'Officer One')]));
 
         $this->assertNotNull($row->refresh()->reservation_category_id);
     }
@@ -384,7 +384,7 @@ class SimplifiedSeniorityListTest extends TestCase
 
     public function test_the_submission_gate_requires_the_as_on_date_for_the_current_dpc_year(): void
     {
-        $this->commit($this->upload([$this->officer(1, 'E-1', 'Officer One')]));
+        $this->commit($this->upload([$this->officer(1, '1001', 'Officer One')]));
         $gate = app(DpcProposalCompletenessService::class);
 
         $section = fn (): array => collect($gate->checklist($this->proposal->refresh()))->firstWhere('key', 'seniority_list');

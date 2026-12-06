@@ -194,9 +194,9 @@ class FullDpcConditionsTest extends TestCase
         $rows = array_map('trim', file(base_path('docs/new-dpc-guide/samples/working_officers_sample.csv')));
         $seniority = (string) file_get_contents(base_path('docs/new-dpc-guide/samples/seniority_list_sample.csv'));
 
-        // EMP1007 (C, retiring) left out: imported, but the record does not match.
+        // 31007 (C, retiring) left out: imported, but the record does not match.
         $short = $upload('currently_working_us', implode('
-', array_filter($rows, fn (string $r): bool => ! str_contains($r, 'EMP1007'))).'
+', array_filter($rows, fn (string $r): bool => ! str_contains($r, '31007'))).'
 ');
         $this->actingAs($c['ao'])->post(route('dpc-proposals.imports.commit', [$c['proposal'], $short]));
         $rec = app(ProposalVacancyPosition::class)->reconcile($c['proposal']->fresh());
@@ -211,7 +211,7 @@ class FullDpcConditionsTest extends TestCase
 
         // The B2 officer marked HERE instead of OUT: that row is refused with the reason.
         $wrongSide = $upload('currently_working_us', implode('
-', array_map(fn (string $r): string => str_contains($r, 'EMP1005') ? preg_replace('/,N,Y$/', ',Y,N', $r) : $r, $rows)).'
+', array_map(fn (string $r): string => str_contains($r, '31005') ? preg_replace('/,N,Y$/', ',Y,N', $r) : $r, $rows)).'
 ');
         $this->assertGreaterThan(0, (int) $wrongSide->rejected_count);
 
@@ -856,12 +856,12 @@ class FullDpcConditionsTest extends TestCase
                 'order_number' => 'PHE/SANC/2026', 'order_date' => '2026-01-01', 'document' => $this->pdf('s.pdf'),
             ]));
             if ($o['entries']) {
-                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation_in', 'officer_name' => 'Shri Dinesh Kumar Patel', 'employee_number' => 'WRD2001', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0']));
-                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation', 'officer_name' => 'Smt. Meena Baghel', 'employee_number' => 'EMP1005', 'deputation_from' => '2024-03-01', 'promotion_made' => '0']));
-                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'anticipated', 'officer_name' => 'Shri Rajendra Prasad Sahu', 'employee_number' => 'EMP1007', 'reason' => 'retirement', 'date_of_birth' => '1964-08-31', 'effective_date' => '2026-08-31']));
+                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation_in', 'officer_name' => 'Shri Dinesh Kumar Patel', 'employee_number' => '42001', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0']));
+                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation', 'officer_name' => 'Smt. Meena Baghel', 'employee_number' => '31005', 'deputation_from' => '2024-03-01', 'promotion_made' => '0']));
+                $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), ['kind' => 'anticipated', 'officer_name' => 'Shri Rajendra Prasad Sahu', 'employee_number' => '31007', 'reason' => 'retirement', 'date_of_birth' => '1964-08-31', 'effective_date' => '2026-08-31']));
                 $se = DepartmentPost::query()->where('department_id', $department->id)->where('name', 'Superintending Engineer')->value('id');
                 $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), [
-                    'kind' => 'anticipated', 'officer_name' => 'Shri Harish Kumar Netam', 'employee_number' => 'EMP1008', 'reason' => 'higher_post_promotion', 'effective_date' => '2026-05-01',
+                    'kind' => 'anticipated', 'officer_name' => 'Shri Harish Kumar Netam', 'employee_number' => '31008', 'reason' => 'higher_post_promotion', 'effective_date' => '2026-05-01',
                     'order_number' => 'SE/PROMO/2026/1', 'order_date' => '2026-04-15', 'document' => $this->pdf('h.pdf'),
                     'higher_post_id' => $se, 'higher_dpc_reference' => 'SE-DPC-2026', 'higher_post_undertaking' => '1',
                 ]));

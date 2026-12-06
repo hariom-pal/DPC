@@ -110,8 +110,8 @@ class DpcSeniorityListReuploadTest extends TestCase
     {
         return $this->csv([
             ['SENIORITY NO', 'EMPLOYEE ID', 'EMPLOYEE NAME', 'DATE OF BIRTH', 'DATE OF APPOINTMENT', 'CURRENT POST', 'DATE OF POSTING ON CURRENT POST'],
-            ['1', "EMP-{$suffix}-1", "US1-{$suffix}", '20-03-1964', '01-04-1985', 'Under Secretary', '01-01-2012'],
-            ['2', "EMP-{$suffix}-2", "US2-{$suffix}", '12-05-1968', '13-03-1986', 'Under Secretary', '01-01-2012'],
+            ['1', '200'.ord($suffix[0]).'1', "US1-{$suffix}", '20-03-1964', '01-04-1985', 'Under Secretary', '01-01-2012'],
+            ['2', '200'.ord($suffix[0]).'2', "US2-{$suffix}", '12-05-1968', '13-03-1986', 'Under Secretary', '01-01-2012'],
         ], "seniority-{$suffix}.csv");
     }
 
@@ -184,7 +184,7 @@ class DpcSeniorityListReuploadTest extends TestCase
             'entries' => [
                 [
                     'seniority_number' => 1,
-                    'employee_number' => 'EMP-MANUAL-1',
+                    'employee_number' => '2201',
                     'name' => 'Manual Officer',
                     'dob' => '1970-01-01',
                     'date_of_joining_service' => '1995-01-01',

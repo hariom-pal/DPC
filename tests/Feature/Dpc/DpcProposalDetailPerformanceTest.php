@@ -86,14 +86,14 @@ class DpcProposalDetailPerformanceTest extends TestCase
         foreach (range(1, $officerCount) as $n) {
             $officers[] = [
                 'sn' => $n,
-                'employee_number' => "EMP-{$n}",
+                'employee_number' => "200{$n}",
                 'name' => "Officer {$n}",
                 'dob' => '1964-03-20',
                 'reservation_category_id' => $this->ur->id,
             ];
             $entries[] = [
                 'seniority_number' => $n,
-                'employee_number' => "EMP-{$n}",
+                'employee_number' => "200{$n}",
                 'name' => "Officer {$n}",
                 'dob' => '1964-03-20',
                 'date_of_joining_service' => '1988-07-01',

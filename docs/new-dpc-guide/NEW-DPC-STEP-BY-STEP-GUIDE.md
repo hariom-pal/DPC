@@ -42,7 +42,7 @@
 | DPC year | **2026** | — |
 | Recruitment split | **Promotion 100 % / Direct 0 %** | — |
 | Vacancy | sanctioned **10**, working **7** (all by promotion) → promotion vacancy **3** | — |
-| Employee IDs in the CSVs | `PHE/AE/3001-3010` (candidates), `PHE/EE/4001-4007` (working) | none exist |
+| Employee IDs in the CSVs | `53001-53010` (candidates), `54001-54007` (working); digits 0–9 only (CGPSC point 7) | none exist |
 
 Only one department exists on dev (School Education, with posts BEO and Additional Director). Its Additional Director 2026 already has a finalized vacancy record, so it cannot host a fresh exercise. Hence a new department.
 

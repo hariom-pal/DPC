@@ -61,7 +61,7 @@ trait BuildsVerification
         $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
 
         foreach ($this->proposal->evaluationRows()->orderBy('sn')->get() as $row) {
-            $row->forceFill(['mobile' => $this->mobileOf($row->sn), 'employee_number' => $row->employee_number ?: 'EMP-'.$row->sn])->save();
+            $row->forceFill(['mobile' => $this->mobileOf($row->sn), 'employee_number' => $row->employee_number ?: '200'.$row->sn])->save();
             $candidate = User::factory()->assignedTo($this->department->id, Role::PromotionCandidate)->create(['name' => $row->name, 'employee_number' => $row->fresh()->employee_number]);
             $candidate->forceFill(['employee_number' => $row->fresh()->employee_number])->save();
         }

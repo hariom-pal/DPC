@@ -66,18 +66,18 @@ class WorkingListDeputationImportTest extends TestCase
         $service = app(VacancyMasterService::class);
         $pdf = fn (): UploadedFile => UploadedFile::fake()->create('order.pdf', 20, 'application/pdf');
         $position = $service->openDraft($department, $to, 2026, $this->ao);
-        // Our six, E-6 away on deputation (B2) among them, and the visitor here (B1):
+        // Our six, 1006 away on deputation (B2) among them, and the visitor here (B1):
         // the working strength includes both (2026-11-04).
         $service->saveStrength($position, ['sanctioned_total' => 10, 'working_total' => 7, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $pdf(), $this->ao);
         $service->addEntry($position->fresh(), ['kind' => 'deputation_in', 'officer_name' => 'Shri D. Visitor', 'deputation_from' => '2025-01-01', 'deputation_to' => '2026-09-30'], null, $this->ao);
-        $service->addEntry($position->fresh(), ['kind' => 'deputation', 'officer_name' => 'E. Away', 'employee_number' => 'E-6', 'deputation_from' => '2024-07-01', 'promotion_made' => '0'], null, $this->ao);
-        // C: E-5 retires in the year and is on the list as an ordinary row.
-        $service->addEntry($position->fresh(), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'Officer 5', 'employee_number' => 'E-5', 'date_of_birth' => '1966-09-15'], null, $this->ao);
+        $service->addEntry($position->fresh(), ['kind' => 'deputation', 'officer_name' => 'E. Away', 'employee_number' => '1006', 'deputation_from' => '2024-07-01', 'promotion_made' => '0'], null, $this->ao);
+        // C: 1005 retires in the year and is on the list as an ordinary row.
+        $service->addEntry($position->fresh(), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'Officer 5', 'employee_number' => '1005', 'date_of_birth' => '1966-09-15'], null, $this->ao);
         $service->finalize($position->fresh(), $this->ao);
 
         // B2 and C are our officers, so Vacancy Management already put them in the
         // employee database; B1 belongs to another department and is not recorded.
-        $this->assertSame(['E-5', 'E-6'], Employee::query()->orderBy('employee_number')->pluck('employee_number')->all());
+        $this->assertSame(['1005', '1006'], Employee::query()->orderBy('employee_number')->pluck('employee_number')->all());
     }
 
     private function makePost(Department $department, string $name, string $class): DepartmentPost
@@ -103,11 +103,11 @@ class WorkingListDeputationImportTest extends TestCase
 
         foreach (range(1, 7) as $sn) {
             $rows[$sn] = match ($sn) {
-                // E-5 is in C, retiring at 60 on 30-09-2026.
-                5 => ['5', 'E-5', 'Officer 5', '15-09-1966', '9425012345', 'N', 'N'],
-                6 => ['6', 'E-6', 'Smt. E. Away', '01-01-1975', '', 'N', 'Y'],
-                7 => ['7', 'OD-77', 'D. Visitor', '01-01-1976', '', 'Y', 'N'],
-                default => [(string) $sn, 'E-'.$sn, 'Officer '.$sn, '01-01-1975', '9425012345', 'N', 'N'],
+                // 1005 is in C, retiring at 60 on 30-09-2026.
+                5 => ['5', '1005', 'Officer 5', '15-09-1966', '9425012345', 'N', 'N'],
+                6 => ['6', '1006', 'Smt. E. Away', '01-01-1975', '', 'N', 'Y'],
+                7 => ['7', '677', 'D. Visitor', '01-01-1976', '', 'Y', 'N'],
+                default => [(string) $sn, '100'.$sn, 'Officer '.$sn, '01-01-1975', '9425012345', 'N', 'N'],
             };
         }
 
@@ -183,9 +183,9 @@ class WorkingListDeputationImportTest extends TestCase
         $this->assertSame(0, (int) $batch->rejected_count);
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))->assertSessionHasNoErrors();
 
-        $officer = DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('employee_number', 'E-2')->sole();
+        $officer = DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('employee_number', '1002')->sole();
         $this->assertSame([$codes['SC'], $codes['UR']], [$officer->reservation_category_id, $officer->seat_reservation_category_id]);
-        $this->assertNull(DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('employee_number', 'E-1')->sole()->seat_reservation_category_id, 'Blank: not recorded.');
+        $this->assertNull(DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->where('employee_number', '1001')->sole()->seat_reservation_category_id, 'Blank: not recorded.');
 
         // An unknown code is refused on its row.
         $handle = fopen($path, 'w');
@@ -209,16 +209,16 @@ class WorkingListDeputationImportTest extends TestCase
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))->assertSessionHasNoErrors();
 
-        $away = $this->proposal->workingOfficers()->where('employee_number', 'E-6')->sole();
+        $away = $this->proposal->workingOfficers()->where('employee_number', '1006')->sole();
         $this->assertTrue($away->out_on_deputation);
-        $this->assertSame(DpcWorkingOfficer::SOURCE_DEPUTATION, $this->proposal->workingOfficers()->where('employee_number', 'OD-77')->sole()->source);
+        $this->assertSame(DpcWorkingOfficer::SOURCE_DEPUTATION, $this->proposal->workingOfficers()->where('employee_number', '677')->sole()->source);
 
         // The employee database (2026-11-02): our six officers by Employee ID, with the
         // list's details; not the officer here on deputation from another department.
-        $this->assertSame(['E-1', 'E-2', 'E-3', 'E-4', 'E-5', 'E-6'], Employee::query()->orderBy('employee_number')->pluck('employee_number')->all());
-        $away = Employee::query()->where('employee_number', 'E-6')->sole();
+        $this->assertSame(['1001', '1002', '1003', '1004', '1005', '1006'], Employee::query()->orderBy('employee_number')->pluck('employee_number')->all());
+        $away = Employee::query()->where('employee_number', '1006')->sole();
         $this->assertSame(['Smt. E. Away', Employee::SOURCE_WORKING_LIST, $this->proposal->department_id], [$away->name, $away->source, $away->department_id]);
-        $this->assertSame('officer1@example.gov.in', Employee::query()->where('employee_number', 'E-1')->value('email'));
+        $this->assertSame('officer1@example.gov.in', Employee::query()->where('employee_number', '1001')->value('email'));
 
         $reconciliation = app(ProposalVacancyPosition::class)->reconcile($this->proposal->refresh());
         $this->assertSame(['deputation', 'deputation_out', 'total'], $reconciliation['figures']);
@@ -230,7 +230,7 @@ class WorkingListDeputationImportTest extends TestCase
     public function test_the_preview_shows_each_rejected_row_with_its_reason(): void
     {
         // The rejected rows were hidden behind an unclosed link (2026-11-12).
-        $batch = $this->preview($this->rows([4 => ['4', 'E-4', 'Officer 4', '01-01-1975', '', 'Y', 'Y']]));
+        $batch = $this->preview($this->rows([4 => ['4', '1004', 'Officer 4', '01-01-1975', '', 'Y', 'Y']]));
 
         $this->actingAs($this->ao)->get(route('dpc-proposals.imports.show', [$this->proposal, $batch]))
             ->assertOk()
@@ -260,29 +260,31 @@ class WorkingListDeputationImportTest extends TestCase
     {
         $this->assertSame(60, app(ProposalVacancyPosition::class)->for($this->proposal)?->breakdown['retirement_age']);
 
-        // E-3, born 01-03-1966, retires on 28-02-2026 — born on the 1st, the month
-        // before — inside the year, and is not in C. E-5 agrees with C.
-        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '01-03-1966', '', 'N', 'N']]));
+        // 1003, born 01-03-1966, retires on 28-02-2026 — born on the 1st, the month
+        // before — inside the year, and is not in C. 1005 agrees with C.
+        $batch = $this->preview($this->rows([3 => ['3', '1003', 'Officer 3', '01-03-1966', '', 'N', 'N']]));
         $this->assertStringContainsString('retires on 28-02-2026 and the post falls vacant on 01-03-2026, inside the Vacancy Year, but Vacancy Management does not record the retirement in C', implode(' ', $this->errorsOf($batch, 4)));
         $this->assertSame([], $this->errorsOf($batch, 6));
         $this->assertSame(1, (int) $batch->rejected_count);
 
-        // E-5 born in August, not September: C records 30-09-2026, the row gives 31-08-2026.
-        $batch = $this->preview($this->rows([5 => ['5', 'E-5', 'Officer 5', '20-08-1966', '', 'N', 'N']]));
+        // 1005 born in August, not September: C records 30-09-2026, the row gives 31-08-2026.
+        $batch = $this->preview($this->rows([5 => ['5', '1005', 'Officer 5', '20-08-1966', '', 'N', 'N']]));
         $this->assertStringContainsString('retires on 31-08-2026, but Vacancy Management C records the retirement of Officer 5 on 30-09-2026', implode(' ', $this->errorsOf($batch, 6)));
 
         // Born 1965 retires in 2025, before the year: not a C matter.
-        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '10-11-1965', '', 'N', 'N']]));
+        $batch = $this->preview($this->rows([3 => ['3', '1003', 'Officer 3', '10-11-1965', '', 'N', 'N']]));
         $this->assertSame([], $this->errorsOf($batch, 4));
 
         // Item 5 (2026-12-06): the post falls vacant the day after. Retiring on
         // 31-12-2026 is a vacancy of 2027, so not a C matter for 2026...
-        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '15-12-1966', '', 'N', 'N']]));
+        $batch = $this->preview($this->rows([3 => ['3', '1003', 'Officer 3', '15-12-1966', '', 'N', 'N']]));
         $this->assertSame([], $this->errorsOf($batch, 4));
 
-        // ...while retiring on 31-12-2025 leaves it vacant on 01-01-2026, inside the year.
-        $batch = $this->preview($this->rows([3 => ['3', 'E-3', 'Officer 3', '15-12-1965', '', 'N', 'N']]));
-        $this->assertStringContainsString('retires on 31-12-2025 and the post falls vacant on 01-01-2026, inside the Vacancy Year', implode(' ', $this->errorsOf($batch, 4)));
+        // ...and retiring on 31-12-2025 the officer is not in the working strength of
+        // 1 January 2026: the vacancy is already in A, so asking for it in C too would
+        // count it twice (safety audit of 2026-12-06).
+        $batch = $this->preview($this->rows([3 => ['3', '1003', 'Officer 3', '15-12-1965', '', 'N', 'N']]));
+        $this->assertSame([], $this->errorsOf($batch, 4));
     }
 
     /**
@@ -292,9 +294,9 @@ class WorkingListDeputationImportTest extends TestCase
      */
     public function test_the_list_date_of_birth_must_match_the_one_vacancy_management_records(): void
     {
-        $this->assertSame('1966-09-15', collect(app(ProposalVacancyPosition::class)->for($this->proposal)?->breakdown['entries'])->firstWhere('employee_number', 'E-5')['date_of_birth']);
+        $this->assertSame('1966-09-15', collect(app(ProposalVacancyPosition::class)->for($this->proposal)?->breakdown['entries'])->firstWhere('employee_number', '1005')['date_of_birth']);
 
-        $batch = $this->preview($this->rows([5 => ['5', 'E-5', 'Officer 5', '20-09-1966', '', 'N', 'N']]));
+        $batch = $this->preview($this->rows([5 => ['5', '1005', 'Officer 5', '20-09-1966', '', 'N', 'N']]));
 
         $this->assertStringContainsString('The date of birth on this row (20-09-1966) differs from the one Vacancy Management records for Officer 5 (15-09-1966)', implode(' ', $this->errorsOf($batch, 6)));
         $this->assertSame(1, (int) $batch->rejected_count);
@@ -311,7 +313,7 @@ class WorkingListDeputationImportTest extends TestCase
         }, $breakdown['entries']);
         DB::table('vacancy_positions')->where('id', $position->id)->update(['breakdown' => json_encode($breakdown)]);
 
-        $batch = $this->preview($this->rows([5 => ['5', 'E-5', 'Officer 5', '20-09-1966', '', 'N', 'N']]));
+        $batch = $this->preview($this->rows([5 => ['5', '1005', 'Officer 5', '20-09-1966', '', 'N', 'N']]));
 
         $this->assertStringContainsString('differs from the one Vacancy Management records for Officer 5 (15-09-1966)', implode(' ', $this->errorsOf($batch, 6)));
     }
@@ -328,8 +330,8 @@ class WorkingListDeputationImportTest extends TestCase
         $reconciliation = app(ProposalVacancyPosition::class)->reconcile($this->proposal->refresh());
         $this->assertTrue($reconciliation['matches']);
         $retires = collect($reconciliation['officers'])->mapWithKeys(fn (array $o): array => [$o['employee_number'] => $o['retires']?->toDateString()])->all();
-        $this->assertSame('2026-09-30', $retires['E-5']);
-        $this->assertSame('2034-12-31', $retires['E-1'], 'Born on 1 January 1975.');
+        $this->assertSame('2026-09-30', $retires['1005']);
+        $this->assertSame('2034-12-31', $retires['1001'], 'Born on 1 January 1975.');
 
         $this->actingAs($this->ao)->get(route('dpc-proposals.working-officers', $this->proposal))->assertOk()
             ->assertSee(__('vacancymaster.proposal.working_list.retirement.date'))
@@ -357,11 +359,11 @@ class WorkingListDeputationImportTest extends TestCase
     {
         $batch = $this->preview($this->rows([
             1 => ['1', '', 'Officer 1', '01-01-1975', '', 'N', 'N'],          // no employee number
-            2 => ['2', 'E-2', 'Officer 2', '31-02-1975', '', 'N', 'N'],       // no such date
-            3 => ['3', 'E-3', 'Officer 3', '01-01-1975', '', 'maybe', 'N'],   // not Y or N
-            4 => ['4', 'E-4', 'Officer 4', '01-01-1975', '', 'Y', 'Y'],       // both
-            5 => ['5', 'E-5', '', '01-01-1975', '', 'N', 'N'],                // no name
-            6 => ['6', 'E-6', 'Smt. E. Away', '01-01-1975', '', 'not-an-email', 'N', 'Y'], // bad email
+            2 => ['2', '1002', 'Officer 2', '31-02-1975', '', 'N', 'N'],       // no such date
+            3 => ['3', '1003', 'Officer 3', '01-01-1975', '', 'maybe', 'N'],   // not Y or N
+            4 => ['4', '1004', 'Officer 4', '01-01-1975', '', 'Y', 'Y'],       // both
+            5 => ['5', '1005', '', '01-01-1975', '', 'N', 'N'],                // no name
+            6 => ['6', '1006', 'Smt. E. Away', '01-01-1975', '', 'not-an-email', 'N', 'Y'], // bad email
         ]));
 
         $this->assertStringContainsString('EMPLOYEE ID is required', implode(' ', $this->errorsOf($batch, 2)));
@@ -378,21 +380,29 @@ class WorkingListDeputationImportTest extends TestCase
      * the old template — is read the same.
      */
     /**
-     * An Employee ID may be letters, digits or both (2026-11-12): a numeric one is
-     * kept as typed, leading zeros and all.
+     * An Employee ID is digits 0–9 only (CGPSC point 7, 2026-12-06, superseding the
+     * "letters, digits or both" reading of 2026-11-12). A digits-only one is kept as
+     * typed, leading zeros and all; letters, hyphens and decimal points are refused.
      */
-    public function test_an_employee_id_may_be_numeric_alphabetic_or_alphanumeric(): void
+    public function test_an_employee_id_is_digits_only_and_keeps_its_leading_zeros(): void
     {
         $batch = $this->preview($this->rows([
             1 => ['1', '0012345', 'Officer 1', '01-01-1975', '', 'N', 'N'],
-            2 => ['2', 'ABCDE', 'Officer 2', '01-01-1975', '', 'N', 'N'],
-            3 => ['3', 'PHE2026A7', 'Officer 3', '01-01-1975', '', 'N', 'N'],
             4 => ['4', '9876543210', 'Officer 4', '01-01-1975', '', 'N', 'N'],
         ]));
         $this->assertSame(0, (int) $batch->rejected_count, json_encode($batch->rows()->pluck('errors')->filter()->values()));
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))->assertSessionHasNoErrors();
+        $this->assertSame(['0012345', '9876543210'], $this->proposal->workingOfficers()->whereIn('sn', [1, 4])->orderBy('sn')->pluck('employee_number')->all());
 
-        $this->assertSame(['0012345', 'ABCDE', 'PHE2026A7', '9876543210'], $this->proposal->workingOfficers()->orderBy('sn')->limit(4)->pluck('employee_number')->all());
+        $refused = $this->preview($this->rows([
+            1 => ['1', 'ABCDE', 'Officer 1', '01-01-1975', '', 'N', 'N'],
+            2 => ['2', 'PHE2026A7', 'Officer 2', '01-01-1975', '', 'N', 'N'],
+            3 => ['3', '12.34', 'Officer 3', '01-01-1975', '', 'N', 'N'],
+            4 => ['4', '12-34', 'Officer 4', '01-01-1975', '', 'N', 'N'],
+        ]));
+        foreach ([2, 3, 4, 5] as $row) {
+            $this->assertStringContainsString(__('messages.errors.employee_code_digits'), implode(' ', $this->errorsOf($refused, $row)), "Row {$row}.");
+        }
     }
 
     public function test_the_old_employee_no_header_is_still_read(): void
@@ -416,7 +426,7 @@ class WorkingListDeputationImportTest extends TestCase
 
     public function test_a_duplicate_employee_number_is_refused_on_every_row_that_carries_it(): void
     {
-        $batch = $this->preview($this->rows([2 => ['2', 'E-1', 'Officer 2', '01-01-1975', '', 'N', 'N']]));
+        $batch = $this->preview($this->rows([2 => ['2', '1001', 'Officer 2', '01-01-1975', '', 'N', 'N']]));
 
         $this->assertStringContainsString('appears more than once', implode(' ', $this->errorsOf($batch, 2)));
         $this->assertStringContainsString('appears more than once', implode(' ', $this->errorsOf($batch, 3)));
@@ -426,11 +436,11 @@ class WorkingListDeputationImportTest extends TestCase
     {
         $batch = $this->preview($this->rows([
             // B2 officer not marked OUT.
-            6 => ['6', 'E-6', 'E. Away', '01-01-1975', '', 'N', 'N'],
+            6 => ['6', '1006', 'E. Away', '01-01-1975', '', 'N', 'N'],
             // Marked HERE, but nobody of that number or name is in B1.
-            1 => ['1', 'E-1', 'Officer 1', '01-01-1975', '', 'Y', 'N'],
+            1 => ['1', '1001', 'Officer 1', '01-01-1975', '', 'Y', 'N'],
             // The B1 officer marked OUT: the wrong side.
-            7 => ['7', 'OD-77', 'D. Visitor', '01-01-1976', '', 'N', 'Y'],
+            7 => ['7', '677', 'D. Visitor', '01-01-1976', '', 'N', 'Y'],
         ]));
 
         $this->assertStringContainsString(__('vacancymaster.proposal.working_list.match.not_marked', ['side' => 'B2', 'name' => 'E. Away', 'column' => 'OUT ON DEPUTATION']), implode(' ', $this->errorsOf($batch, 7)));
@@ -441,7 +451,7 @@ class WorkingListDeputationImportTest extends TestCase
     public function test_the_same_officer_twice_is_refused_and_a_b1_officer_left_out_blocks_the_reconciliation(): void
     {
         // D. Visitor on two rows, under two numbers: the second is refused.
-        $batch = $this->preview([...$this->rows(), ['8', 'OD-78', 'D. Visitor', '01-01-1976', '', 'Y', 'N']]);
+        $batch = $this->preview([...$this->rows(), ['8', '678', 'D. Visitor', '01-01-1976', '', 'Y', 'N']]);
         $this->assertStringContainsString(__('vacancymaster.proposal.working_list.match.twice', ['side' => 'B1', 'name' => 'Shri D. Visitor']), implode(' ', $this->errorsOf($batch, 9)));
 
         // A list without the B1 officer: imported, but it does not reconcile, and says who is missing.
@@ -466,17 +476,17 @@ class WorkingListDeputationImportTest extends TestCase
      */
     public function test_c_officers_must_be_on_the_list_as_ordinary_rows(): void
     {
-        $batch = $this->preview($this->rows([5 => ['5', 'E-5', 'Officer 5', '01-01-1975', '', 'N', 'Y']]));
+        $batch = $this->preview($this->rows([5 => ['5', '1005', 'Officer 5', '01-01-1975', '', 'N', 'Y']]));
         $this->assertStringContainsString(__('vacancymaster.proposal.working_list.match.c_marked', ['name' => 'Officer 5']), implode(' ', $this->errorsOf($batch, 6)));
 
-        // E-5 replaced by someone the record does not name: imported, but E-5 is missing.
-        $batch = $this->preview($this->rows([5 => ['5', 'E-55', 'Officer 55', '01-01-1975', '', 'N', 'N']]));
+        // 1005 replaced by someone the record does not name: imported, but 1005 is missing.
+        $batch = $this->preview($this->rows([5 => ['5', '10055', 'Officer 55', '01-01-1975', '', 'N', 'N']]));
         $this->assertSame(0, (int) $batch->rejected_count);
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))->assertSessionHasNoErrors();
 
         $reconciliation = app(ProposalVacancyPosition::class)->reconcile($this->proposal->refresh());
         $this->assertFalse($reconciliation['matches']);
-        $this->assertSame([['kind' => 'C', 'name' => 'Officer 5 (E-5)']], $reconciliation['missing']);
+        $this->assertSame([['kind' => 'C', 'name' => 'Officer 5 (1005)']], $reconciliation['missing']);
     }
 
     public function test_the_b1_and_b2_eligibility_rules_are_the_records_and_unchanged(): void

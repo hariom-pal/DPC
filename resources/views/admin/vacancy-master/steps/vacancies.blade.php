@@ -200,7 +200,7 @@
                              Officers List by number before name. --}}
                         <div class="col-md-3">
                             <label class="form-label small" for="{{ $card['id'] }}_employee_number">{{ __('vacancymaster.entries.employee_number') }}</label>
-                            <input type="text" maxlength="60" class="form-control form-control-sm @if ($err($kind, 'employee_number')) is-invalid @endif" id="{{ $card['id'] }}_employee_number" name="employee_number" value="{{ $val($kind, 'employee_number') }}" required
+                            <input type="text" maxlength="60" class="form-control form-control-sm @if ($err($kind, 'employee_number')) is-invalid @endif" id="{{ $card['id'] }}_employee_number" name="employee_number" value="{{ $val($kind, 'employee_number') }}" required inputmode="numeric" data-employee-code
                                    data-employee-lookup="{{ route('vacancy-management.employee') }}">
                             <div class="form-text small d-none" data-employee-found>{{ __('vacancymaster.entries.employee_found') }}</div>
                             @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'employee_number']) @endif

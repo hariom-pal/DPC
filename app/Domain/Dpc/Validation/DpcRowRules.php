@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Dpc\Validation;
 
 use App\Domain\Dpc\Models\DpcWorkingOfficer;
+use App\Support\Validation\EmployeeCode;
 use Illuminate\Validation\Rule;
 
 /**
@@ -81,9 +82,12 @@ final class DpcRowRules
     /**
      * Working officer on the target post (PPT S16).
      *
+     * @param  iterable<mixed>  $keptEmployeeCodes  Employee Codes already stored on the
+     *                                              list being saved again: accepted
+     *                                              unchanged (item 7, EmployeeCode)
      * @return array<string, array<int, mixed>>
      */
-    public static function workingOfficer(): array
+    public static function workingOfficer(iterable $keptEmployeeCodes = []): array
     {
         return array_merge(
             ['sn' => ['required', 'integer', 'min:1']],
@@ -122,7 +126,7 @@ final class DpcRowRules
              | vacant post is either a mistake or a fiction, and the chart is
              | evidence.
              */
-            self::optional(self::employeeSnapshot()),
+            self::optional(self::employeeSnapshot($keptEmployeeCodes)),
             [
                 'name' => ['required_unless:status,'.DpcWorkingOfficer::STATUS_VACANT, 'prohibited_if:status,'.DpcWorkingOfficer::STATUS_VACANT, 'nullable', 'string', 'max:255'],
                 'dob' => ['required_unless:status,'.DpcWorkingOfficer::STATUS_VACANT, 'prohibited_if:status,'.DpcWorkingOfficer::STATUS_VACANT, 'nullable', 'date', 'before:today'],
@@ -195,15 +199,18 @@ final class DpcRowRules
     /**
      * Feeder-post seniority entry (PPT S17).
      *
+     * @param  iterable<mixed>  $keptEmployeeCodes  Employee Codes already stored on the
+     *                                              list being saved again: accepted
+     *                                              unchanged (item 7, EmployeeCode)
      * @return array<string, array<int, mixed>>
      */
-    public static function seniorityEntry(): array
+    public static function seniorityEntry(iterable $keptEmployeeCodes = []): array
     {
         return array_merge(
             // 32767: the projection renumbers rows through a temporary offset of
             // that size, and the column is a small integer.
             ['seniority_number' => ['required', 'integer', 'min:1', 'max:32767']],
-            self::employeeSnapshot(),
+            self::employeeSnapshot($keptEmployeeCodes),
             [
                 'date_of_posting_on_promotion_to_post' => ['nullable', 'date'],
 
@@ -225,7 +232,7 @@ final class DpcRowRules
                  | records it on the employee's details, where the submission gate
                  | still asks for it while the engine places officers category-wise.
                  */
-                'employee_number' => ['required', 'string', 'max:255'],
+                'employee_number' => ['required', 'string', 'max:255', new EmployeeCode($keptEmployeeCodes)],
                 'date_of_joining_service' => ['required', 'date', 'before:today'],
                 'reservation_category_id' => ['nullable', Rule::exists('reservation_categories', 'id')],
             ],
@@ -236,9 +243,12 @@ final class DpcRowRules
      * Evaluation chart row, scalar fields only (PPT S18). The per-year CR /
      * loyalty / property values are validated by the three methods below.
      *
+     * @param  iterable<mixed>  $keptEmployeeCodes  Employee Codes already stored on the
+     *                                              list being saved again: accepted
+     *                                              unchanged (item 7, EmployeeCode)
      * @return array<string, array<int, mixed>>
      */
-    public static function evaluationRow(): array
+    public static function evaluationRow(iterable $keptEmployeeCodes = []): array
     {
         /*
          * **Identity is accepted but not required here** (business directive,
@@ -260,7 +270,7 @@ final class DpcRowRules
          */
         return array_merge(
             ['sn' => ['required', 'integer', 'min:1']],
-            self::optional(self::employeeSnapshot()),
+            self::optional(self::employeeSnapshot($keptEmployeeCodes)),
             [
                 'date_of_posting_on_promotion_to_post' => ['nullable', 'date'],
                 'tribal_area_service_years' => ['nullable', 'integer', 'min:0', 'max:100'],
@@ -338,12 +348,15 @@ final class DpcRowRules
      * is validated against the live M2 master; nothing else is checked against
      * any employee source, because none exists by design.
      *
+     * @param  iterable<mixed>  $keptEmployeeCodes  Employee Codes already stored on the
+     *                                              list being saved again: accepted
+     *                                              unchanged (item 7, EmployeeCode)
      * @return array<string, array<int, mixed>>
      */
-    private static function employeeSnapshot(): array
+    private static function employeeSnapshot(iterable $keptEmployeeCodes = []): array
     {
         return [
-            'employee_number' => ['nullable', 'string', 'max:255'],
+            'employee_number' => ['nullable', 'string', 'max:255', new EmployeeCode($keptEmployeeCodes)],
             'name' => ['required', 'string', 'max:255'],
             'dob' => ['required', 'date', 'before:today'],
             'qualification' => ['nullable', 'string', 'max:255'],

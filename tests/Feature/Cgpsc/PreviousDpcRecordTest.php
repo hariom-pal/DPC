@@ -71,7 +71,7 @@ class PreviousDpcRecordTest extends TestCase
             'order_number' => 'F-2/2022/PROMO',
             'order_date' => '2022-12-01',
             'eligible_count' => 12,
-            'promoted_officers' => "E-11, Shri A. Verma\nSmt. B. Sahu",
+            'promoted_officers' => "10011, Shri A. Verma\nSmt. B. Sahu",
             'minutes' => $this->pdf('minutes.pdf'),
         ], $overrides));
     }
@@ -84,7 +84,7 @@ class PreviousDpcRecordTest extends TestCase
 
         $record = PreviousDpcRecord::query()->sole();
         $this->assertSame([
-            ['employee_number' => 'E-11', 'name' => 'Shri A. Verma'],
+            ['employee_number' => '10011', 'name' => 'Shri A. Verma'],
             ['employee_number' => null, 'name' => 'Smt. B. Sahu'],
         ], $record->promoted_officers);
         $this->assertTrue($record->hasFile('minutes'));

@@ -348,10 +348,10 @@ class FreshInstallToPromotionOrderTest extends TestCase
             // in 2026 (among the 6 working); B2 — one of ours away since March 2026, under a
             // year by 31 December, so not counted; C — none.
             $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), [
-                'kind' => 'deputation_in', 'officer_name' => 'Shri D. Deputationist', 'employee_number' => 'PHE/W/6', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0',
+                'kind' => 'deputation_in', 'officer_name' => 'Shri D. Deputationist', 'employee_number' => '506', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0',
             ]));
             $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), [
-                'kind' => 'deputation', 'officer_name' => 'Smt. E. Away', 'employee_number' => 'PHE/W/5', 'deputation_from' => '2026-03-01', 'promotion_made' => '0',
+                'kind' => 'deputation', 'officer_name' => 'Smt. E. Away', 'employee_number' => '505', 'deputation_from' => '2026-03-01', 'promotion_made' => '0',
             ]));
 
             $this->assertSame('draft', VacancyPosition::query()->sole()->status->value, 'Prepared, not finalized: it goes to the AH with the Pre-DPC (2026-11-19).');
@@ -396,7 +396,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 $name = match ($sn) {
                     5 => 'E. Away', 6 => 'D. Deputationist (PHE)', default => 'Working Officer '.$sn
                 };
-                $working .= implode(',', [$sn, 'PHE/W/'.$sn, $name, '01-01-1975', '', $sn === 1 ? 'officer1@example.gov.in' : '', $sn === 6 ? 'Y' : 'N', $sn === 5 ? 'Y' : 'N'])."\n";
+                $working .= implode(',', [$sn, '50'.$sn, $name, '01-01-1975', '', $sn === 1 ? 'officer1@example.gov.in' : '', $sn === 6 ? 'Y' : 'N', $sn === 5 ? 'Y' : 'N'])."\n";
             }
 
             foreach ([['currently_working_us', 'working.csv', [], $working], ['final_seniority_list_us', 'seniority_list_10_officers.csv', ['seniority_list_as_on' => '2025-04-01'], null]] as [$template, $name, $extra, $contents]) {

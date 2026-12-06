@@ -240,6 +240,8 @@
 <script src="@versioned('js/date-input.js')" defer></script>
 {{-- A mandatory field left empty says so at once (CGPSC correction list, item 13). --}}
 <script src="@versioned('js/required-fields.js')" defer></script>
+{{-- An Employee Code is digits only (CGPSC correction list, item 7). --}}
+<script src="@versioned('js/employee-code.js')" defer></script>
 @include('partials.chatbot')
 @stack('scripts')
 </body>

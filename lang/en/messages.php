@@ -105,6 +105,8 @@ return [
         'qualification_in_use' => '":name" is required by :count recruitment-rule feeder(s) and was not deleted. Set its status to Inactive instead — that removes it from the dropdown without altering the rules that already cite it.',
     ],
     'errors' => [
+        'employee_code_digits' => 'Employee Code must contain digits 0–9 only: no letters, spaces, hyphens or decimal points.',
+        'employee_code_digits_line' => 'Line :line: Employee Code ":code" must contain digits 0–9 only: no letters, spaces, hyphens or decimal points.',
         'nothing_to_calculate' => 'This proposal has no evaluation chart entries, so there is nothing to calculate.',
         'result_not_approved' => 'The result is not approved: there is no final calculation to make its documents from.',
         'section_can_no_longer_edited' => 'This section can no longer be edited — the proposal is not in Draft/Returned status.',

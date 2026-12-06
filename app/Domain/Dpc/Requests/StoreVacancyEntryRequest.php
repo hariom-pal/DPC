@@ -8,6 +8,7 @@ use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\VacancyEntryKind;
 use App\Domain\Dpc\Enums\VacancyReason;
 use App\Domain\Dpc\Services\VacancyMasterService;
+use App\Support\Validation\EmployeeCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -38,8 +39,9 @@ class StoreVacancyEntryRequest extends FormRequest
         return [
             'kind' => ['required', Rule::in([VacancyEntryKind::DeputationIn->value, VacancyEntryKind::Deputation->value, VacancyEntryKind::Anticipated->value])],
             'officer_name' => ['required', 'string', 'max:255'],
-            // Every officer with an Employee ID (2026-11-02).
-            'employee_number' => ['required', 'string', 'max:60'],
+            // Every officer with an Employee ID (2026-11-02), digits only (CGPSC
+            // correction list, item 7, 2026-12-06). An entry is only ever added here.
+            'employee_number' => ['required', 'string', 'max:60', new EmployeeCode],
             'deputation_from' => [Rule::requiredIf(fn (): bool => $kindIs(VacancyEntryKind::DeputationIn)() || $kindIs(VacancyEntryKind::Deputation)()), 'nullable', 'date'],
             // Optional (2026-11-02): without it the deputation continues and is not counted.
             'deputation_to' => ['nullable', 'date'],

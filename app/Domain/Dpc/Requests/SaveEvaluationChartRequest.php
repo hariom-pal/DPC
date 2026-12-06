@@ -42,7 +42,7 @@ class SaveEvaluationChartRequest extends FormRequest
     {
         return array_merge(
             ['rows' => ['array', 'max:'.(int) config('dpc.limits.evaluation_rows')]],
-            DpcRowRules::prefix('rows.*.', DpcRowRules::evaluationRow()),
+            DpcRowRules::prefix('rows.*.', DpcRowRules::evaluationRow($this->storedEmployeeCodes())),
             ['rows.*.cr_grades' => ['array', 'max:'.(int) config('dpc.evaluation.max_cr_years')]],
             DpcRowRules::prefix('rows.*.cr_grades.*.', DpcRowRules::evaluationCrGrade()),
             ['rows.*.loyalty_flags' => ['array']],
@@ -120,5 +120,26 @@ class SaveEvaluationChartRequest extends FormRequest
         foreach (app(EvaluationCandidateService::class)->violationsFor($proposal, $rows) as $violation) {
             $validator->errors()->add('rows', $violation);
         }
+    }
+
+    /**
+     * The Employee Codes this list already holds. Saved again unchanged they are
+     * accepted even if not digits only (CGPSC correction list, item 7, 2026-12-06):
+     * a list saved for an unrelated correction is not refused for an old code.
+     * The evaluation chart carries the Seniority List's codes, so those count too.
+     *
+     * @return list<string>
+     */
+    private function storedEmployeeCodes(): array
+    {
+        $proposal = $this->route('dpcProposal');
+
+        if (! $proposal instanceof DpcProposal) {
+            return [];
+        }
+
+        return $proposal->evaluationRows()->whereNotNull('employee_number')->pluck('employee_number')
+            ->merge($proposal->seniorityEntries()->whereNotNull('employee_number')->pluck('employee_number'))
+            ->map(fn (mixed $code): string => (string) $code)->values()->all();
     }
 }

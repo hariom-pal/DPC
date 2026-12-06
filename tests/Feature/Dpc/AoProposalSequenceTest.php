@@ -124,7 +124,7 @@ class AoProposalSequenceTest extends TestCase
 
         foreach (['promotion' => $promotion, 'direct' => $direct, 'deputation' => $deputation] as $source => $count) {
             for ($i = 0; $i < $count; $i++) {
-                $rows[] = [(string) count($rows), 'working', $source, 'W-'.count($rows), 'Officer '.count($rows), '01-01-1975', 'UR'];
+                $rows[] = [(string) count($rows), 'working', $source, '7'.count($rows), 'Officer '.count($rows), '01-01-1975', 'UR'];
             }
         }
 
@@ -181,8 +181,8 @@ class AoProposalSequenceTest extends TestCase
         $this->uploadWorkingList(6, 1, 0, 3);
 
         app(DpcProposalService::class)->saveSeniorityEntries($this->proposal->refresh(), [
-            ['seniority_number' => 1, 'employee_number' => 'E-1', 'name' => 'Officer One', 'dob' => '1970-03-20', 'date_of_joining_service' => '1995-07-01', 'promotion_from_post' => $this->from->name],
-            ['seniority_number' => 2, 'employee_number' => 'E-2', 'name' => 'Officer Two', 'dob' => '1971-03-20', 'date_of_joining_service' => '1996-07-01', 'promotion_from_post' => $this->from->name],
+            ['seniority_number' => 1, 'employee_number' => '1001', 'name' => 'Officer One', 'dob' => '1970-03-20', 'date_of_joining_service' => '1995-07-01', 'promotion_from_post' => $this->from->name],
+            ['seniority_number' => 2, 'employee_number' => '1002', 'name' => 'Officer Two', 'dob' => '1971-03-20', 'date_of_joining_service' => '1996-07-01', 'promotion_from_post' => $this->from->name],
         ], $this->ao, $this->proposal->seniorityReferenceDate());
 
         return $this->proposal->evaluationRows()->where('sn', 1)->sole();

@@ -21,6 +21,7 @@ use App\Enums\OtpPurpose;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Support\OfficialEmail;
+use App\Support\Validation\EmployeeCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -208,8 +209,9 @@ class DepartmentOfficerController extends Controller
         $digits = 'digits:'.(int) config('dpc.otp.length');
 
         $data = $this->validated($request, $this->contactRules() + [
-            // An AO's or AH's Employee ID too (2026-11-04); one account per ID.
-            'employee_number' => ['required', 'string', 'max:60', Rule::unique('users', 'employee_number')->withoutTrashed()],
+            // An AO's or AH's Employee ID too (2026-11-04); one account per ID. Digits
+            // only (CGPSC correction list, item 7, 2026-12-06).
+            'employee_number' => ['required', 'string', 'max:60', new EmployeeCode, Rule::unique('users', 'employee_number')->withoutTrashed()],
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:M,F'],
             'date_of_birth' => ['required', 'date', 'before:today', 'after:1940-01-01'],

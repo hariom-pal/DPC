@@ -83,7 +83,7 @@ class DpcSeniorityListTest extends TestCase
     {
         return array_merge([
             'seniority_number' => $sn,
-            'employee_number' => "EMP-{$sn}",
+            'employee_number' => "200{$sn}",
             'name' => "US{$sn}",
             'dob' => '1964-03-20',
             'qualification' => '11th',
@@ -164,7 +164,7 @@ class DpcSeniorityListTest extends TestCase
 
         $entry = $this->proposal->seniorityEntries()->firstOrFail();
 
-        $this->assertSame('EMP-1', $entry->employee_number);
+        $this->assertSame('2001', $entry->employee_number);
         $this->assertSame('11th', $entry->qualification);
         $this->assertSame('Under Secretary', $entry->promotion_to_post);
         $this->assertSame('Under Secretary', $entry->promotion_from_post);
@@ -184,7 +184,7 @@ class DpcSeniorityListTest extends TestCase
         $this->proposal->refresh();
         $this->assertSame(2, $this->proposal->seniorityEntries()->count());
         $first = $this->proposal->seniorityEntries()->where('seniority_number', 1)->firstOrFail();
-        $this->assertSame('EMP-1', $first->employee_number);
+        $this->assertSame('2001', $first->employee_number);
         $this->assertSame('Under Secretary', $first->promotion_from_post);
     }
 
