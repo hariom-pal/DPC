@@ -424,11 +424,11 @@ class ClassMasterRuleCalculationTest extends TestCase
 
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
-        // 7 + 9 + 5 + 0 + 7 = 28 (घ scores 0 since 2026-12-06), and a bonus of 2 for 2021 and 2023 only.
-        $this->assertSame(28, $score['base_total']);
+        // 7 + 9 + 5 + 1 + 7 = 29, and a bonus of 2 for 2021 and 2023 only.
+        $this->assertSame(29, $score['base_total']);
         $this->assertEqualsCanonicalizing([2021, 2023], $score['tribal_bonus_years']);
         $this->assertSame(4, $score['tribal_area_bonus']);
-        $this->assertSame(32, $score['total']);
+        $this->assertSame(33, $score['total']);
     }
 
     public function test_the_tribal_bonus_is_added_year_by_year_where_posting_and_grade_both_qualify(): void
@@ -491,14 +491,14 @@ class ClassMasterRuleCalculationTest extends TestCase
 
     public function test_the_tribal_bonus_is_given_only_at_the_grades_the_rule_lists(): void
     {
-        // Bonus at क (7) and घ (0 since 2026-12-06) only; क+ (9) and ख (5) earn none (2026-11-01).
-        $this->rule(total: 31)->forceFill(['tribal_bonus_grades' => [7, 0]])->save();
+        // Bonus at क (7) and घ (1) only; क+ (9) and ख (5) earn none (2026-11-01).
+        $this->rule(total: 31)->forceFill(['tribal_bonus_grades' => [7, 1]])->save();
         $this->chart([$this->officer(1, [2021 => 'क', 2022 => 'क+', 2023 => 'ख', 2024 => 'घ', 2025 => 'क'], [2021, 2022, 2023, 2024])]);
 
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
         $this->assertEqualsCanonicalizing([2021, 2024], $score['tribal_bonus_years']);
-        $this->assertSame(32, $score['total']);
+        $this->assertSame(33, $score['total']);
     }
 
     public function test_without_the_setting_every_tribal_year_earns_the_bonus(): void
@@ -509,7 +509,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $score = $this->resultFor($this->calculate(), 1)->score_breakdown;
 
         $this->assertEqualsCanonicalizing([2021, 2022, 2023, 2024], $score['tribal_bonus_years']);
-        $this->assertSame(36, $score['total'], 'घ scores 0 since 2026-12-06.');
+        $this->assertSame(37, $score['total']);
     }
 
     /**
@@ -674,6 +674,70 @@ class ClassMasterRuleCalculationTest extends TestCase
         $this->assertSame('waiting', $this->resultFor($run, 3)->list_type->value);
     }
 
+    /**
+     * A new value for grade घ is entered by the Administrator with its own effective
+     * date (Admin → Eligible CR Grades), never by rewriting the old one (CGPSC
+     * correction list, item 8, 2026-12-06). The date here is a test fixture: the
+     * real one waits for the CGPSC's order.
+     */
+    private function enterGhaValue(int $value, string $effectiveFrom): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::Admin->value);
+
+        $this->actingAs($admin)->post(route('admin.cr-grades.store'), [
+            'value' => (string) $value, 'grade_code' => 'घ', 'effective_from' => $effectiveFrom, 'remarks' => 'घ',
+        ])->assertSessionHasNoErrors();
+    }
+
+    /** One घ year among five: 7 + 9 + 5 + घ + 7. */
+    private function officerWithOneGha(): array
+    {
+        return $this->officer(1, [2021 => 'क', 2022 => 'क+', 2023 => 'ख', 2024 => 'घ', 2025 => 'क']);
+    }
+
+    public function test_an_older_dpc_year_recalculated_after_a_later_gha_value_keeps_the_old_points(): void
+    {
+        $this->rule(total: 25);
+        $this->chart([$this->officerWithOneGha()]);
+
+        $before = $this->calculate();
+        $this->assertSame(29, $this->resultFor($before, 1)->verdict['achieved_score'], '7 + 9 + 5 + 1 + 7');
+
+        // घ = 0 from a date after this DPC year's 1 January.
+        $this->enterGhaValue(0, '2027-01-01');
+
+        // The DPC of 2026, calculated again, still scores घ at 1.
+        $again = $this->calculate();
+        $this->assertSame(29, $this->resultFor($again, 1)->verdict['achieved_score']);
+        $this->assertSame(1, $again->configuration_snapshot['cr_grade_marks']['घ']);
+    }
+
+    public function test_a_gha_value_in_force_for_the_dpc_year_scores_it_and_leaves_earlier_runs_as_they_were(): void
+    {
+        $this->rule(total: 25);
+        $this->chart([$this->officerWithOneGha()]);
+
+        $earlier = $this->calculate();
+        $earlierResult = $this->resultFor($earlier, 1);
+        $this->assertSame(29, $earlierResult->verdict['achieved_score']);
+
+        // घ = 0 in force on 1 January of the DPC year.
+        $this->enterGhaValue(0, '2026-01-01');
+
+        $later = $this->calculate();
+        $this->assertSame(28, $this->resultFor($later, 1)->verdict['achieved_score'], '7 + 9 + 5 + 0 + 7');
+        $this->assertSame(0, $later->configuration_snapshot['cr_grade_marks']['घ']);
+
+        // The run already made — the one a result is approved on — is untouched: its
+        // scores, its verdict and the grade points it was calculated under.
+        $kept = $earlier->fresh();
+        $this->assertSame(1, $kept->configuration_snapshot['cr_grade_marks']['घ']);
+        $this->assertSame(1, RuleSet::fromSnapshot($kept->configuration_snapshot)->crGradeMarks['घ']);
+        $this->assertSame($earlierResult->verdict, $this->resultFor($kept, 1)->verdict);
+        $this->assertSame($earlierResult->score_breakdown, $this->resultFor($kept, 1)->score_breakdown);
+    }
+
     public function test_the_run_keeps_the_rule_it_was_calculated_under(): void
     {
         $rule = $this->rule(total: 31);
@@ -683,7 +747,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $snapshot = $run->configuration_snapshot;
 
         $this->assertSame($rule->id, $snapshot['class_rule']['rule_id']);
-        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 0], $snapshot['cr_grade_marks']);
+        $this->assertSame(['क+' => 9, 'क' => 7, 'ख' => 5, 'ग' => 3, 'घ' => 1], $snapshot['cr_grade_marks']);
 
         // The rule changing afterwards changes nothing already calculated.
         $rule->forceFill(['qualifying_total' => 99])->save();
@@ -691,7 +755,7 @@ class ClassMasterRuleCalculationTest extends TestCase
         $this->assertSame(31, $rebuilt->classRule['qualifying_total']);
         $this->assertSame(5, $rebuilt->minimumFor(2025));
         $this->assertSame([2025], $rebuilt->mandatoryCrYears());
-        $this->assertSame(['year', true, 9, 0], [
+        $this->assertSame(['year', true, 9, 1], [
             $rebuilt->classRule['tribal_bonus_basis'], $rebuilt->classRule['tribal_bonus_skips_extremes'],
             $rebuilt->classRule['highest_points'], $rebuilt->classRule['lowest_points'],
         ]);

@@ -1288,7 +1288,7 @@ class EmployeeDetailsTest extends TestCase
             ->assertOk()
             ->assertSee('क+ (9)')
             ->assertSee('क (7)')
-            ->assertSee('घ (0)'); // घ scores 0 since 2026-12-06 (CGPSC correction list, item 8)
+            ->assertSee('घ (1)');
     }
 
     public function test_points_are_those_in_force_on_1_january_of_the_dpc_year(): void
