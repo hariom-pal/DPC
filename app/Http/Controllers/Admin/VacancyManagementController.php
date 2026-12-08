@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\VacancyPositionStatus;
 use App\Domain\Dpc\Models\VacancyPosition;
@@ -37,9 +38,10 @@ class VacancyManagementController extends Controller
 
     public function index(Request $request): View
     {
-        $own = $this->ownDepartmentId($request);
-        // A department's officers see their own department only.
-        $departmentId = $own;
+        // The departments the user may see (2026-12-08): the Department Admin's own;
+        // for an AO or AH, those they are allotted in.
+        $own = $this->departmentIds($request);
+        $departmentId = in_array($request->integer('department_id'), $own, true) ? $request->integer('department_id') : $own[0];
         $year = $request->integer('year') ?: null;
         $status = $request->string('status')->toString();
         $search = trim($request->string('q')->toString());
@@ -94,8 +96,9 @@ class VacancyManagementController extends Controller
         ]);
 
         $department = Department::query()->findOrFail($validated['department_id']);
-        $own = $this->ownDepartmentId($request);
-        abort_if($own !== $department->id, 403);
+        if (! in_array($department->id, $this->departmentIds($request), true)) {
+            abort(403);
+        }
         $mappings = DepartmentPost::query()
             ->where('department_id', $department->id)
             ->where('name', $validated['post'])
@@ -112,8 +115,9 @@ class VacancyManagementController extends Controller
     }
 
     /**
-     * The officer of the employee database with this Employee ID, in the user's own
-     * department (UAT, 2026-11-02) — so a form fills the officer's details in from the
+     * The officer of the employee database with this Employee ID, in the department
+     * asked for — one the user may see (UAT, 2026-11-02; the department of the DPC
+     * being filled in since 2026-12-08, as an AO may be allotted in several) — so a form fills the officer's details in from the
      * Employee ID (Vacancy Management, Working Officers and Seniority List rows).
      */
     public function employee(Request $request): JsonResponse
@@ -124,8 +128,14 @@ class VacancyManagementController extends Controller
             return response()->json(['found' => false]);
         }
 
+        $departments = $this->departmentIds($request);
+        $departmentId = $request->filled('department') ? $request->integer('department') : $departments[0];
+        if (! in_array($departmentId, $departments, true)) {
+            abort(403);
+        }
+
         $employee = Employee::query()
-            ->where('department_id', $this->ownDepartmentId($request))
+            ->where('department_id', $departmentId)
             ->whereRaw("UPPER(REPLACE(employee_number, ' ', '')) = ?", [$number])
             ->first();
 
@@ -148,14 +158,24 @@ class VacancyManagementController extends Controller
     }
 
     /**
-     * A department's officer sees only their own department.
+     * The departments the user may see: the Department Admin's own, and for an AO
+     * or AH every department they are allotted in now (2026-12-08: an officer is
+     * posted to no department). None at all is refused.
+     *
+     * @return non-empty-list<int>
      */
-    private function ownDepartmentId(Request $request): int
+    private function departmentIds(Request $request): array
     {
-        $id = $request->user()?->department_id;
-        abort_if($id === null, 403);
+        $user = $request->user();
+        abort_if($user === null, 403);
 
-        return (int) $id;
+        $ids = $user->hasRole(Role::DepartmentAdmin->value)
+            ? ($user->department_id === null ? [] : [(int) $user->department_id])
+            : app(ProposalAllotmentService::class)->actingDepartmentIdsOf($user);
+
+        abort_if($ids === [], 403);
+
+        return $ids;
     }
 
     /**
@@ -167,7 +187,8 @@ class VacancyManagementController extends Controller
             'recordsRoute' => 'vacancy-records',
             'management' => 'vacancy-management',
             'layout' => 'layouts.app',
-            'canManage' => $request->user()?->hasRole(Role::AuthorizedOfficer->value) ?? false,
+            // The Department Admin keeps the records (2026-12-08); the AO and AH read.
+            'canManage' => $request->user()?->hasRole(Role::DepartmentAdmin->value) ?? false,
         ];
     }
 

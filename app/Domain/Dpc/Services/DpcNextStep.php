@@ -12,6 +12,7 @@ use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\PromotionOrder\Models\DpcPromotionOrder;
+use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Enums\Role;
 
 /**
@@ -94,15 +95,21 @@ class DpcNextStep
     {
         $isAo = $this->allotments->isAllotted($user, $preDpc, Role::AuthorizedOfficer);
         $isAh = $this->allotments->isAllotted($user, $preDpc, Role::AdministrativeHead);
+        $isDa = $user !== null && app(DepartmentUserAuthority::class)->isDepartmentAdmin($user)
+            && (int) $user->department_id === (int) $preDpc->department_id;
         $step = fn (string $key, ?string $target = null): array => ['text' => (string) __('dpc.next_step.pre_dpc.'.$key), 'target' => $target];
 
-        if ((! $isAo && ! $isAh) || $preDpc->status === PreDpcStatus::Cancelled) {
+        if ((! $isAo && ! $isAh && ! $isDa) || $preDpc->status === PreDpcStatus::Cancelled) {
             return null;
         }
 
+        // The Department Admin prepares and sends; the AO accepts or sends back; the
+        // AH has no step on a Pre-DPC (business decision, 2026-12-08).
         return match ($preDpc->status) {
-            PreDpcStatus::Draft, PreDpcStatus::Returned => $isAo ? $step('submit', 'pre-dpc-declaration') : $step('with_ao'),
-            PreDpcStatus::Submitted => $isAh ? $step('approve', 'pre-dpc-approve') : $step('with_ah'),
+            PreDpcStatus::Draft, PreDpcStatus::Returned => $isDa ? $step('send', 'pre-dpc-declaration') : $step('with_da'),
+            PreDpcStatus::Submitted => $isAo
+                ? ($preDpc->wasSentByDepartmentAdmin() ? $step('accept', 'pre-dpc-approve') : $step('send_back_only', 'pre-dpc-return'))
+                : $step('with_ao_accept'),
             default => DpcProposal::query()->where('pre_dpc_proposal_id', $preDpc->id)->exists()
                 ? null
                 : ($isAo ? $step('create_dpc') : $step('with_ao_dpc')),

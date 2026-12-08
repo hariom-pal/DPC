@@ -1,13 +1,13 @@
-{{-- The AO and AH pickers (2026-10-28, reworked 2026-10-29). As the e-mail is typed
-     the department's own officers and released officers are suggested; a chosen
-     officer's details fill the same form a new officer is added with — name, date of
-     birth, gender and e-mail read-only, the mobile changeable by OTP. An e-mail
-     nobody has opens that form empty, in the Department Admin's department.
+{{-- The AO and AH pickers (2026-10-28, reworked 2026-10-29 and 2026-12-08). As the
+     e-mail is typed every officer on the portal is suggested — an officer belongs to
+     no department; a chosen officer's details fill the same form a new officer is
+     added with — name, date of birth, gender and e-mail read-only, the mobile
+     changeable by OTP. An e-mail nobody has opens that form empty: the officer is
+     added with personal details and post only, no role and no department.
      Expects $current (the current allotment, or null) and $department. --}}
 @foreach (['ao' => [$current?->ao, __('allotments.column.ao')], 'ah' => [$current?->ah, __('allotments.column.ah')]] as $slot => [$officer, $label])
     <div class="col-md-6">
         <div class="border rounded p-3 h-100 officer-picker" data-slot="{{ $slot }}"
-             data-role="{{ $slot === 'ao' ? \App\Enums\Role::AuthorizedOfficer->value : \App\Enums\Role::AdministrativeHead->value }}"
              data-search-url="{{ route('department.officers.search') }}"
              data-lookup-url="{{ route('department.officers.lookup') }}"
              data-otp-url="{{ route('department.officers.otp') }}"
@@ -20,7 +20,6 @@
              data-msg-searching="{{ __('allotments.picker.searching') }}"
              data-msg-error="{{ __('allotments.picker.error') }}"
              data-msg-selected="{{ __('allotments.picker.selected') }}"
-             data-msg-released="{{ __('allotments.picker.released_badge') }}"
              data-msg-password="{{ __('allotments.picker.password') }}"
              data-msg-add-first="{{ __('allotments.picker.add_first') }}">
             <h2 class="h6">{{ $label }}</h2>

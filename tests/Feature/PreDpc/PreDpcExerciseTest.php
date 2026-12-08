@@ -42,6 +42,9 @@ class PreDpcExerciseTest extends TestCase
 
     private User $ah;
 
+    /** The Department Admin, who builds and sends the Pre-DPC (2026-12-08). */
+    private User $da;
+
     private DepartmentPost $fromPost;
 
     private DepartmentPost $toPost;
@@ -59,6 +62,7 @@ class PreDpcExerciseTest extends TestCase
         $this->department = Department::query()->create(['code' => 'HED', 'name' => 'Higher Education Department', 'status' => 'active']);
         $this->ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
+        $this->da = $this->departmentAdminOf((int) $this->department->id);
 
         $scale = PayScale::query()->create(['code' => 'L12', 'label' => 'Level-12', 'minimum_pay' => 78800, 'status' => MasterStatus::Active->value]);
         $this->topScale = $scale;
@@ -115,7 +119,7 @@ class PreDpcExerciseTest extends TestCase
             'promotion_from_post_id' => $this->fromPost->id,
             'promotion_percentage' => 100,
             'min_experience_years' => 5,
-            'experience_unit' => 'years',
+            'cr_years' => 5, 'qualifying_total' => 25,
             'qualification_ids' => $this->qualificationIds(),
         ], $overrides);
     }
@@ -128,8 +132,8 @@ class PreDpcExerciseTest extends TestCase
         $this->storePreDpc($this->ao, $this->payload($overrides))->assertRedirect();
         $proposal = PreDpcProposal::query()->latest('id')->firstOrFail();
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         return $proposal->refresh();
     }
@@ -219,11 +223,11 @@ class PreDpcExerciseTest extends TestCase
         $first = $this->approved();
         $this->assertTrue($first->isActive());
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.amend', $first));
+        $this->actingAs($this->da)->post(route('pre-dpc.amend', $first));
         $amendment = PreDpcProposal::query()->latest('id')->firstOrFail();
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $amendment), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $amendment));
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $amendment), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $amendment));
 
         $first->refresh();
         $amendment->refresh();
@@ -363,7 +367,7 @@ class PreDpcExerciseTest extends TestCase
             ->get('errors');
 
         $noPost = $this->payload(['promotion_sources' => [
-            ['promotion_percentage' => 100, 'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds()],
+            ['promotion_percentage' => 100, 'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds()],
         ]]);
 
         $this->assertSame(
@@ -493,7 +497,7 @@ class PreDpcExerciseTest extends TestCase
         ]))->assertSessionHasNoErrors();
         $this->assertSame(1, PreDpcProposal::query()->count());
 
-        $this->actingAs($this->ao)->put(route('pre-dpc.update', PreDpcProposal::query()->sole()), $this->payload([
+        $this->actingAs($this->da)->put(route('pre-dpc.update', PreDpcProposal::query()->sole()), $this->payload([
             'direct_recruitment_pct' => '33.33',
             'promotion_recruitment_pct' => '66.67',
         ]))->assertSessionHasErrors(['direct_recruitment_pct', 'promotion_recruitment_pct']);

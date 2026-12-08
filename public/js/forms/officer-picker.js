@@ -1,6 +1,6 @@
 // The AO / AH picker on the allotment screens (2026-10-28, reworked 2026-10-29).
-// As the e-mail is typed, the department's own officers and released officers are
-// suggested. A chosen officer fills the details form read-only, except the mobile,
+// As the e-mail is typed, every officer on the portal is suggested (2026-12-08: an
+// officer belongs to no department). A chosen officer fills the details form read-only, except the mobile,
 // which changes only after an OTP to the new number, and the post (2026-10-30). An e-mail nobody has opens
 // the same form empty, to add the officer after the e-mail and mobile OTPs.
 (function () {
@@ -92,6 +92,11 @@
             fields.name.readOnly = existing;
             fields.dob.readOnly = existing;
             fields.gender.disabled = existing;
+            // The mobile and the post of a chosen officer change only for the Department
+            // Admin of a department the officer is the AO or AH in now (2026-12-08).
+            var locked = existing && !officer.editable;
+            fields.mobile.readOnly = locked;
+            fields.designation.disabled = locked;
         }
 
         function choose(officer) {
@@ -102,14 +107,8 @@
             badge.className = 'badge text-bg-success me-1';
             badge.textContent = data.msgSelected;
             result.appendChild(badge);
-            if (officer.released) {
-                var released = document.createElement('span');
-                released.className = 'badge text-bg-warning me-1';
-                released.textContent = data.msgReleased + (officer.released_from ? ' — ' + officer.released_from : '');
-                result.appendChild(released);
-            }
             result.appendChild(document.createTextNode(
-                officer.name + (officer.designation ? ' — ' + officer.designation : '') + (officer.department ? ' (' + officer.department + ')' : '')
+                officer.name + (officer.designation ? ' — ' + officer.designation : '')
             ));
             email.value = officer.email || email.value;
             hideList();
@@ -152,18 +151,14 @@
                     var strong = document.createElement('strong');
                     strong.textContent = officer.email;
                     item.appendChild(strong);
-                    item.appendChild(document.createTextNode(' — ' + officer.name));
-                    if (officer.released) {
-                        var badge = document.createElement('span');
-                        badge.className = 'badge text-bg-warning ms-1';
-                        badge.textContent = data.msgReleased + (officer.released_from ? ' — ' + officer.released_from : '');
-                        item.appendChild(badge);
-                    }
+                    item.appendChild(document.createTextNode(' — ' + officer.name + (officer.designation ? ', ' + officer.designation : '')));
                     // mousedown, so the choice lands before the e-mail loses focus.
                     item.addEventListener('mousedown', function (event) {
                         event.preventDefault();
-                        text(message, '');
-                        choose(officer);
+                        // A suggestion names the officer only; the details come from
+                        // the exact-e-mail lookup (security review, 2026-12-08).
+                        email.value = officer.email;
+                        find();
                     });
                     list.appendChild(item);
                 });
@@ -294,7 +289,6 @@
             body.gender = fields.gender.value;
             body.date_of_birth = fields.dob.value;
             body.designation_id = fields.designation.value;
-            body.role = data.role;
             body.email_code = get('picker-email-code').value.trim();
             body.mobile_code = get('picker-mobile-code').value.trim();
 

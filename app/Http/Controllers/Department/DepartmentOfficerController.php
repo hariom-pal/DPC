@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Department;
 
-use App\Domain\Allotment\Models\ProposalAllotment;
 use App\Domain\Authentication\Exceptions\OtpDeliveryFailed;
 use App\Domain\Authentication\Exceptions\OtpThrottled;
 use App\Domain\Authentication\Models\User;
@@ -18,7 +17,6 @@ use App\Domain\UserManagement\Services\OfficerPool;
 use App\Domain\UserManagement\Services\UserProvisioningService;
 use App\Enums\OtpChannel;
 use App\Enums\OtpPurpose;
-use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Support\OfficialEmail;
 use App\Support\Validation\EmployeeCode;
@@ -30,13 +28,14 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 /**
- * The AO / AH picker on the allotment screens (2026-10-28, reworked 2026-10-29).
- * As the Department Admin types an e-mail the picker suggests the officers the
- * department may allot — its own and those another department has released
- * ({@see OfficerPool}). A chosen officer's details are shown read-only except the
- * mobile, which may be changed once an OTP proves the new number. An e-mail
- * nobody has is added on the spot — name, mobile, gender, date of birth — in the
- * Department Admin's own department, once the e-mail and mobile OTPs prove both.
+ * The AO / AH picker on the allotment screens (2026-10-28, reworked 2026-10-29
+ * and 2026-12-08). As the Department Admin types an e-mail or a name the picker
+ * suggests every officer on the portal ({@see OfficerPool}): an officer belongs
+ * to no department and may be the AO or AH of many departments' DPCs. A chosen
+ * officer's details are shown read-only except the mobile and the post, which the
+ * Department Admin of a department the officer is in now may change. An e-mail
+ * nobody has is added on the spot — the officer's personal details and post only,
+ * with no role and no department — once the e-mail and mobile OTPs prove both.
  * Answers in JSON for the picker.
  */
 class DepartmentOfficerController extends Controller
@@ -51,12 +50,12 @@ class DepartmentOfficerController extends Controller
     ) {}
 
     /**
-     * Suggestions while the e-mail is typed: the department's own officers and
-     * released officers whose e-mail or name contains what was typed.
+     * Suggestions while the e-mail is typed: officers whose e-mail or name
+     * contains what was typed.
      */
     public function search(Request $request): JsonResponse
     {
-        $admin = $this->admin($request);
+        $this->admin($request);
         $term = mb_strtolower(trim((string) $request->query('q')));
 
         if ($term === '') {
@@ -64,14 +63,22 @@ class DepartmentOfficerController extends Controller
         }
 
         $like = '%'.addcslashes($term, '%_\\').'%';
-        $officers = $this->pool->selectable((int) $admin->department_id)
-            ->with(['designation', 'activeAssignment.department', 'releasedFrom'])
+        $officers = $this->pool->selectable()
+            ->with('designation')
             ->where(fn ($q) => $q->whereRaw('LOWER(email) LIKE ?', [$like])->orWhereRaw('LOWER(name) LIKE ?', [$like]))
             ->orderBy('email')
             ->limit(15)
             ->get();
 
-        return response()->json(['officers' => $officers->map(fn (User $user): array => $this->describe($user))->values()]);
+        // Who the officer is, and nothing about how to reach them (security review,
+        // 2026-12-08): the pool is every officer on the portal, so a suggestion never
+        // carries a mobile, a date of birth or an Employee ID. Choosing one looks it up
+        // by its exact e-mail.
+        return response()->json(['officers' => $officers->map(fn (User $user): array => [
+            'email' => $user->email,
+            'name' => $user->name,
+            'designation' => $user->designation?->name,
+        ])->values()]);
     }
 
     public function lookup(Request $request): JsonResponse
@@ -89,19 +96,12 @@ class DepartmentOfficerController extends Controller
             return response()->json(['found' => false]);
         }
 
-        $commission = array_map(static fn (Role $role): string => $role->value, Role::commission());
-        if (! $user->is_active || array_intersect($user->grantedRoleNames(), $commission) !== []) {
+        // Inactive, a Commission account or a department's own Department Admin account.
+        if (! $this->pool->isSelectable($user)) {
             return response()->json(['found' => false, 'blocked' => true, 'message' => __('allotments.picker.not_selectable')]);
         }
 
-        // Registered in another department and not released by it (2026-10-29).
-        if (! $this->pool->isSelectable($user, (int) $admin->department_id)) {
-            return response()->json(['found' => false, 'blocked' => true, 'message' => __('allotments.picker.other_department', [
-                'department' => $user->department->name ?? __('allotments.picker.another_department'),
-            ])]);
-        }
-
-        return response()->json(['found' => true] + $this->describe($user->load('releasedFrom')));
+        return response()->json(['found' => true] + $this->describe($user, $this->mayEdit($admin, $user)));
     }
 
     /**
@@ -152,7 +152,7 @@ class DepartmentOfficerController extends Controller
         app(ActivityTimelineService::class)->record('officer.mobile_changed', $officer, 'Mobile number changed by the Department Admin.', [], $admin);
         app(SecurityLog::class)->record('officer.mobile_changed', $officer, context: ['had_mobile' => $old === null ? 'no' : 'yes'], actor: $admin);
 
-        return response()->json(['message' => __('allotments.picker.mobile_changed')] + $this->describe($officer->load('releasedFrom')));
+        return response()->json(['message' => __('allotments.picker.mobile_changed')] + $this->describe($officer));
     }
 
     /**
@@ -173,7 +173,7 @@ class DepartmentOfficerController extends Controller
         $officer->forceFill(['designation_id' => (int) $data['designation_id']])->save();
         app(ActivityTimelineService::class)->record('officer.post_changed', $officer, 'Post changed by the Department Admin.', ['from' => $old, 'to' => $officer->designation_id], $admin);
 
-        return response()->json(['message' => __('allotments.picker.post_changed')] + $this->describe($officer->load(['releasedFrom', 'designation'])));
+        return response()->json(['message' => __('allotments.picker.post_changed')] + $this->describe($officer->load('designation')));
     }
 
     /**
@@ -199,9 +199,10 @@ class DepartmentOfficerController extends Controller
     }
 
     /**
-     * Add the officer once both codes are right. The account is posted to the
-     * Department Admin's department in the role it is being allotted (AO or AH), its e-mail
-     * and mobile verified; a one-time password is returned to hand over.
+     * Add the officer once both codes are right: personal details and post only,
+     * with no role and no department (business decision, 2026-12-08) — the AO or
+     * AH role comes with an allotment, in whichever department makes it. Its
+     * e-mail and mobile are verified; a one-time password is returned to hand over.
      */
     public function store(Request $request): JsonResponse
     {
@@ -215,7 +216,6 @@ class DepartmentOfficerController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:M,F'],
             'date_of_birth' => ['required', 'date', 'before:today', 'after:1940-01-01'],
-            'role' => ['required', Rule::in(Role::departmentManageableValues())],
             'designation_id' => $this->designationRule(),
             'email_code' => ['required', $digits],
             'mobile_code' => ['required', $digits],
@@ -235,9 +235,8 @@ class DepartmentOfficerController extends Controller
             'email' => $data['email'],
             'mobile' => $data['mobile'],
             'designation_id' => (int) $data['designation_id'],
-            'role' => $data['role'],
-            // Always the Department Admin's own department (2026-10-29).
-            'department_id' => (int) $admin->department_id,
+            // No role and no department (2026-12-08).
+            'role' => null,
             'date_of_birth' => $data['date_of_birth'],
             'gender' => $data['gender'],
         ], $admin);
@@ -245,7 +244,8 @@ class DepartmentOfficerController extends Controller
         $user = $issued->user;
         $user->forceFill(['email_verified_at' => now(), 'mobile_verified_at' => now()])->save();
 
-        return response()->json($this->describe($user->fresh() ?? $user) + [
+        // Added here, the officer is in no department's work yet (2026-12-08).
+        return response()->json($this->describe($user->fresh() ?? $user, $this->mayEdit($admin, $user)) + [
             'password' => $issued->temporaryPassword,
             'message' => __('allotments.picker.added', ['name' => $user->name]),
         ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -262,7 +262,7 @@ class DepartmentOfficerController extends Controller
     {
         $admin = $this->admin($request);
 
-        abort_unless($this->isCurrentOfficerHere($officer, (int) $admin->department_id) && $this->ownsAccount($admin, $officer), 403);
+        abort_unless($this->pool->hasOpenWork($officer, (int) $admin->department_id), 403);
 
         if ($officer->identity_verified_at !== null) {
             return back()->withErrors(['officer_details' => __('identity.errors.locked')]);
@@ -318,52 +318,27 @@ class DepartmentOfficerController extends Controller
 
     /**
      * Whether this Department Admin may change the officer's account — the login
-     * mobile (sign-in is by mobile OTP), the post, the personal details. The
-     * picker's own rule (the officer is selectable here) and, besides, the account
-     * belongs to this department: an additional charge opens a department's DPC
-     * work to an officer, never the officer's account (safety audit, 2026-12-06).
+     * mobile (sign-in is by mobile OTP), the post. The Department Admin of a
+     * department the officer is in now — the current AO or AH of one of its
+     * proposals still in progress — and, for an officer in no department at
+     * present, any Department Admin (business decision, 2026-12-08). An officer
+     * the picker does not offer (a Commission account, a Department Admin's
+     * account) is never changed here.
      */
     private function mayEdit(User $admin, User $officer): bool
     {
-        return $this->pool->isSelectable($officer, (int) $admin->department_id)
-            && $this->ownsAccount($admin, $officer);
-    }
-
-    /**
-     * The officer's home posting is in the Department Admin's department
-     * (DepartmentUserAuthority::canManage), or the officer is released and posted
-     * nowhere, for the department picking them up (MoM of 2026-10-29).
-     *
-     * canManage() reads activeAssignment(), which falls back to an additional
-     * charge when no primary posting is left; a charge never hands over the
-     * account, so the primary posting itself must be here (independent review,
-     * 2026-12-06).
-     */
-    private function ownsAccount(User $admin, User $officer): bool
-    {
-        if ($this->pool->isReleased($officer)) {
-            return true;
+        if (! $this->pool->isSelectable($officer)) {
+            return false;
         }
 
-        $primaryHere = $officer->activeAssignments()
-            ->whereNotNull('primary_flag')
-            ->where('department_id', (int) $admin->department_id)
-            ->exists();
+        $departments = $this->pool->currentDepartmentIds($officer);
 
-        return $primaryHere && $this->authority->canManage($admin, $officer);
-    }
-
-    private function isCurrentOfficerHere(User $officer, int $departmentId): bool
-    {
-        $inProgress = fn (string $table) => fn ($q) => $q->selectRaw('1')->from($table)
-            ->whereColumn("{$table}.id", 'proposal_allotments.'.($table === 'pre_dpc_proposals' ? 'pre_dpc_proposal_id' : 'dpc_proposal_id'))
-            ->where("{$table}.department_id", $departmentId)
-            ->whereNotIn("{$table}.status", ['approved', 'cancelled']);
-
-        return ProposalAllotment::query()->current()
-            ->where(fn ($q) => $q->where('ao_user_id', $officer->id)->orWhere('ah_user_id', $officer->id))
-            ->where(fn ($q) => $q->whereExists($inProgress('pre_dpc_proposals'))->orWhereExists($inProgress('dpc_proposals')))
-            ->exists();
+        // Only the Department Admin of a department the officer is the current AO or
+        // AH in, on a proposal still in progress (security review, 2026-12-08). An
+        // officer in no department's work now is changed by the CGPSC Administrator:
+        // the mobile is the sign-in OTP number, and any Department Admin of the portal
+        // could otherwise move it to a number of their own.
+        return in_array((int) $admin->department_id, $departments, true);
     }
 
     /**
@@ -405,25 +380,23 @@ class DepartmentOfficerController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function describe(User $user): array
+    private function describe(User $user, bool $editable = true): array
     {
-        $released = $this->pool->isReleased($user);
-
         return [
             'id' => $user->id,
             // The officer's public identifier, for the picker's mobile-change URLs.
             'key' => $user->getRouteKey(),
             'email' => $user->email,
             'name' => $user->name,
-            'mobile' => $user->mobile,
+            // The full number only to a Department Admin who may change it; anyone
+            // else sees enough to recognise it (security review, 2026-12-08).
+            'editable' => $editable,
+            'mobile' => $editable ? $user->mobile : self::maskMobile($user->mobile),
             'employee_number' => $user->employee_number,
             'date_of_birth' => $user->date_of_birth?->toDateString(),
             'gender' => $user->gender,
             'designation' => $user->designation?->name,
             'designation_id' => $user->designation_id,
-            'department' => $released ? null : $user->department?->name,
-            'released' => $released,
-            'released_from' => $released ? $user->releasedFrom?->name : null,
         ];
     }
 
@@ -452,5 +425,17 @@ class DepartmentOfficerController extends Controller
         abort_unless($admin instanceof User && $this->authority->isDepartmentAdmin($admin), 403);
 
         return $admin;
+    }
+
+    /**
+     * 9876543210 -> 98xxxxxx10.
+     */
+    private static function maskMobile(?string $mobile): ?string
+    {
+        if ($mobile === null || strlen($mobile) < 5) {
+            return $mobile === null ? null : str_repeat('x', strlen($mobile));
+        }
+
+        return substr($mobile, 0, 2).str_repeat('x', strlen($mobile) - 4).substr($mobile, -2);
     }
 }

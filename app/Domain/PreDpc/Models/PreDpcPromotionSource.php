@@ -39,6 +39,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property int $promotion_from_post_id
  * @property numeric-string $promotion_percentage
  * @property int $min_experience_years
+ * @property int|null $cr_years how many CRs the DPC from this feeder takes (2026-12-08); null on a Pre-DPC approved before
+ * @property int|null $qualifying_total the total of those CRs' marks to qualify (2026-12-08); null on a Pre-DPC approved before
  * @property ExperienceUnit $experience_unit
  * @property int|null $promotion_duration_years
  * @property int $sort_order
@@ -56,6 +58,8 @@ class PreDpcPromotionSource extends Model implements Auditable
         'promotion_from_post_id',
         'promotion_percentage',
         'min_experience_years',
+        'cr_years',
+        'qualifying_total',
         'experience_unit',
         'promotion_duration_years',
         'sort_order',
@@ -69,6 +73,8 @@ class PreDpcPromotionSource extends Model implements Auditable
         return [
             'experience_unit' => ExperienceUnit::class,
             'min_experience_years' => 'integer',
+            'cr_years' => 'integer',
+            'qualifying_total' => 'integer',
             'promotion_duration_years' => 'integer',
             'sort_order' => 'integer',
         ];

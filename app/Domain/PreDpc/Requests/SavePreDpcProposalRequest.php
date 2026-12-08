@@ -6,15 +6,14 @@ namespace App\Domain\PreDpc\Requests;
 
 use App\Domain\Eligibility\Services\PromotionHierarchyService;
 use App\Domain\Master\Data\QualificationCatalogue;
-use App\Domain\Master\Enums\ExperienceUnit;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Qualification;
+use App\Domain\Master\Requests\RecordPromotionCrRuleRequest;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Enums\MasterStatus;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Enum;
 use Illuminate\Validation\Rules\Exists;
 
 /**
@@ -113,8 +112,13 @@ class SavePreDpcProposalRequest extends FormRequest
 
             // Per feeder, because Schedule-IV sets it per feeder: five years as an
             // Assistant Director is not five years as a Research Officer.
+            // Always in years (business decision, 2026-12-08): the form has no unit,
+            // and a unit sent anyway is not read (PreDpcProposalService::saveSources).
             'promotion_sources.*.min_experience_years' => ['required', 'integer', 'min:0', 'max:40'],
-            'promotion_sources.*.experience_unit' => ['required', new Enum(ExperienceUnit::class)],
+            // How many CRs the DPC from this feeder takes (business decision, 2026-12-08).
+            'promotion_sources.*.cr_years' => ['required', 'integer', 'min:1', 'max:'.RecordPromotionCrRuleRequest::MAX_YEARS],
+            // The qualifying total of those CRs' marks (2026-12-08), as the CGPSC Admin's rule asked it until then.
+            'promotion_sources.*.qualifying_total' => ['required', 'integer', 'min:1', 'max:1000'],
 
             /*
              | **Required since 2026-09-06** (business instruction: *"promotion to

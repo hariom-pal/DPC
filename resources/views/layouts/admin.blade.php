@@ -73,8 +73,6 @@
                        href="{{ route('admin.cr-grades.index') }}">{{ __('admin.cr_grades.title') }}</a>
                     <a class="list-group-item list-group-item-action fw-semibold {{ request()->routeIs('admin.users.*') ? 'active' : '' }}"
                        href="{{ route('admin.users.index') }}">{{ __('ui.layouts.admin.nav.user_management') }}</a>
-                    <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.assignment-requests.*') ? 'active' : '' }}"
-                       href="{{ route('admin.assignment-requests.index') }}">{{ __('assignments.admin_title') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.committee-members.*') ? 'active' : '' }}"
                        href="{{ route('admin.committee-members.index') }}">{{ __('dpc.committee.account.list_title') }}</a>
                     <a class="list-group-item list-group-item-action {{ request()->routeIs('admin.reservation-categories.*') ? 'active' : '' }}"

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Requests;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Enums\Role;
 use Illuminate\Foundation\Http\FormRequest;
@@ -27,8 +28,7 @@ class RaiseCirculationRequest extends FormRequest
 
         return $user !== null
             && $user->is_active
-            && $user->hasRole(Role::AuthorizedOfficer->value)
-            && $user->department_id !== null;
+            && $user->hasRole(Role::AuthorizedOfficer->value);
     }
 
     /**
@@ -64,13 +64,11 @@ class RaiseCirculationRequest extends FormRequest
                 return;
             }
 
-            // Checked here as well as in the service, so a non-HTTP caller is
-            // bound by the same rule.
-            if ($origin->department_id !== $this->user()?->department_id) {
-                $validator->errors()->add(
-                    'origin_dpc_proposal_uuid',
-                    'That DPC belongs to another department.',
-                );
+            // The DPC's allotted AO (2026-12-08: not the officer's department, as an
+            // officer is posted to none). The service checks it too, so a non-HTTP
+            // caller is bound by the same rule.
+            if (! app(ProposalAllotmentService::class)->isAllotted($this->user(), $origin, Role::AuthorizedOfficer)) {
+                $validator->errors()->add('origin_dpc_proposal_uuid', (string) __('messages.errors.circulation_not_the_ao'));
             }
         });
     }

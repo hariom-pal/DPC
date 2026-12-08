@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Dpc\Requests;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Master\Models\DpcType;
 use App\Domain\PreDpc\Models\PreDpcProposal;
@@ -156,15 +157,17 @@ class SaveDpcProposalRequest extends FormRequest
             return null;
         }
 
-        $preDpc = PreDpcProposal::query()
-            ->activeApproved()
-            ->where('department_id', $this->user()?->department_id)
+        // One the user is allotted to (2026-12-08): an officer is posted to no
+        // department, and the controller's raiseFrom() requires being its AO.
+        $user = $this->user();
+        $preDpc = $user === null ? null : app(ProposalAllotmentService::class)
+            ->scopeTo(PreDpcProposal::query()->activeApproved(), $user)
             ->find($id);
 
         if ($preDpc === null) {
             $validator->errors()->add(
                 'pre_dpc_proposal_id',
-                'Choose an approved Pre-DPC that is still in force for your department. A superseded order cannot '
+                'Choose an approved Pre-DPC, allotted to you, that is still in force. A superseded order cannot '
                 .'be used: the terms it sanctioned have been replaced, and a DPC raised under it would run on '
                 .'withdrawn terms.',
             );

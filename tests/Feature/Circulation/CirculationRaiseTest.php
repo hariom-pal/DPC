@@ -170,13 +170,14 @@ class CirculationRaiseTest extends TestCase
         $this->assertCount(1, $entry->properties['items']);
     }
 
-    public function test_a_dpc_of_another_department_cannot_be_circulated(): void
+    /** Only the DPC's allotted AO raises one — an officer of another department, or of none, is refused (2026-12-08). */
+    public function test_only_the_dpcs_allotted_ao_may_circulate_it(): void
     {
         $other = Department::query()->create(['code' => 'FI', 'name' => 'Finance', 'status' => 'active']);
         $intruder = User::factory()->assignedTo($other->id, Role::AuthorizedOfficer)->create();
 
         $this->expectException(WorkflowException::class);
-        $this->expectExceptionMessage('belongs to another department');
+        $this->expectExceptionMessage(__('messages.errors.circulation_not_the_ao'));
 
         $this->service()->raise(
             $this->proposal->fresh(),

@@ -50,16 +50,15 @@
                         <a class="btn btn-sm btn-outline-light" href="{{ route('dashboard') }}">{{ __('ui.dashboard_link') }}</a>
                         @if (app(\App\Domain\UserManagement\Services\DepartmentUserAuthority::class)->isDepartmentAdmin(auth()->user()))
                             {{-- The Department Admin's menu, in the order the business set
-                                 (2026-11-04): Post Mapping, Create New Pre-DPC, User
-                                 Management, then the three lists — one DPC menu since
+                                 (2026-11-04): Post Mapping, Create New Pre-DPC, then the
+                                 three lists (User Management and Additional Charge removed
+                                 2026-12-08: an officer belongs to no department) — one DPC menu since
                                  2026-11-13, so the header stays compact. Post Mapping is
                                  the department's own setup, not a DPC, so it stays its own
                                  button ahead of the menu (2026-11-13). --}}
                             @php
                                 $dpcMenu = [
                                     ['create-pre-dpc', route('department.allotments.pre-dpc.create'), __('allotments.open'), request()->routeIs('department.allotments.pre-dpc.create')],
-                                    ['users', route('department.users.index'), __('department.users.title'), request()->routeIs('department.users.*')],
-                                    ['additional-charge', route('department.assignment-requests.index'), __('assignments.charge_title'), request()->routeIs('department.assignment-requests.*')],
                                     null,
                                     ['pre-dpc', route('department.allotments.index', ['view' => 'pre-dpc']), __('allotments.list.pre-dpc.title'), request()->routeIs('department.allotments.index') && request('view') === 'pre-dpc'],
                                     ['running', route('department.allotments.index'), __('allotments.list.running.title'), request()->routeIs('department.allotments.index') && ! in_array(request('view'), ['pre-dpc', 'closed'], true)],

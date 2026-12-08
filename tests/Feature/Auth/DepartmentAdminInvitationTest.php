@@ -23,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AllotsProposals;
 use Tests\Concerns\ReadsSentMail;
 use Tests\TestCase;
 
@@ -35,6 +36,7 @@ use Tests\TestCase;
  */
 class DepartmentAdminInvitationTest extends TestCase
 {
+    use AllotsProposals;
     use ReadsSentMail;
     use RefreshDatabase;
 
@@ -231,16 +233,19 @@ class DepartmentAdminInvitationTest extends TestCase
         $this->get(route('department.posts.create'))->assertOk()->assertSee($this->department->name)->assertDontSee($this->other->name);
         $this->post(route('department.posts.store'), ['department_id' => $this->other->id, 'name' => 'Lecturer', 'class_level' => 'I', 'status' => 'active'])->assertSessionHasErrors('department_id');
 
-        $ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
-        $this->actingAs($ao)->get(route('post-mapping.create'))->assertOk()->assertSee($this->department->name)->assertDontSee($this->other->name);
+        // An AO allotted in the department (2026-12-08: not posted to it).
+        $ao = User::factory()->create();
+        $this->allotInDepartment($ao, $this->department);
+        $this->actingAs($ao->fresh())->get(route('post-mapping.create'))->assertOk()->assertSee($this->department->name)->assertDontSee($this->other->name);
         $this->post(route('post-mapping.store'), ['department_id' => $this->other->id, 'name' => 'Lecturer', 'class_level' => 'I', 'status' => 'active'])->assertSessionHasErrors('department_id');
         $this->get(route('post-mapping.show', $foreign))->assertForbidden();
         $this->assertFalse(DepartmentPost::query()->where('name', 'Lecturer')->exists());
 
         // The Commission's Administrator keeps every department's.
         $this->actingAs($this->superAdmin)->get(route('admin.department-posts.index'))->assertOk()->assertSee('Executive Engineer')->assertSee('Professor');
-        // An officer of the department does not.
+        // An officer of the department does not; nor does a posting alone open the officers' area.
         $officer = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->actingAs($officer)->get(route('department.posts.index'))->assertForbidden();
+        $this->get(route('post-mapping.index'))->assertForbidden();
     }
 }

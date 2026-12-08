@@ -5,7 +5,7 @@
 @section('content')
     @php
         // The post's Vacancy Management, from an approved Pre-DPC (2026-10-30).
-        $canVacancy = auth()->user()?->hasAnyRole([\App\Enums\Role::AuthorizedOfficer->value, \App\Enums\Role::AdministrativeHead->value]) ?? false;
+        $canVacancy = auth()->user()?->hasAnyRole([\App\Enums\Role::AuthorizedOfficer->value, \App\Enums\Role::AdministrativeHead->value, \App\Enums\Role::DepartmentAdmin->value]) ?? false;
     @endphp
     <div class="row justify-content-center">
         <div class="col-12">

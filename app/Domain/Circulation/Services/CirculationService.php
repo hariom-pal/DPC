@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Circulation\Services;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Circulation\Enums\CirculationStatus;
 use App\Domain\Circulation\Exceptions\PendingBusinessDecisionException;
@@ -18,6 +19,7 @@ use App\Domain\Review\Models\DpcReviewLink;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\ValueObjects\PendingBusinessDecision;
 use App\Domain\Shared\Workflow\WorkflowException;
+use App\Enums\Role;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +59,7 @@ class CirculationService
      *
      * @return EloquentCollection<int, DpcProposal>
      */
-    public function eligibleOrigins(int $departmentId): EloquentCollection
+    public function eligibleOrigins(?int $departmentId = null): EloquentCollection
     {
         $withHolds = DpcProceedingHold::query()
             ->whereNull('released_at')
@@ -73,7 +75,7 @@ class CirculationService
             ->values();
 
         return DpcProposal::query()
-            ->where('department_id', $departmentId)
+            ->when($departmentId !== null, fn ($query) => $query->where('department_id', $departmentId))
             ->whereIn('id', $proposalIds)
             ->whereNotIn('id', $this->supersededProposalIds())
             ->orderByDesc('id')
@@ -284,8 +286,10 @@ class CirculationService
 
     private function assertCirculable(DpcProposal $origin, User $actor): DpcProceeding
     {
-        if ($origin->department_id !== $actor->department_id) {
-            throw new WorkflowException((string) __('messages.errors.dpc_belongs_another_department'));
+        // Raised by the DPC's allotted AO (2026-10-26), whichever department it is
+        // of: an officer is posted to no department since 2026-12-08.
+        if (! app(ProposalAllotmentService::class)->isAllotted($actor, $origin, Role::AuthorizedOfficer)) {
+            throw new WorkflowException((string) __('messages.errors.circulation_not_the_ao'));
         }
 
         $proceeding = $this->concludedProceeding($origin);

@@ -37,14 +37,6 @@ trait SignsAsDepartmentAdmin
     }
 
     /**
-     * Release over HTTP, then eSign.
-     */
-    protected function signedRelease(mixed $officer, string $reason = 'transfer'): TestResponse
-    {
-        return $this->throughEsign($this->post(route('department.users.release', $officer), ['reason' => $reason, 'consent' => '1']));
-    }
-
-    /**
      * Completes the eSign simulator when the response leads to it; any other
      * response (a refusal, a validation error) is returned as it is.
      */

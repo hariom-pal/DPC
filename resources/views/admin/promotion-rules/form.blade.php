@@ -5,8 +5,10 @@
 @section('content')
     @php
         $val = fn (string $key, $default = null) => old($key, $default);
-        $row = fn (int $before) => $current?->years->firstWhere('years_before', $before);
-        $count = fn (string $field, int $fallback) => (int) old($field, $current?->{$field} ?? $fallback);
+        // The line a new version starts from: the rule in force's own, or — for a rule
+        // recorded before with year-wise lines — its first year's.
+        $line = fn (string $field) => $current === null ? null
+            : ($current->isOneLine() ? $current->{$field} : $current->years->firstWhere('years_before', 1)?->{$field});
     @endphp
 
     <a href="{{ route('admin.service-classes.promotion-rules.index', $class) }}" class="small">&larr; {{ __('admin.promotion_rules.title', ['class' => $class->name_en]) }}</a>
@@ -53,67 +55,44 @@
             </div>
         </div>
 
+        {{-- One line for every CR year (business decision, 2026-12-08): how many CRs a
+             DPC takes is the Department Admin's, stated on each Pre-DPC; the rule sets the
+             minimum marks and what is mandatory, the same for every one of those years. A
+             new version starts from the rule in force (its first year, for a rule recorded
+             before with year-wise lines). --}}
         <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white"><strong>2. {{ __('admin.promotion_rules.step_counts') }}</strong></div>
-            <div class="card-body row g-3">
-                <div class="col-md-3">
-                    <label class="form-label" for="cr_years">{{ __('admin.promotion_rules.cr_years') }}</label>
-                    <input type="number" min="1" max="{{ $maxYears }}" class="form-control @error('cr_years') is-invalid @enderror js-year-count"
-                           id="cr_years" name="cr_years" value="{{ $count('cr_years', 5) }}" required @error('cr_years') autofocus @enderror>
-                    @error('cr_years')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-                {{-- IPR and Integrity years are the CR years (2026-11-18): shown, never set apart. --}}
-                @foreach (['loyalty_years', 'property_years'] as $field)
-                    <div class="col-md-3">
-                        <label class="form-label" for="{{ $field }}-derived">{{ __('admin.promotion_rules.'.$field) }}</label>
-                        <input type="number" class="form-control bg-body-secondary" id="{{ $field }}-derived" value="{{ $count('cr_years', 5) }}" readonly tabindex="-1" data-derived-years>
-                    </div>
-                @endforeach
-                <div class="col-12"><div class="form-text">{{ __('admin.promotion_rules.derived_years_help') }}</div></div>
-                <div class="col-12"><div class="form-text">{{ __('admin.promotion_rules.counts_help', ['year' => $year, 'last' => $year - 1]) }}</div></div>
-            </div>
-        </div>
-
-        <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white"><strong>3. {{ __('admin.promotion_rules.step_years') }}</strong></div>
+            <div class="card-header bg-white"><strong>2. {{ __('admin.promotion_rules.step_years') }}</strong></div>
             <div class="card-body">
-                <p class="small text-muted">{{ __('admin.promotion_rules.years_help') }}
+                <p class="small text-muted">{{ __('admin.promotion_rules.one_line_help') }}
                     @if ($grades !== []) {{ __('admin.promotion_rules.grades_available', ['grades' => implode(', ', $grades)]) }} @endif</p>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle">
                         <thead class="table-light"><tr>
-                            <th>{{ __('admin.promotion_rules.year') }}</th>
                             <th>{{ __('admin.promotion_rules.cr_min_marks') }}</th>
                             <th class="text-center">{{ __('admin.promotion_rules.cr_mandatory') }}</th>
                             <th class="text-center">{{ __('admin.promotion_rules.loyalty_mandatory') }}</th>
                             <th class="text-center">{{ __('admin.promotion_rules.property_mandatory') }}</th>
                         </tr></thead>
                         <tbody>
-                            @for ($before = 1; $before <= $maxYears; $before++)
-                                @php $existing = $row($before); @endphp
-                                <tr class="js-year-row" data-before="{{ $before }}">
-                                    <td class="small text-nowrap">
-                                        <span class="js-year-label">{{ __('admin.promotion_rules.year_label', ['n' => $before, 'year' => $year - $before]) }}</span>
+                            <tr>
+                                <td style="min-width: 9rem">
+                                    <select class="form-select form-select-sm @error('cr_min_marks') is-invalid @enderror" id="cr_min_marks" name="cr_min_marks" aria-label="{{ __('admin.promotion_rules.cr_min_marks') }}" required>
+                                        <option value="">—</option>
+                                        @foreach ($grades as $grade)
+                                            <option value="{{ $grade }}" @selected((string) $val('cr_min_marks', $line('cr_min_marks')) === (string) $grade)>{{ $grade }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('cr_min_marks')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                                </td>
+                                @foreach (['cr_mandatory', 'loyalty_mandatory', 'property_mandatory'] as $field)
+                                    <td class="text-center">
+                                        <input type="hidden" name="{{ $field }}" value="0">
+                                        <input class="form-check-input" type="checkbox" value="1" name="{{ $field }}" id="{{ $field }}"
+                                               aria-label="{{ __('admin.promotion_rules.'.$field) }}"
+                                               @checked((bool) $val($field, $line($field) ?? true))>
                                     </td>
-                                    <td style="min-width: 9rem">
-                                        <select class="form-select form-select-sm js-cr-field @error('years.'.$before.'.cr_min_marks') is-invalid @enderror" name="years[{{ $before }}][cr_min_marks]" aria-label="{{ __('admin.promotion_rules.cr_min_marks') }}">
-                                            <option value="">—</option>
-                                            @foreach ($grades as $grade)
-                                                <option value="{{ $grade }}" @selected((string) $val('years.'.$before.'.cr_min_marks', $existing?->cr_min_marks) === (string) $grade)>{{ $grade }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('years.'.$before.'.cr_min_marks')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                                    </td>
-                                    @foreach (['cr_mandatory' => 'js-cr-field', 'loyalty_mandatory' => 'js-loyalty-field', 'property_mandatory' => 'js-property-field'] as $field => $class_)
-                                        <td class="text-center">
-                                            <input type="hidden" name="years[{{ $before }}][{{ $field }}]" value="0">
-                                            <input class="form-check-input {{ $class_ }}" type="checkbox" value="1" name="years[{{ $before }}][{{ $field }}]"
-                                                   aria-label="{{ __('admin.promotion_rules.'.$field) }}"
-                                                   @checked((bool) $val('years.'.$before.'.'.$field, $existing?->{$field} ?? true))>
-                                        </td>
-                                    @endforeach
-                                </tr>
-                            @endfor
+                                @endforeach
+                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -122,15 +101,10 @@
         </div>
 
         <div class="card border-0 shadow-sm mb-3">
-            <div class="card-header bg-white"><strong>4. {{ __('admin.promotion_rules.step_marks') }}</strong></div>
+            <div class="card-header bg-white"><strong>3. {{ __('admin.promotion_rules.step_marks') }}</strong></div>
             <div class="card-body row g-3">
-                <div class="col-md-3">
-                    <label class="form-label" for="qualifying_total">{{ __('admin.promotion_rules.qualifying_total') }}</label>
-                    <input type="number" step="1" min="1" class="form-control @error('qualifying_total') is-invalid @enderror" id="qualifying_total" name="qualifying_total"
-                           value="{{ $val('qualifying_total', $current?->qualifying_total ?? '') }}" required>
-                    @error('qualifying_total')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    <div class="form-text">{{ __('admin.promotion_rules.qualifying_help') }}</div>
-                </div>
+                {{-- No qualifying total (business decision, 2026-12-08): it is a total of the
+                     CRs a DPC takes, so the Department Admin states it with them on the Pre-DPC. --}}
                 {{-- Super seat (UAT, 2026-11-02): Yes/No first; the grade only for Yes. --}}
                 @php
                     $superApplicable = (string) $val('super_seat_applicable', $current?->super_seat_grade !== null ? '1' : '0');
@@ -223,7 +197,6 @@
 @endsection
 
 @push('scripts')
-    <script src="@versioned('js/forms/promotion-rule.js')" defer></script>
     {{-- Points and grades show only for "Yes": the shared ask-only-when-it-applies script. --}}
     <script src="@versioned('js/forms/dpc-employee-details.js')" defer></script>
 @endpush

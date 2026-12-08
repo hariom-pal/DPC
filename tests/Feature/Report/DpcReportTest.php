@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Report;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Cgpsc\Models\DpcAllotment;
 use App\Domain\Department\Models\Department;
@@ -76,7 +77,7 @@ class DpcReportTest extends TestCase
 
         $reports = app(DpcReportService::class);
 
-        $forwarded = collect($reports->pipeline($this->mine->id))
+        $forwarded = collect($reports->pipeline([$this->mine->id]))
             ->firstWhere('stage', 'Forwarded to the Commission')['count'];
 
         $this->assertSame(1, $forwarded, 'a department must not count another department\'s DPCs');
@@ -91,8 +92,27 @@ class DpcReportTest extends TestCase
     {
         $reports = app(DpcReportService::class);
 
-        $this->assertSame($this->mine->id, $reports->scopeFor($this->ao));
+        $this->assertSame([$this->mine->id], $reports->scopeFor($this->ao));
         $this->assertNull($reports->scopeFor($this->admin));
+    }
+
+    /**
+     * Since 2026-12-08 an officer is posted to no department: their reports are of
+     * the departments they are allotted in — and an officer allotted nowhere sees
+     * nothing, never everything (a missing department once read as "all").
+     */
+    public function test_an_officer_with_no_department_sees_only_where_they_are_allotted(): void
+    {
+        $reports = app(DpcReportService::class);
+        $officer = User::factory()->create();
+        $head = User::factory()->create();
+
+        $this->assertSame([], $reports->scopeFor($officer->fresh()));
+
+        app(ProposalAllotmentService::class)->allot($this->proposal($this->theirs, DpcProposalStatus::Draft), $officer, $head, null);
+
+        $this->assertSame([$this->theirs->id], $reports->scopeFor($officer->fresh()));
+        $this->assertSame([], $reports->byDepartment($reports->scopeFor($officer->fresh())));
     }
 
     /**
@@ -106,7 +126,7 @@ class DpcReportTest extends TestCase
 
         $reports = app(DpcReportService::class);
 
-        $this->assertSame([], $reports->byDepartment($this->mine->id));
+        $this->assertSame([], $reports->byDepartment([$this->mine->id]));
         $this->assertCount(2, $reports->byDepartment(null));
 
         $this->actingAs($this->ao)->get(route('reports.index'))
@@ -143,7 +163,7 @@ class DpcReportTest extends TestCase
         $this->allot($approved);
         $this->proceeding($approved, DpcProceedingStatus::InProceeding);
 
-        $pipeline = collect(app(DpcReportService::class)->pipeline($this->mine->id))
+        $pipeline = collect(app(DpcReportService::class)->pipeline([$this->mine->id]))
             ->pluck('count', 'stage');
 
         $this->assertSame(1, $pipeline['Drafted by the department']);
@@ -167,7 +187,7 @@ class DpcReportTest extends TestCase
         $second = $this->allot($proposal);
         $first->forceFill(['superseded_by_id' => $second->id])->save();
 
-        $count = collect(app(DpcReportService::class)->pipeline($this->mine->id))
+        $count = collect(app(DpcReportService::class)->pipeline([$this->mine->id]))
             ->firstWhere('stage', 'Allotted to a Member')['count'];
 
         $this->assertSame(1, $count);
@@ -188,7 +208,7 @@ class DpcReportTest extends TestCase
 
         $this->proceeding($proposal, DpcProceedingStatus::ResultApproved, $finalRun);
 
-        $outcomes = app(DpcReportService::class)->outcomes($this->mine->id);
+        $outcomes = app(DpcReportService::class)->outcomes([$this->mine->id]);
 
         $this->assertSame(2, $outcomes['promoted'], 'the superseded run must not be counted');
         $this->assertSame(1, $outcomes['waiting']);
@@ -206,7 +226,7 @@ class DpcReportTest extends TestCase
 
         $this->proceeding($proposal, DpcProceedingStatus::ResultApproved, $run);
 
-        $this->assertSame(2, app(DpcReportService::class)->outcomes($this->mine->id)['promoted']);
+        $this->assertSame(2, app(DpcReportService::class)->outcomes([$this->mine->id])['promoted']);
     }
 
     public function test_a_proceeding_without_an_approved_result_contributes_nothing(): void
@@ -220,7 +240,7 @@ class DpcReportTest extends TestCase
 
         $this->assertSame(
             ['promoted' => 0, 'waiting' => 0, 'held' => 0, 'not_eligible' => 0],
-            app(DpcReportService::class)->outcomes($this->mine->id),
+            app(DpcReportService::class)->outcomes([$this->mine->id]),
         );
     }
 
@@ -232,7 +252,7 @@ class DpcReportTest extends TestCase
         $theirs = $this->proposal($this->theirs, DpcProposalStatus::Approved);
         $this->proceeding($theirs, DpcProceedingStatus::ResultApproved, $this->calculationRun($theirs, 4, 0));
 
-        $this->assertSame(1, app(DpcReportService::class)->outcomes($this->mine->id)['promoted']);
+        $this->assertSame(1, app(DpcReportService::class)->outcomes([$this->mine->id])['promoted']);
         $this->assertSame(5, app(DpcReportService::class)->outcomes(null)['promoted']);
     }
 
@@ -250,7 +270,7 @@ class DpcReportTest extends TestCase
         $this->proposal($this->mine, DpcProposalStatus::Approved, '2026-06-25');
         $this->proposal($this->mine, DpcProposalStatus::Approved, '2026-07-01');
 
-        $byYear = app(DpcReportService::class)->byYear($this->mine->id);
+        $byYear = app(DpcReportService::class)->byYear([$this->mine->id]);
 
         // Newest first.
         $this->assertSame([['year' => 2026, 'count' => 2], ['year' => 2024, 'count' => 1]], $byYear);

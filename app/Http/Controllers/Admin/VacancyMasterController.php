@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\VacancyEntryKind;
 use App\Domain\Dpc\Enums\VacancyReason;
@@ -410,31 +411,36 @@ class VacancyMasterController extends Controller
     }
 
     /**
-     * Who may see a department's vacancy records: its own Authorized Officer and
-     * Administrative Head (read-only). Not the Administrator (2026-11-02).
+     * Who may see a department's vacancy records: its own Department Admin, who keeps
+     * them (2026-12-08), and an Authorized Officer or Administrative Head allotted to
+     * one of its proposals, who read them — an officer is posted to no department
+     * since 2026-12-08. Not the Administrator (2026-11-02).
      */
     private function assertCanView(Request $request, Department $department): void
     {
         $user = $request->user();
 
         abort_unless(
-            $user !== null
-                && $user->department_id === $department->id
-                && $user->hasAnyRole([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value]),
+            $user !== null && ($this->canManage($request, $department) || (
+                $user->hasAnyRole([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value])
+                && in_array($department->id, app(ProposalAllotmentService::class)->actingDepartmentIdsOf($user), true)
+            )),
             403,
         );
     }
 
     /**
-     * Who may change them (2026-10-19): the department's own Authorized Officer, who
-     * also finalizes. The Administrative Head reads.
+     * Who may change them: the department's own Department Admin, who prepares the
+     * Pre-DPC with its Vacancy Management (business decision, 2026-12-08; the
+     * Authorized Officer until then). The Authorized Officer and the Administrative
+     * Head read; the record is finalized when the Authorized Officer accepts the Pre-DPC.
      */
     private function canManage(Request $request, Department $department): bool
     {
         $user = $request->user();
 
         return $user !== null
-            && $user->hasRole(Role::AuthorizedOfficer->value)
+            && $user->hasRole(Role::DepartmentAdmin->value)
             && $user->department_id === $department->id;
     }
 
@@ -445,7 +451,8 @@ class VacancyMasterController extends Controller
 
     /**
      * Who unlocks a section and approves or returns a revision (2026-11-13): the
-     * department's own Administrative Head.
+     * department's Administrative Head — since 2026-12-08 an AH allotted to one of
+     * its proposals, as an officer is posted to no department.
      */
     private function canApprove(Request $request, Department $department): bool
     {
@@ -453,7 +460,7 @@ class VacancyMasterController extends Controller
 
         return $user !== null
             && $user->hasRole(Role::AdministrativeHead->value)
-            && $user->department_id === $department->id;
+            && app(ProposalAllotmentService::class)->isAllottedInDepartment($user, $department->id, [Role::AdministrativeHead]);
     }
 
     private function assertCanApprove(Request $request, Department $department): void

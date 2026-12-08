@@ -259,8 +259,9 @@ class DpcVacancyCalculationTest extends TestCase
      */
     public function test_the_vacancy_master_is_the_maintenance_source_for_the_vacancy_engine(): void
     {
-        // The department's Authorized Officer keeps the Vacancy Master (2026-10-19).
-        $admin = $this->ao;
+        // The department's Department Admin keeps the Vacancy Master (2026-12-08; the
+        // Authorized Officer from 2026-10-19).
+        $admin = User::factory()->assignedTo($this->department->id, Role::DepartmentAdmin)->create();
         $post = $this->proposal->promotionToPost;
         $year = app(SanctionedStrengthSource::class)->yearOf($this->proposal);
         $url = fn (string $name): string => route("vacancy-records.{$name}", [$this->department, $year, $post]);

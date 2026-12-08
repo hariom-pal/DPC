@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Proceeding\Listeners;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Notification\Services\NotificationRecipientResolver;
 use App\Domain\Notification\Templates\MessageTemplates;
 use App\Domain\Proceeding\Events\ProceedingDocumentsPublished;
-use App\Enums\Role;
 use App\Integrations\Contracts\SmsSender;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
@@ -54,10 +54,9 @@ class SendDocumentPublicationNotification implements ShouldQueue
         // repointed at it. Behaviour is identical — same roles, same department
         // scope, same exclusion of deactivated accounts — which is why this could be
         // done inside a freeze at all.
-        $recipients = $this->recipients->resolve(
-            $event->departmentId,
-            [Role::AuthorizedOfficer->value, Role::AdministrativeHead->value],
-        );
+        // The DPC's allotted AO and AH (2026-12-08): an officer is posted to no
+        // department, so a department-wide role list would reach nobody.
+        $recipients = $this->recipients->resolve(null, [], app(ProposalAllotmentService::class)->officerIdsOfDpc($event->proposalUuid));
 
         foreach ($recipients as $recipient) {
             try {

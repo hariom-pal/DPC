@@ -113,14 +113,14 @@ class DashboardSummaryService
      */
     private function departmentGroup(User $user): array
     {
-        $departmentId = $user->department_id;
         $isHead = $user->hasRole(Role::AdministrativeHead->value);
-        $departmentName = Department::query()->whereKey($departmentId)->value('name');
 
         // Every count is of what this officer is allotted (A3, 2026-10-26): an AH's
-        // "awaiting your approval" is the proposals waiting for *them*.
+        // "awaiting your approval" is the proposals waiting for *them* — in every
+        // department they are allotted in, as an officer is posted to none (2026-12-08).
         $allotments = app(ProposalAllotmentService::class);
-        $proposals = fn (): Builder => $allotments->scopeTo(DpcProposal::query(), $user)->where('department_id', $departmentId);
+        $departmentNames = Department::query()->whereKey($allotments->actingDepartmentIdsOf($user))->orderBy('name')->pluck('name')->all();
+        $proposals = fn (): Builder => $allotments->scopeTo(DpcProposal::query(), $user);
 
         $awaitingHead = $proposals()->where('status', DpcProposalStatus::Submitted->value)->count();
 
@@ -132,13 +132,12 @@ class DashboardSummaryService
             ->count();
 
         return [
-            'title' => 'Your department',
-            'subtitle' => is_string($departmentName) ? $departmentName : 'Department workload',
+            'title' => 'Your DPC work',
+            'subtitle' => $departmentNames === [] ? 'Nothing allotted to you at present' : implode(', ', $departmentNames),
             'cards' => [
                 [
                     'label' => 'Pre-DPC in preparation',
                     'value' => $allotments->scopeTo(PreDpcProposal::query(), $user)
-                        ->where('department_id', $departmentId)
                         ->whereIn('status', [PreDpcStatus::Draft->value, PreDpcStatus::Returned->value, PreDpcStatus::Submitted->value])
                         ->count(),
                     'hint' => 'Draft, returned or awaiting approval',
@@ -178,7 +177,6 @@ class DashboardSummaryService
                 [
                     'label' => 'Circulations in progress',
                     'value' => DpcCirculation::query()
-                        ->where('department_id', $departmentId)
                         ->whereIn('origin_dpc_proposal_id', $proposals()->select('dpc_proposals.id'))
                         ->whereNotIn('status', [CirculationStatus::Signed->value, CirculationStatus::Cancelled->value])
                         ->count(),

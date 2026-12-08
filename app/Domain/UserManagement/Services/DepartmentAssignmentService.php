@@ -8,7 +8,6 @@ use App\Domain\Allotment\Models\ProposalAllotment;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Shared\Services\ActivityTimelineService;
-use App\Domain\UserManagement\Exceptions\AssignmentRefused;
 use App\Domain\UserManagement\Models\UserDepartmentAssignment;
 use App\Enums\Role;
 use App\Support\EnumLabel;
@@ -179,75 +178,6 @@ class DepartmentAssignmentService
         $incumbent->save();
 
         return $incumbent;
-    }
-
-    /**
-     * Make the Spatie grant say what the assignment says.
-     *
-     * `syncRoles` on the departmental roles only, rather than on everything: an
-     * account may legitimately hold a Commission role as well (the Administrator
-     * who is also registered as a Member), and replacing the whole grant set
-     * would strip it. So the departmental grants are cleared and the assignment's
-     * role is added — which is the projection this service exists to keep honest.
-     */
-    /**
-     * An additional charge (Phase 8, 2026-10-27): the officer keeps the primary
-     * posting and is assigned in a second department, in either departmental
-     * role, approved by the CGPSC Super Admin, optionally until an end date.
-     * Never a second assignment in a department the officer already holds one in
-     * — which is also what keeps one officer from being AO and AH of one department.
-     *
-     * @throws AssignmentRefused
-     */
-    public function addAdditionalCharge(
-        User $user,
-        Department $department,
-        Role $role,
-        Carbon $effectiveFrom,
-        ?Carbon $effectiveTo,
-        ?User $approvedBy,
-        ?string $remarks = null,
-    ): UserDepartmentAssignment {
-        if (! in_array($role, Role::departmentManageable(), true)) {
-            throw new AssignmentRefused((string) __('assignments.errors.role'));
-        }
-
-        return DB::transaction(function () use ($user, $department, $role, $effectiveFrom, $effectiveTo, $approvedBy, $remarks): UserDepartmentAssignment {
-            $held = UserDepartmentAssignment::query()
-                ->where('user_id', $user->id)
-                ->where('department_id', $department->id)
-                ->whereNotNull('active_flag')
-                ->lockForUpdate()
-                ->exists();
-
-            if ($held) {
-                throw new AssignmentRefused((string) __('assignments.errors.already_in_department'));
-            }
-
-            $assignment = UserDepartmentAssignment::query()->create([
-                'user_id' => $user->id,
-                'department_id' => $department->id,
-                'role' => $role->value,
-                'kind' => UserDepartmentAssignment::KIND_ADDITIONAL_CHARGE,
-                'effective_from' => $effectiveFrom->copy()->startOfDay(),
-                'effective_to' => $effectiveTo?->copy()->startOfDay(),
-                'active_flag' => 1,
-                'approved_by' => $approvedBy?->id,
-                'approved_at' => $approvedBy === null ? null : now(),
-                'remarks' => $remarks,
-            ]);
-
-            $this->projectRoles($user);
-            $this->timeline->record('user.additional_charge_started', $user, sprintf(
-                'Additional charge of %s as %s from %s%s.',
-                $department->name,
-                EnumLabel::english($role),
-                $effectiveFrom->toDateString(),
-                $effectiveTo === null ? '' : ' until '.$effectiveTo->toDateString(),
-            ), causer: $approvedBy);
-
-            return $assignment;
-        });
     }
 
     /**

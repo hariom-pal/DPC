@@ -90,6 +90,66 @@ class ProposalAllotmentService
     }
 
     /**
+     * Whether the user is the current AO or AH (or, given roles, one of those) of
+     * any proposal of the department — Pre-DPC or DPC, as scopeTo() reads it. Since
+     * 2026-12-08 an officer is posted to no department, so this, not a posting, is
+     * what opens a department's screens (its vacancy records, its circulations, its
+     * post mapping) to an AO or AH.
+     *
+     * @param  list<Role>  $roles
+     */
+    public function isAllottedInDepartment(?User $user, int $departmentId, array $roles = [Role::AuthorizedOfficer, Role::AdministrativeHead]): bool
+    {
+        return $user !== null && in_array($departmentId, $this->departmentIdsOf($user, $roles), true);
+    }
+
+    /**
+     * The departments the user is allotted in, in the officer role the request
+     * acts as (the `roles` relation is narrowed to it, ResolveActiveRole): an AO
+     * acting as AH elsewhere does not open this department as its AO.
+     *
+     * @return list<int>
+     */
+    public function actingDepartmentIdsOf(User $user): array
+    {
+        $roles = array_values(array_filter(
+            [Role::AuthorizedOfficer, Role::AdministrativeHead],
+            fn (Role $role): bool => $user->hasRole($role->value),
+        ));
+
+        return $roles === [] ? [] : $this->departmentIdsOf($user, $roles);
+    }
+
+    /**
+     * The departments the user is currently allotted in (see isAllottedInDepartment()).
+     *
+     * @param  list<Role>  $roles
+     * @return list<int>
+     */
+    public function departmentIdsOf(User $user, array $roles = [Role::AuthorizedOfficer, Role::AdministrativeHead]): array
+    {
+        $columns = array_values(array_filter(array_map(fn (Role $role): ?string => $this->column($role), $roles)));
+
+        if ($columns === []) {
+            return [];
+        }
+
+        return ProposalAllotment::query()
+            ->current()
+            ->whereNull('held_at')
+            ->where(function ($who) use ($columns, $user): void {
+                foreach ($columns as $column) {
+                    $who->orWhere($column, $user->id);
+                }
+            })
+            ->distinct()
+            ->pluck('department_id')
+            ->map(fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
      * Allot the proposal, or reassign it (ending the current allotment).
      *
      * A reassignment needs a reason (A5); a first allotment does not.
@@ -141,17 +201,15 @@ class ProposalAllotmentService
                 ->lockForUpdate()
                 ->first();
 
-            // Only the department's own officers, or one another department has
-            // released (2026-10-29) — who is posted here on being chosen. An
-            // officer already allotted to this proposal stays choosable.
-            foreach ([[$ao, Role::AuthorizedOfficer], [$ah, Role::AdministrativeHead]] as [$officer, $role]) {
+            // Any officer on the portal (2026-12-08): an officer belongs to no
+            // department, and choosing one posts them nowhere. An officer already
+            // allotted to this proposal stays choosable.
+            foreach ([$ao, $ah] as $officer) {
                 $kept = $current !== null && in_array($officer->id, [$current->ao_user_id, $current->ah_user_id], true);
 
-                if (! $kept && ! $this->pool->isSelectable($officer, (int) $proposal->department_id)) {
+                if (! $kept && ! $this->pool->isSelectable($officer)) {
                     throw new AllotmentRefused((string) __('allotments.errors.not_in_pool', ['name' => $officer->name]));
                 }
-
-                $this->pool->adopt($officer, (int) $proposal->department_id, $role);
             }
 
             $reason = $reason !== null ? trim($reason) : null;
@@ -165,7 +223,11 @@ class ProposalAllotmentService
                 // may be replaced; earlier signatures stay on record. The lock
                 // orders this against a concurrent approval of the same proposal.
                 $locked = $proposal->newQuery()->lockForUpdate()->findOrFail($proposal->getKey());
-                $aoSigned = $locked->status->value === 'submitted' && $current->ao_user_id !== $ao->id;
+                // Since 2026-12-08 the Department Admin signs a Pre-DPC's sending and
+                // the AO signs only its acceptance, so the AO of a sent Pre-DPC has not
+                // signed and may be replaced — unless the AO sent it, as before.
+                $aoSigned = $locked->status->value === 'submitted' && $current->ao_user_id !== $ao->id
+                    && ($locked instanceof DpcProposal || ! $locked->wasSentByDepartmentAdmin());
 
                 // An approved DPC still has steps ahead of its AO and AH — the
                 // promotion order, a circulation, a Review DPC, a sealed cover's
@@ -315,6 +377,19 @@ class ProposalAllotmentService
         }
 
         return array_values(array_unique($ids));
+    }
+
+    /**
+     * The allotted AO and AH of the DPC with this uuid — who hears about it now
+     * that an officer is posted to no department (2026-12-08).
+     *
+     * @return list<int>
+     */
+    public function officerIdsOfDpc(string $proposalUuid): array
+    {
+        $proposal = DpcProposal::query()->where('uuid', $proposalUuid)->first();
+
+        return $proposal === null ? [] : $this->recipientIds($proposal, [Role::AuthorizedOfficer->value, Role::AdministrativeHead->value]);
     }
 
     /**

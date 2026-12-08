@@ -68,7 +68,7 @@ class EsignIssueTest extends TestCase
 
         $proposal = app(PreDpcProposalService::class)->createDraft($this->department, $this->admin, [
             'dpc_year' => 2026, 'promotion_to_post_id' => $target->id, 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
-            'promotion_sources' => [['promotion_from_post_id' => $feeder->id, 'promotion_percentage' => 100, 'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds()]],
+            'promotion_sources' => [['promotion_from_post_id' => $feeder->id, 'promotion_percentage' => 100, 'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds()]],
             'government_order_number' => 'GO/2026/SE/1', 'effective_from' => '2026-01-01',
         ]);
         app(ProposalAllotmentService::class)->allot($proposal, $this->ao, $this->ah, $this->admin);
@@ -76,17 +76,31 @@ class EsignIssueTest extends TestCase
         return $proposal->refresh();
     }
 
-    public function test_an_ao_mismatch_stops_the_pre_dpc_shows_a_notice_and_the_department_admin_corrects_it(): void
+    /** The Department Admin sends the Pre-DPC to the AO (2026-12-08). */
+    private function sent(): PreDpcProposal
     {
         $proposal = $this->draft();
+        $this->actingAs($this->admin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+
+        return $proposal->fresh();
+    }
+
+    /**
+     * Since 2026-12-08 the AO signs the Pre-DPC's acceptance; a name that does not
+     * match stops it, with the same notice, and the Department Admin corrects it.
+     */
+    public function test_an_ao_mismatch_stops_the_acceptance_shows_a_notice_and_the_department_admin_corrects_it(): void
+    {
+        $proposal = $this->sent();
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
         $this->esign->assertedName = 'Ramesh Kumar Verma';
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasErrors('workflow');
-        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status, 'Not forwarded to the AH.');
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal), ['declaration' => '1'])->assertSessionHasErrors('workflow');
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status, 'Not accepted.');
 
-        $attempt = SignatureAttempt::query()->sole();
-        $this->assertSame(['submit', 'name_mismatch', 'Ramesh Kumar Verma', 'Ramesh Verma'], [$attempt->action, $attempt->outcome, $attempt->asserted_name, $attempt->portal_name]);
+        $attempt = SignatureAttempt::query()->where('action', 'approve')->sole();
+        $this->assertSame(['approve', 'name_mismatch', 'Ramesh Kumar Verma', 'Ramesh Verma'], [$attempt->action, $attempt->outcome, $attempt->asserted_name, $attempt->portal_name]);
 
         // The notice, on the Pre-DPC and in the Department Admin's list.
         $this->get(route('pre-dpc.show', $proposal))->assertSee('id="esign-issue"', false)->assertSee('Ramesh Kumar Verma');
@@ -104,29 +118,27 @@ class EsignIssueTest extends TestCase
         $this->assertDatabaseMissing('identity_corrections', ['user_id' => $this->ao->id, 'field' => 'date_of_birth']);
         $this->assertDatabaseHas('identity_corrections', ['user_id' => $this->ao->id, 'stage' => 'esign_correction', 'field' => 'name', 'corrected_by' => $this->admin->id]);
 
-        // The AO signs again: it now goes to the AH, and the notice is gone.
-        $this->actingAs($this->ao->fresh())->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
-        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+        // The AO signs again: it is accepted, and the notice is gone.
+        $this->actingAs($this->ao->fresh())->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
         $this->get(route('pre-dpc.show', $proposal))->assertDontSee('id="esign-issue"', false);
-        $this->assertSame(['name_mismatch', 'verified'], SignatureAttempt::query()->orderBy('id')->pluck('outcome')->all());
+        $this->assertSame(['name_mismatch', 'verified'], SignatureAttempt::query()->where('action', 'approve')->orderBy('id')->pluck('outcome')->all());
     }
 
-    public function test_an_ah_mismatch_stops_the_approval_with_the_same_notice(): void
+    public function test_an_ao_mismatch_may_instead_be_met_by_allotting_another_ao(): void
     {
-        $proposal = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+        $proposal = $this->sent();
 
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
-        $this->esign->assertedName = 'S. Sharma';
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->esign->assertedName = 'R. Verma';
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
         $this->actingAs($this->admin)->get(route('department.allotments.index', ['view' => 'pre-dpc']))->assertSee('data-esign-issue', false);
 
-        // Another AH is chosen instead; the new AH signs.
-        $other = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
+        // Another AO is chosen instead; the new AO accepts.
+        $other = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->esign->mode = FakeSignatureProvider::OK;
-        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $this->ao, $other, $this->admin, 'eSign name did not match');
+        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $other, $this->ah, $this->admin, 'eSign name did not match');
         $this->actingAs($other->fresh())->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
     }

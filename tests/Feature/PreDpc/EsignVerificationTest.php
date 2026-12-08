@@ -51,6 +51,9 @@ class EsignVerificationTest extends TestCase
 
     private User $ah;
 
+    /** The Department Admin, who sends the Pre-DPC with an eSign (2026-12-08). */
+    private User $da;
+
     private FakeSignatureProvider $esign;
 
     private PreDpcProposalService $preDpcs;
@@ -63,8 +66,10 @@ class EsignVerificationTest extends TestCase
         $this->seed([RolesAndPermissionsSeeder::class, LookupMasterSeeder::class]);
 
         $this->department = Department::query()->create(['code' => 'SE', 'name' => 'School Education', 'status' => 'active']);
-        $this->ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['name' => 'Shri Ramesh Kumar Verma']);
-        $this->ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create(['name' => 'Smt. Sunita Sharma']);
+        // 2026-12-08: the Department Admin signs the sending, the AO the acceptance.
+        $this->da = User::factory()->assignedTo($this->department, Role::DepartmentAdmin)->create(['name' => 'Shri Ramesh Kumar Verma']);
+        $this->ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['name' => 'Smt. Sunita Sharma']);
+        $this->ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create(['name' => 'Shri Mohan Lal Das']);
 
         $this->esign = new FakeSignatureProvider;
         $this->app->instance(SignatureProvider::class, $this->esign);
@@ -76,14 +81,14 @@ class EsignVerificationTest extends TestCase
         $target = DepartmentPost::query()->create(['department_id' => $this->department->id, 'name' => $post, 'class_level' => 'I', 'status' => MasterStatus::Active->value]);
         $feeder = DepartmentPost::query()->create(['department_id' => $this->department->id, 'name' => 'Feeder of '.$post, 'class_level' => 'I', 'status' => MasterStatus::Active->value]);
 
-        $proposal = $this->preDpcs->createDraft($this->department, $this->ao, [
+        $proposal = $this->preDpcs->createDraft($this->department, $this->da, [
             'dpc_year' => 2026,
             'promotion_to_post_id' => $target->id,
             'direct_recruitment_pct' => 0,
             'promotion_recruitment_pct' => 100,
             'promotion_sources' => [[
                 'promotion_from_post_id' => $feeder->id, 'promotion_percentage' => 100,
-                'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds(),
+                'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds(),
             ]],
             'government_order_number' => 'GO/2026/SE/1',
             'effective_from' => '2026-01-01',
@@ -95,12 +100,12 @@ class EsignVerificationTest extends TestCase
 
     private function submit(PreDpcProposal $proposal, ?User $as = null): void
     {
-        $this->preDpcs->submit($proposal->fresh(), $as ?? $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->preDpcs->submit($proposal->fresh(), $as ?? $this->da, Request::create('/', 'POST', ['declaration' => '1']));
     }
 
     private function approve(PreDpcProposal $proposal, ?User $as = null): void
     {
-        $this->preDpcs->approve($proposal->fresh(), $as ?? $this->ah, request());
+        $this->preDpcs->approve($proposal->fresh(), $as ?? $this->ao, request());
     }
 
     /**
@@ -116,16 +121,16 @@ class EsignVerificationTest extends TestCase
         }
     }
 
-    // ------------------------------------------------------------- AO submission
+    // ---------------------------------------- the Department Admin's sending
 
-    public function test_a_matching_name_submits_with_the_aos_verified_signature(): void
+    public function test_a_matching_name_sends_with_the_department_admins_verified_signature(): void
     {
         $proposal = $this->draft();
         $this->submit($proposal);
 
         $proposal->refresh();
         $this->assertSame(PreDpcStatus::Submitted, $proposal->status);
-        $signature = Signature::query()->where('signable_id', $proposal->id)->where('user_id', $this->ao->id)->sole();
+        $signature = Signature::query()->where('signable_id', $proposal->id)->where('user_id', $this->da->id)->sole();
         $this->assertSame('Shri Ramesh Kumar Verma', $signature->signer_name);
         $this->assertNotNull($signature->request_reference);
         $transition = WorkflowTransition::query()->where('workflow', 'pre_dpc')->where('event', 'submit')->sole();
@@ -156,7 +161,7 @@ class EsignVerificationTest extends TestCase
         $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status, 'The draft stays a draft.');
         $this->assertSame(0, Signature::query()->count(), 'Nothing is marked signed.');
         $this->assertSame(0, WorkflowTransition::query()->where('event', 'submit')->count());
-        $this->assertDatabaseHas('security_events', ['user_id' => $this->ao->id, 'event' => 'esign.name_mismatch']);
+        $this->assertDatabaseHas('security_events', ['user_id' => $this->da->id, 'event' => 'esign.name_mismatch']);
     }
 
     public function test_a_failed_esign_blocks_submission(): void
@@ -168,14 +173,14 @@ class EsignVerificationTest extends TestCase
 
         $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
         $this->assertSame(0, Signature::query()->count());
-        $this->assertDatabaseHas('security_events', ['user_id' => $this->ao->id, 'event' => 'esign.esign_failed']);
+        $this->assertDatabaseHas('security_events', ['user_id' => $this->da->id, 'event' => 'esign.esign_failed']);
     }
 
     public function test_an_earlier_verified_signature_never_authorises_a_later_one(): void
     {
         $proposal = $this->draft();
         $this->submit($proposal);
-        $this->preDpcs->return($proposal->fresh(), $this->ah, 'Correct the order date', request());
+        $this->preDpcs->return($proposal->fresh(), $this->ao, 'Correct the order date', request());
 
         // Resubmission needs its own eSign, and this one does not match.
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
@@ -184,34 +189,32 @@ class EsignVerificationTest extends TestCase
 
         $this->assertSame($calls + 1, $this->esign->calls, 'The provider was asked again.');
         $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
-        // The submission and the AH's return for correction (signed since 2026-11-04).
+        // The sending and the AO's send-back (signed since 2026-11-04).
         $this->assertSame(2, Signature::query()->count(), 'The earlier, valid signatures stay.');
     }
 
-    public function test_an_unassigned_or_replaced_ao_cannot_submit(): void
+    /** Only the department's own Department Admin sends (2026-12-08): not the AO, not another department's. */
+    public function test_only_the_department_admin_of_the_department_sends(): void
     {
         $proposal = $this->draft();
-        $stranger = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
+        $elsewhere = Department::query()->create(['code' => 'OT', 'name' => 'Other', 'status' => 'active']);
+        $foreignAdmin = User::factory()->assignedTo($elsewhere, Role::DepartmentAdmin)->create();
 
-        $this->expectException(WorkflowException::class);
-        try {
-            $this->submit($proposal, $stranger);
-        } finally {
-            $this->assertSame(0, $this->esign->calls, 'Nothing is sent for signing.');
-
-            // Replaced: the old AO is refused too.
-            app(ProposalAllotmentService::class)->allot($proposal->fresh(), $stranger, $this->ah, null, 'Officer on leave');
+        foreach ([$this->ao, $this->ah, $foreignAdmin] as $who) {
             try {
-                $this->submit($proposal, $this->ao);
+                $this->submit($proposal, $who);
+                $this->fail('Sent by someone other than the Department Admin.');
             } catch (WorkflowException) {
-                $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
             }
         }
+
+        $this->assertSame(0, $this->esign->calls, 'Nothing is sent for signing.');
+        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
     }
 
-    // --------------------------------------------------------------- AH approval
+    // ------------------------------------------------------ the AO's acceptance
 
-    public function test_a_matching_name_approves_and_keeps_the_aos_signature(): void
+    public function test_a_matching_name_accepts_and_keeps_the_senders_signature(): void
     {
         $proposal = $this->draft();
         $this->submit($proposal);
@@ -223,7 +226,7 @@ class EsignVerificationTest extends TestCase
         $this->assertSame('Smt. Sunita Sharma', Signature::query()->findOrFail($proposal->signature_id)->signer_name);
     }
 
-    public function test_a_mismatching_name_blocks_approval_and_keeps_the_ao_signature(): void
+    public function test_a_mismatching_name_blocks_acceptance_and_keeps_the_senders_signature(): void
     {
         $proposal = $this->draft();
         $this->submit($proposal);
@@ -234,8 +237,8 @@ class EsignVerificationTest extends TestCase
         $proposal->refresh();
         $this->assertSame(PreDpcStatus::Submitted, $proposal->status);
         $this->assertNull($proposal->signature_id);
-        $this->assertSame([$this->ao->id], Signature::query()->pluck('user_id')->all(), 'Only the AO\'s valid signature.');
-        $this->assertDatabaseHas('security_events', ['user_id' => $this->ah->id, 'event' => 'esign.name_mismatch']);
+        $this->assertSame([$this->da->id], Signature::query()->pluck('user_id')->all(), 'Only the Department Admin\'s valid signature.');
+        $this->assertDatabaseHas('security_events', ['user_id' => $this->ao->id, 'event' => 'esign.name_mismatch']);
     }
 
     public function test_a_failed_esign_blocks_approval(): void
@@ -248,7 +251,7 @@ class EsignVerificationTest extends TestCase
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
     }
 
-    public function test_an_ahs_earlier_verified_approval_never_authorises_a_later_one(): void
+    public function test_an_aos_earlier_verified_acceptance_never_authorises_a_later_one(): void
     {
         $first = $this->draft();
         $this->submit($first);
@@ -262,23 +265,31 @@ class EsignVerificationTest extends TestCase
         $this->assertSame(PreDpcStatus::Submitted, $second->fresh()->status);
     }
 
-    public function test_an_unassigned_or_replaced_ah_cannot_approve(): void
+    public function test_an_unassigned_or_replaced_ao_cannot_accept(): void
     {
         $proposal = $this->draft();
         $this->submit($proposal);
-        $other = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
+        $other = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
 
-        foreach ([$other] as $who) {
+        $refused = function (User $who, ?string $reason) use ($proposal): void {
             try {
                 $this->approve($proposal, $who);
-                $this->fail('An unallotted AH approved.');
+                $this->fail('Accepted by an officer who is not the allotted AO.');
             } catch (WorkflowException $e) {
-                $this->assertSame(__('esign.errors.not_current_officer'), $e->getMessage());
+                if ($reason !== null) {
+                    $this->assertSame(__('esign.errors.'.$reason), $e->getMessage());
+                }
             }
-        }
+        };
+        $refused($other, 'not_current_officer');
+        $refused($this->ah, null); // not an AO at all: refused by role
+
+        // Replaced (the AO has not signed, so may be): the old AO is refused too.
+        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $other, $this->ah, null, 'Officer on leave');
+        $refused($this->ao, 'not_current_officer');
 
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
-        $this->assertSame(1, $this->esign->calls, 'Only the AO\'s eSign was ever requested.');
+        $this->assertSame(1, $this->esign->calls, 'Only the Department Admin\'s eSign was ever requested.');
     }
 
     public function test_the_dpc_approval_is_verified_the_same_way(): void

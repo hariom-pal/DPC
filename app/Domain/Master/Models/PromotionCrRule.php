@@ -6,6 +6,7 @@ namespace App\Domain\Master\Models;
 
 use App\Domain\Authentication\Models\User;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,7 +27,11 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property int|null $max_experience_years the rule is for a DPC whose minimum experience is at most this; null = the pair's general rule (2026-11-18)
  * @property bool $appointed_year_is_fit "appointed in this year" ends the years asked for and is not Unfit (2026-11-18)
  * @property int $effective_from_year
- * @property int $cr_years
+ * @property int|null $cr_years null on a rule recorded since 2026-12-08: each DPC states its own count
+ * @property int|null $cr_min_marks the one line (2026-12-08): the minimum marks for every CR year
+ * @property bool|null $cr_mandatory the one line: every CR year mandatory
+ * @property bool|null $loyalty_mandatory the one line: every Integrity Certificate year mandatory
+ * @property bool|null $property_mandatory the one line: every Property Return year mandatory
  * @property int $loyalty_years
  * @property int $property_years
  * @property string $qualifying_average
@@ -48,7 +53,7 @@ class PromotionCrRule extends Model implements Auditable
 
     protected $fillable = [
         'to_class', 'from_class', 'max_experience_years', 'appointed_year_is_fit', 'effective_from_year', 'cr_years', 'loyalty_years', 'property_years',
-        'qualifying_average', 'qualifying_total', 'super_seat_grade', 'tribal_bonus', 'tribal_bonus_applicable', 'tribal_bonus_basis', 'tribal_bonus_skips_extremes', 'tribal_bonus_grades', 'remarks', 'recorded_by',
+        'qualifying_average', 'qualifying_total', 'cr_min_marks', 'cr_mandatory', 'loyalty_mandatory', 'property_mandatory', 'super_seat_grade', 'tribal_bonus', 'tribal_bonus_applicable', 'tribal_bonus_basis', 'tribal_bonus_skips_extremes', 'tribal_bonus_grades', 'remarks', 'recorded_by',
     ];
 
     /**
@@ -88,6 +93,10 @@ class PromotionCrRule extends Model implements Auditable
             'max_experience_years' => 'integer',
             'appointed_year_is_fit' => 'boolean',
             'cr_years' => 'integer',
+            'cr_min_marks' => 'integer',
+            'cr_mandatory' => 'boolean',
+            'loyalty_mandatory' => 'boolean',
+            'property_mandatory' => 'boolean',
             'qualifying_average' => 'decimal:2',
             'qualifying_total' => 'integer',
             'tribal_bonus_skips_extremes' => 'boolean',
@@ -135,6 +144,71 @@ class PromotionCrRule extends Model implements Auditable
     protected function loyaltyYears(): Attribute
     {
         return Attribute::get(fn (): int => (int) ($this->attributes['cr_years'] ?? 0));
+    }
+
+    /**
+     * A rule of one line (business decision, 2026-12-08): no count of its own, one set
+     * of requirements for every CR year. The DPC states how many.
+     */
+    public function isOneLine(): bool
+    {
+        return ($this->attributes['cr_years'] ?? null) === null;
+    }
+
+    /**
+     * The rule as a DPC follows it (2026-12-08): the DPC's own count of CRs and
+     * qualifying total, stated on its Pre-DPC, and — for a one-line rule — that line
+     * as each of those years' requirements. A rule recorded before with its own
+     * year-wise lines keeps them; a year beyond its lines has no minimum and is not
+     * mandatory, as the calculation always read it. What the DPC does not state (a
+     * DPC raised before) stays the rule's.
+     *
+     * The rule itself is not changed: this is a copy in memory, with the same id, so
+     * what the calculation records still names the rule it followed.
+     */
+    public function forDpc(?int $crYears, ?int $qualifyingTotal = null): self
+    {
+        $crYears = $crYears !== null && $crYears >= 1 ? $crYears : null;
+        $qualifyingTotal = $qualifyingTotal !== null && $qualifyingTotal >= 1 ? $qualifyingTotal : null;
+
+        if ($crYears === null && $qualifyingTotal === null) {
+            return $this;
+        }
+
+        $attributes = $this->getAttributes();
+
+        if ($crYears !== null) {
+            $attributes = array_replace($attributes, ['cr_years' => $crYears, 'loyalty_years' => $crYears, 'property_years' => $crYears]);
+        }
+
+        if ($qualifyingTotal !== null) {
+            $count = $attributes['cr_years'] ?? null;
+            $attributes = array_replace($attributes, [
+                'qualifying_total' => $qualifyingTotal,
+                // The average is that total over the CR years, kept for reading.
+                'qualifying_average' => $count === null ? null : round($qualifyingTotal / max(1, (int) $count), 2),
+            ]);
+        }
+
+        $copy = clone $this;
+        $copy->setRawAttributes($attributes, true);
+        $copy->exists = true;
+
+        if ($crYears !== null && $this->isOneLine()) {
+            $years = collect(range(1, $crYears))->map(fn (int $before): PromotionCrRuleYear => (new PromotionCrRuleYear)->forceFill([
+                'promotion_cr_rule_id' => $this->id,
+                'years_before' => $before,
+                'cr_min_marks' => $this->cr_min_marks,
+                'cr_mandatory' => (bool) $this->cr_mandatory,
+                'loyalty_mandatory' => (bool) $this->loyalty_mandatory,
+                'property_mandatory' => (bool) $this->property_mandatory,
+            ]));
+            $copy->setRelation('years', new Collection($years->all()));
+        } else {
+            $copy->setRelation('years', $this->relationLoaded('years') ? $this->years : $this->years()->get());
+        }
+
+        return $copy;
     }
 
     /** How many year rows the rule carries: the longest of the three requirements. */

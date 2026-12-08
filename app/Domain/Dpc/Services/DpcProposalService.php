@@ -98,6 +98,16 @@ class DpcProposalService
             throw new WorkflowException(__('dpc.calculation_rules.no_rule_to_raise', ['from' => $from ?? '—', 'to' => $to ?? '—', 'year' => $year]));
         }
 
+        // A rule of one line has no count of its own (2026-12-08): the Pre-DPC states it.
+        if ($rule->isOneLine() && $source->cr_years === null) {
+            throw new WorkflowException(__('dpc.calculation_rules.no_cr_years_to_raise'));
+        }
+
+        // Nor, recorded since, a qualifying total: the Pre-DPC states that too.
+        if ($rule->qualifying_total === null && $source->qualifying_total === null) {
+            throw new WorkflowException(__('dpc.calculation_rules.no_qualifying_total_to_raise'));
+        }
+
         return $rule;
     }
 
@@ -151,6 +161,9 @@ class DpcProposalService
                 'recruitment_rule_id' => $this->ruleInForce($preDpc),
                 // The Class Master rule in force now is the one this DPC is held to.
                 'promotion_cr_rule_id' => $promotionRule->id,
+                // How many CRs, as the Department Admin stated it for this feeder (2026-12-08).
+                'cr_years' => $source->cr_years,
+                'qualifying_total' => $source->qualifying_total,
                 'legal_stay' => $data['legal_stay'] ?? false,
 
                 /*

@@ -19,10 +19,12 @@ use Database\Seeders\DepartmentPostSeeder;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AllotsProposals;
 use Tests\TestCase;
 
 class ReservationHierarchyTest extends TestCase
 {
+    use AllotsProposals;
     use RefreshDatabase;
 
     private function admin(): User
@@ -42,9 +44,11 @@ class ReservationHierarchyTest extends TestCase
     {
         $this->admin();
         $department = Department::query()->where('code', 'SE')->firstOrFail();
-        $ao = User::factory()->assignedTo($department->id, Role::AuthorizedOfficer)->create();
+        // Allotted in the department (2026-12-08: an officer is posted to none).
+        $ao = User::factory()->create();
+        $this->allotInDepartment($ao, $department);
 
-        $this->actingAs($ao)
+        $this->actingAs($ao->fresh())
             ->post(route('post-mapping.store'), [
                 'department_id' => $department->id,
                 'name' => 'Additional Director',

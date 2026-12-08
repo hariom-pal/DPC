@@ -20,6 +20,8 @@ declare(strict_types=1);
 
 return [
     'calculation_rules' => [
+        'no_qualifying_total_to_raise' => 'The Pre-DPC does not state the qualifying total of the CRs for this DPC. The Department Admin states it on the Pre-DPC (Promotion From Posts → Qualifying total) in a new version.',
+        'no_cr_years_to_raise' => 'The Pre-DPC does not state how many CRs this DPC takes. The Department Admin states it on the Pre-DPC (Promotion From Posts → CRs) in a new version.',
         'no_rule_to_raise' => 'No Class Master promotion rule for Class :from → Class :to is in force in :year, so this DPC cannot be raised. The Administrator records it under Class Master → Promotion rules first.',
         'fixed_rule_label' => 'Promotion rule (Class Master)',
         'fixed_rule' => 'Class :from → Class :to, from :since — :cr CR years, qualifying total :total, tribal bonus :bonus. Fixed when this DPC was raised.',
@@ -365,6 +367,12 @@ return [
             'with_ah' => 'Pending with the AH for approval.',
             'create_dpc' => 'Next: the Pre-DPC is approved — create the DPC from it.',
             'with_ao_dpc' => 'Pending with the AO: the DPC is to be created.',
+            // The Department Admin prepares and sends the Pre-DPC (2026-12-08).
+            'send' => 'Next: complete the Pre-DPC (with the CRs each DPC takes) and Vacancy Management, and send it to the AO.',
+            'with_da' => 'Pending with the Department Admin: the Pre-DPC is being prepared.',
+            'accept' => 'Next: review the Pre-DPC and accept it, or send it back to the Department Admin.',
+            'send_back_only' => 'Next: this Pre-DPC was submitted under the earlier flow — send it back to the Department Admin.',
+            'with_ao_accept' => 'Pending with the AO to accept.',
         ],
     ],
     // The Secretary, CGPSC (2026-11-14).

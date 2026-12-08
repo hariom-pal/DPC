@@ -63,6 +63,8 @@ use OwenIt\Auditing\Contracts\Auditable;
  * @property ServiceClass|null $class_level
  * @property int|null $promotion_duration_years
  * @property int|null $recruitment_rule_id
+ * @property int|null $cr_years how many CRs the DPC takes, from its Pre-DPC (2026-12-08); null on a DPC raised before
+ * @property int|null $qualifying_total the qualifying total of those CRs' marks, from its Pre-DPC (2026-12-08); null on a DPC raised before
  * @property int|null $promotion_cr_rule_id the Class Master promotion rule fixed when the proposal was raised
  * @property bool $legal_stay
  * @property Carbon $proposal_date
@@ -205,6 +207,8 @@ class DpcProposal extends Model implements Auditable
         'promotion_duration_years',
         'recruitment_rule_id',
         'promotion_cr_rule_id',
+        'cr_years',
+        'qualifying_total',
         'legal_stay',
         'proposal_date',
         'sanctioned_post_count',

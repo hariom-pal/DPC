@@ -7,16 +7,12 @@ namespace App\Domain\UserManagement\Services;
 use App\Domain\Authentication\Models\User;
 use App\Domain\UserManagement\Models\UserDepartmentAssignment;
 use App\Enums\Role;
-use Illuminate\Support\Collection;
 
 /**
- * What a Department Admin may manage (business decision, 2026-10-26).
- *
- * The Authorized Officers and Administrative Heads posted to the Department Admin's
- * own department — and nobody else: not another department's officers, not another
- * Department Admin, not a Commission or administrative account, and not an officer
- * who also holds any role beyond AO or AH. Checked on every action, including the
- * password reset, so a guessed URL for another department's user is refused.
+ * Whether an account acts as a department's Department Admin (business decision,
+ * 2026-10-26). Since 2026-12-08 an officer belongs to no department, so a Department
+ * Admin no longer manages a set of officers posted to it: the officer picker
+ * (DepartmentOfficerController) decides whose account a Department Admin may change.
  */
 class DepartmentUserAuthority
 {
@@ -34,47 +30,5 @@ class DepartmentUserAuthority
                 ->where('department_id', $actor->department_id)
                 ->where('role', Role::DepartmentAdmin->value)
                 ->exists();
-    }
-
-    public function canManage(?User $actor, User $target): bool
-    {
-        if (! $this->isDepartmentAdmin($actor) || $actor === null || $actor->is($target)) {
-            return false;
-        }
-
-        $posting = $target->activeAssignment()->first();
-
-        if ($posting === null || $posting->department_id !== $actor->department_id) {
-            return false;
-        }
-
-        if (! in_array($posting->role, Role::departmentManageable(), true)) {
-            return false;
-        }
-
-        return array_diff($target->grantedRoleNames(), Role::departmentManageableValues()) === [];
-    }
-
-    /**
-     * The officers the Department Admin manages, newest first.
-     *
-     * @return Collection<int, User>
-     */
-    public function managedUsers(User $actor): Collection
-    {
-        if (! $this->isDepartmentAdmin($actor)) {
-            return new Collection;
-        }
-
-        return UserDepartmentAssignment::query()
-            ->active()
-            ->with(['user.roles', 'user.latestIdentityVerification'])
-            ->where('department_id', $actor->department_id)
-            ->whereIn('role', Role::departmentManageableValues())
-            ->get()
-            ->map(fn (UserDepartmentAssignment $posting): ?User => $posting->user)
-            ->filter(fn (?User $user): bool => $user !== null && $this->canManage($actor, $user))
-            ->sortBy('name')
-            ->values();
     }
 }

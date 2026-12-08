@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Notification\Listeners;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Notification\Services\NotificationCentre;
 use App\Domain\Proceeding\Events\ProceedingDocumentsPublished;
-use App\Enums\Role;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -36,10 +36,12 @@ class RecordPublicationNotification implements ShouldQueue
         try {
             $count = count($event->documentUuids);
 
+            // The DPC's allotted AO and AH (2026-12-08): an officer is posted to no
+            // department, so a department-wide role list would reach nobody.
             $this->centre->notify(
-                $event->departmentId,
-                [Role::AuthorizedOfficer->value, Role::AdministrativeHead->value],
+                null,
                 [],
+                app(ProposalAllotmentService::class)->officerIdsOfDpc($event->proposalUuid),
                 [
                     'workflow' => 'dpc_proceeding',
                     'event' => 'documents_published',

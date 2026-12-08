@@ -58,7 +58,9 @@
 
         if (number === '') { return; }
 
-        fetch(input.getAttribute('data-employee-lookup') + '?employee_number=' + encodeURIComponent(number), {
+        // The URL may already name the department (2026-12-08).
+        var url = input.getAttribute('data-employee-lookup');
+        fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + 'employee_number=' + encodeURIComponent(number), {
             headers: {Accept: 'application/json'},
             credentials: 'same-origin',
         })

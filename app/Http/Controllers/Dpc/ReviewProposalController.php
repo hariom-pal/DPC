@@ -40,8 +40,9 @@ class ReviewProposalController extends Controller
         $this->authorize('create', DpcProposal::class);
 
         return view('dpc.reviews.create', [
-            // Raised by the AO the original is allotted to (2026-10-26).
-            'originals' => $this->reviews->eligibleOriginals((int) $request->user()->department_id)
+            // Raised by the AO the original is allotted to (2026-10-26), in whichever
+            // department (2026-12-08: an officer is posted to none).
+            'originals' => $this->reviews->eligibleOriginals()
                 ->filter(fn (DpcProposal $original): bool => $this->allotments->isAllotted($request->user(), $original, Role::AuthorizedOfficer))
                 ->values(),
             'reasons' => ReviewReason::query()->orderBy('id')->get(),

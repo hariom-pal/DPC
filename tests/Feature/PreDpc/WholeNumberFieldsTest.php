@@ -39,7 +39,8 @@ class WholeNumberFieldsTest extends TestCase
         preg_match_all('#<input type="number"[^>]*>#', $page, $boxes);
         foreach (array_filter($boxes[0], fn (string $box): bool => ! str_contains($box, 'readonly')) as $box) {
             $this->assertStringContainsString('data-whole-number', $box);
-            $this->assertStringContainsString('min="0"', $box);
+            // Never negative: 0 at least, or 1 for the CRs a DPC takes (2026-12-08).
+            $this->assertMatchesRegularExpression('/min="[01]"/', $box);
         }
         $this->assertStringContainsString('id="pre-dpc-summary"', $page);
 

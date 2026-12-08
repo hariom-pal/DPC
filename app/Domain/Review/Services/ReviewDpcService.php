@@ -158,12 +158,12 @@ class ReviewDpcService
      *
      * @return EloquentCollection<int, DpcProposal>
      */
-    public function eligibleOriginals(int $departmentId): EloquentCollection
+    public function eligibleOriginals(?int $departmentId = null): EloquentCollection
     {
         $alreadyReviewed = DpcReviewLink::query()->pluck('original_dpc_proposal_id');
 
         return DpcProposal::query()
-            ->where('department_id', $departmentId)
+            ->when($departmentId !== null, fn ($query) => $query->where('department_id', $departmentId))
             ->where('status', DpcProposalStatus::Approved->value)
             ->whereNotIn('id', $alreadyReviewed)
             ->whereIn('id', $this->concludedProposalIds())
@@ -458,6 +458,8 @@ class ReviewDpcService
             // Review records none; the original keeps its own.
             'recruitment_rule_id' => $original->recruitment_rule_id,
             'promotion_cr_rule_id' => $original->promotion_cr_rule_id,
+            'cr_years' => $original->cr_years,
+            'qualifying_total' => $original->qualifying_total,
 
             'dpc_type_id' => DpcType::query()->where('code', 'review')->firstOrFail()->id,
             'promotion_to_post_id' => $original->promotion_to_post_id,

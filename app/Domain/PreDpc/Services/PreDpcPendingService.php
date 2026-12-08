@@ -11,6 +11,7 @@ use App\Domain\Dpc\Models\VacancyPosition;
 use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Enums\Role;
 
 /**
@@ -30,31 +31,39 @@ final class PreDpcPendingService
      */
     public function pendingWith(User $user): array
     {
-        $ids = ProposalAllotment::query()->current()->whereNull('held_at')->whereNotNull('pre_dpc_proposal_id')
-            ->where(fn ($query) => $query->where('ao_user_id', $user->id)->orWhere('ah_user_id', $user->id))
-            ->pluck('pre_dpc_proposal_id');
-
         $entries = [];
 
-        $proposals = PreDpcProposal::query()->whereIn('id', $ids)
-            ->whereIn('status', [PreDpcStatus::Draft->value, PreDpcStatus::Returned->value, PreDpcStatus::Submitted->value])
+        // The Department Admin prepares and sends (business decision, 2026-12-08):
+        // the department's drafts and those the AO sent back.
+        if (app(DepartmentUserAuthority::class)->isDepartmentAdmin($user)) {
+            $mine = PreDpcProposal::query()->where('department_id', $user->department_id)
+                ->whereIn('status', [PreDpcStatus::Draft->value, PreDpcStatus::Returned->value])
+                ->with('promotionToPost')->orderBy('id')->get();
+
+            foreach ($mine as $proposal) {
+                $task = $proposal->status === PreDpcStatus::Returned
+                    ? __('predpc.pending.da_returned', ['remarks' => (string) $proposal->return_remarks])
+                    : __('predpc.pending.da_prepare');
+                $entries[] = ['proposal' => $proposal, 'vacancy' => $this->vacancies->recordForPreDpc($proposal), 'task' => (string) $task];
+            }
+        }
+
+        // The allotted AO accepts what was sent, or sends it back.
+        $ids = ProposalAllotment::query()->current()->whereNull('held_at')->whereNotNull('pre_dpc_proposal_id')
+            ->where('ao_user_id', $user->id)
+            ->pluck('pre_dpc_proposal_id');
+
+        $sent = PreDpcProposal::query()->whereIn('id', $ids)
+            ->where('status', PreDpcStatus::Submitted->value)
             ->with('promotionToPost')->orderBy('id')->get();
 
-        foreach ($proposals as $proposal) {
-            $role = $proposal->status === PreDpcStatus::Submitted ? Role::AdministrativeHead : Role::AuthorizedOfficer;
-
-            if (! $this->allotments->isAllotted($user, $proposal, $role)) {
+        foreach ($sent as $proposal) {
+            if (! $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)) {
                 continue;
             }
 
-            $vacancy = $this->vacancies->recordForPreDpc($proposal);
-            $task = match ($proposal->status) {
-                PreDpcStatus::Submitted => __('predpc.pending.ah_decide'),
-                PreDpcStatus::Returned => __('predpc.pending.ao_returned', ['remarks' => (string) $proposal->return_remarks]),
-                default => __('predpc.pending.ao_prepare'),
-            };
-
-            $entries[] = ['proposal' => $proposal, 'vacancy' => $vacancy, 'task' => (string) $task];
+            $task = $proposal->wasSentByDepartmentAdmin() ? __('predpc.pending.ao_accept') : __('predpc.pending.ao_send_back_only');
+            $entries[] = ['proposal' => $proposal, 'vacancy' => $this->vacancies->recordForPreDpc($proposal), 'task' => (string) $task];
         }
 
         return $entries;

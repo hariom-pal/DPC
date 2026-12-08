@@ -20,6 +20,7 @@ use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
+use Database\Seeders\Support\DemoDepartmentAdmin;
 use Database\Seeders\Support\PptPromotionRules;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -403,9 +404,11 @@ class DemoMasterSeeder extends Seeder
                 ], $feeders),
             ];
 
-            DemoActor::as($ao, function () use ($preDpc, $department, $ao, $ah, $payload): void {
-                $proposal = DemoClock::at('2026-01-05 10:20', fn () => $preDpc->createDraft($department, $ao, $payload));
-                // Only the allotted AO submits and the allotted AH approves (2026-10-27).
+            $admin = DemoDepartmentAdmin::for($department);
+
+            DemoActor::as($admin, function () use ($preDpc, $department, $ao, $ah, $admin, $payload): void {
+                $proposal = DemoClock::at('2026-01-05 10:20', fn () => $preDpc->createDraft($department, $admin, $payload));
+                // The Department Admin sends, and only the allotted AO accepts (2026-12-08).
                 app(ProposalAllotmentService::class)->allot($proposal, $ao, $ah, null);
 
                 // The demonstration's orders are history dated January 2026 — approved
@@ -415,14 +418,14 @@ class DemoMasterSeeder extends Seeder
                 config(['dpc.pre_dpc_submission.with_vacancy' => false]);
 
                 try {
-                    DemoClock::at('2026-01-08 15:45', fn () => $preDpc->submit($proposal, $ao, DemoActor::request()));
+                    DemoClock::at('2026-01-08 15:45', fn () => $preDpc->submit($proposal, $admin, DemoActor::request()));
                 } finally {
                     config(['dpc.pre_dpc_submission.with_vacancy' => $withVacancy]);
                 }
 
-                DemoActor::as($ah, fn () => DemoClock::at(
+                DemoActor::as($ao, fn () => DemoClock::at(
                     '2026-01-15 11:30',
-                    fn () => $preDpc->approve($proposal->refresh(), $ah, DemoActor::request()),
+                    fn () => $preDpc->approve($proposal->refresh(), $ao, DemoActor::request()),
                 ));
             });
         }

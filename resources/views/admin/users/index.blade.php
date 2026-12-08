@@ -47,7 +47,7 @@
                                  e-mail. Each keeps its words as its accessible name and its tooltip. --}}
                             <td class="text-end text-nowrap">
                                 <div class="d-inline-flex gap-1">
-                                @if (in_array($role, \App\Enums\Role::provisionableValues(), true))
+                                @if ($role === null || in_array($role, [...\App\Enums\Role::provisionableValues(), \App\Enums\Role::DepartmentAdmin->value, \App\Enums\Role::AuthorizedOfficer->value, \App\Enums\Role::AdministrativeHead->value], true))
                                     <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-outline-primary btn-sm" title="{{ __('ui.edit') }}" aria-label="{{ __('ui.edit') }}: {{ $user->name }}" data-user-action="edit">@include('partials.icon', ['name' => 'pencil', 'size' => 16])</a>
                                 @endif
                                 <a href="{{ route('admin.users.assignments.index', $user) }}" class="btn btn-outline-info btn-sm" title="{{ __('admin.users.index.assignments') }}" aria-label="{{ __('admin.users.index.assignments') }}: {{ $user->name }}" data-user-action="assignments">@include('partials.icon', ['name' => 'building', 'size' => 16])</a>

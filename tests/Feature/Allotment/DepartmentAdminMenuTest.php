@@ -28,7 +28,6 @@ class DepartmentAdminMenuTest extends TestCase
         $this->actingAs($admin)->get(route('dashboard'))->assertOk()->assertSeeInOrder([
             'data-menu="post-mapping"',
             'data-menu="create-pre-dpc"',
-            'data-menu="users"',
             'data-menu="pre-dpc"',
             'data-menu="running"',
             'data-menu="closed"',
@@ -39,10 +38,13 @@ class DepartmentAdminMenuTest extends TestCase
         $page = (string) $this->get(route('dashboard'))->getContent();
         $menu = substr($page, (int) strpos($page, 'id="dpc-menu"'));
         $menu = substr($menu, 0, (int) strpos($menu, '</ul>'));
-        foreach (['create-pre-dpc', 'users', 'pre-dpc', 'running', 'closed'] as $item) {
+        foreach (['create-pre-dpc', 'pre-dpc', 'running', 'closed'] as $item) {
             $this->assertMatchesRegularExpression('/class="dropdown-item[^"]*" href="[^"]+" data-menu="'.$item.'"/', $menu);
         }
         $this->assertStringNotContainsString('data-menu="post-mapping"', $menu);
+        // User Management and the additional charge are gone (2026-12-08).
+        $this->assertStringNotContainsString('data-menu="users"', $page);
+        $this->assertStringNotContainsString('data-menu="additional-charge"', $page);
         $this->assertMatchesRegularExpression('/<a class="btn btn-sm btn-outline-light" href="[^"]+" data-menu="post-mapping"/', $page);
         $this->get(route('department.posts.index'))->assertOk()
             ->assertSee('class="btn btn-sm btn-light" href="'.e(route('department.posts.index')).'" data-menu="post-mapping"', false);
@@ -55,7 +57,6 @@ class DepartmentAdminMenuTest extends TestCase
         $at = array_map(fn (string $url): int|false => strpos($tiles, 'href="'.e($url).'"'), [
             route('department.posts.index'),
             route('department.allotments.pre-dpc.create'),
-            route('department.users.index'),
             route('department.allotments.index', ['view' => 'pre-dpc']),
             route('department.allotments.index'),
             route('department.allotments.index', ['view' => 'closed']),

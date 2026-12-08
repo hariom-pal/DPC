@@ -8,6 +8,7 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Master\Models\ClassMaster;
 use App\Domain\Master\Models\CrGradeValue;
 use App\Domain\Master\Models\PromotionCrRule;
+use App\Domain\Master\Models\PromotionCrRuleYear;
 use App\Domain\Master\Services\PromotionCrRules;
 use App\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -42,32 +43,21 @@ class PromotionCrRuleTest extends TestCase
     }
 
     /**
-     * Class I to I: 5 years of CR, 5 of Loyalty, 3 of Property Declaration.
+     * Class I to I: one line for every CR year (2026-12-08) — the DPC states how many.
      *
      * @param  array<string, mixed>  $overrides
      */
     private function record(array $overrides = []): TestResponse
     {
-        $years = [];
-        for ($before = 1; $before <= 5; $before++) {
-            $years[$before] = [
-                'cr_min_marks' => $before === 1 ? '7' : '5',
-                'cr_mandatory' => $before === 1 ? '1' : '0',
-                'loyalty_mandatory' => '1',
-                'property_mandatory' => '1',
-            ];
-        }
-
         return $this->actingAs($this->admin)->post(route('admin.service-classes.promotion-rules.store', $this->classOne), array_replace_recursive([
             'from_class' => 'I',
             'effective_from_year' => '2026',
-            'cr_years' => '5',
-            'loyalty_years' => '5',
-            'property_years' => '3',
-            'qualifying_total' => '30',
             'super_seat_grade' => '9',
             'tribal_bonus' => '1',
-            'years' => $years,
+            'cr_min_marks' => '5',
+            'cr_mandatory' => '1',
+            'loyalty_mandatory' => '1',
+            'property_mandatory' => '0',
         ], $overrides));
     }
 
@@ -89,86 +79,111 @@ class PromotionCrRuleTest extends TestCase
         $this->assertFalse(Route::has('admin.dpc-rules.index'));
     }
 
-    public function test_a_rule_records_the_counts_and_each_years_requirement(): void
+    /**
+     * 2026-12-08: the rule states no CR count — the Department Admin states it on each
+     * Pre-DPC — and one line of requirements stands for every CR year.
+     */
+    public function test_a_rule_records_one_line_for_every_cr_year_and_no_count(): void
     {
         $this->actingAs($this->admin)->get(route('admin.service-classes.promotion-rules.create', [$this->classOne, 'from' => 'I', 'year' => 2026]))
             ->assertOk()
-            ->assertSee(__('admin.promotion_rules.year_label', ['n' => 1, 'year' => 2025]))
-            ->assertSee('name="years[1][cr_min_marks]"', false)
+            ->assertSee('name="cr_min_marks"', false)
+            ->assertSee('name="cr_mandatory"', false)->assertSee('name="loyalty_mandatory"', false)->assertSee('name="property_mandatory"', false)
+            ->assertDontSee('name="cr_years"', false)
+            ->assertDontSee('name="qualifying_total"', false)
+            ->assertDontSee('name="years[1][cr_min_marks]"', false)
+            ->assertDontSee('id="property_years-derived"', false)
             ->assertSee('name="tribal_bonus"', false)
             ->assertSee('name="tribal_bonus_grades[]"', false);
 
-        $this->record()->assertSessionHasNoErrors()->assertRedirect(route('admin.service-classes.promotion-rules.index', $this->classOne));
+        // A count or qualifying total posted by an old form is not taken: both are the DPC's.
+        $this->record(['cr_years' => '5', 'qualifying_total' => '30', 'years' => [1 => ['cr_min_marks' => '7']]])
+            ->assertSessionHasNoErrors()->assertRedirect(route('admin.service-classes.promotion-rules.index', $this->classOne));
 
         $rule = PromotionCrRule::query()->with('years')->sole();
-        // IPR and Integrity years are the CR years (2026-11-18): a posted "3" is not taken.
-        $this->assertSame(['I', 'I', 2026, 5, 5, 5], [$rule->to_class, $rule->from_class, $rule->effective_from_year, $rule->cr_years, $rule->loyalty_years, $rule->property_years]);
-        // The tribal bonus is per tribal CR year, not at the highest or lowest grade by default.
-        $this->assertSame(['year', true], [$rule->tribal_bonus_basis, $rule->tribal_bonus_skips_extremes]);
-
-        // A rule recorded without the grade list keeps the older exclusion.
-        $this->assertNull($rule->tribal_bonus_grades);
-
-        // Qualifying is on the total; the average is the total over the CR years.
-        $this->assertSame([9, 1, 30, '6.00'], [$rule->super_seat_grade, $rule->tribal_bonus, $rule->qualifying_total, (string) $rule->qualifying_average]);
-        $this->assertCount(5, $rule->years);
-
-        $last = $rule->years->firstWhere('years_before', 1);
-        $this->assertSame([7, true, true, true], [$last->cr_min_marks, $last->cr_mandatory, $last->loyalty_mandatory, $last->property_mandatory]);
-        $fifth = $rule->years->firstWhere('years_before', 5);
-        $this->assertSame(5, $fifth->cr_min_marks);
-        $this->assertFalse($fifth->cr_mandatory, 'The fifth CR may be missing.');
-        $this->assertTrue($fifth->property_mandatory, 'The IPR runs the five CR years, so the fifth year\'s tick is kept.');
+        $this->assertTrue($rule->isOneLine());
+        $this->assertSame(['I', 'I', 2026, null], [$rule->to_class, $rule->from_class, $rule->effective_from_year, $rule->getAttributes()['cr_years']]);
+        $this->assertSame([5, true, true, false], [$rule->cr_min_marks, $rule->cr_mandatory, $rule->loyalty_mandatory, $rule->property_mandatory]);
+        $this->assertCount(0, $rule->years, 'No year-wise lines: the one line is every year\'s.');
+        // The rest of the rule is as before.
+        $this->assertSame(['year', true, null], [$rule->tribal_bonus_basis, $rule->tribal_bonus_skips_extremes, $rule->tribal_bonus_grades]);
+        $this->assertSame([9, 1, null, null], [$rule->super_seat_grade, $rule->tribal_bonus, $rule->qualifying_total, $rule->qualifying_average]);
 
         $this->actingAs($this->admin)->get(route('admin.service-classes.promotion-rules.index', $this->classOne))
             ->assertOk()
-            ->assertSee(__('admin.promotion_rules.in_force_now', ['year' => now()->year]), false);
+            ->assertSee(__('admin.promotion_rules.in_force_now', ['year' => now()->year]), false)
+            ->assertSee(__('admin.promotion_rules.counts_per_dpc'))
+            ->assertSee(__('admin.promotion_rules.every_cr_year'))
+            ->assertSee('data-one-line', false);
     }
 
     /** @return array<string, array{int}> */
     public static function crYearCounts(): array
     {
-        return ['3 years' => [3], '4 years' => [4], '5 years' => [5], '7 years' => [7]];
+        return ['1 year' => [1], '3 years' => [3], '5 years' => [5], '7 years' => [7]];
     }
 
     /**
-     * 2026-11-18: the Years of CR are the one setting; IPR and Integrity take them.
-     * A posted figure for either is not taken.
+     * However many CRs the DPC takes, every one of those years asks the one line —
+     * the same minimum marks, and the same mandatory CR, Integrity and IPR.
      */
     #[DataProvider('crYearCounts')]
-    public function test_ipr_and_integrity_years_are_the_cr_years(int $years): void
+    public function test_the_one_line_is_every_cr_year_the_dpc_takes(int $years): void
     {
-        $extra = [];
-        for ($before = 6; $before <= $years; $before++) {
-            $extra[$before] = ['cr_min_marks' => '5', 'cr_mandatory' => '0', 'loyalty_mandatory' => '1', 'property_mandatory' => '1'];
-        }
-        $this->record(['cr_years' => (string) $years, 'property_years' => '0', 'loyalty_years' => '1', 'years' => $extra])->assertSessionHasNoErrors();
+        $this->record(['cr_min_marks' => '7', 'property_mandatory' => '1'])->assertSessionHasNoErrors();
 
-        $rule = PromotionCrRule::query()->with('years')->sole();
-        $this->assertSame([$years, $years, $years], [$rule->cr_years, $rule->property_years, $rule->loyalty_years]);
-        $this->assertSame($years, $rule->span());
-        $this->assertCount($years, $rule->years);
-        $this->assertSame(range(2025, 2026 - $years), app(PromotionCrRules::class)->mandatoryPropertyYears($rule, 2026), 'Each IPR year ticked is within the CR years.');
+        $rule = PromotionCrRule::query()->sole()->forDpc($years, 6 * $years);
+        $this->assertSame([$years, $years, $years, $years], [$rule->cr_years, $rule->loyalty_years, $rule->property_years, $rule->span()]);
+        // The DPC's qualifying total too (2026-12-08); the average is that total over its CRs.
+        $this->assertSame([6 * $years, '6.00'], [$rule->qualifying_total, (string) $rule->qualifying_average]);
+        $this->assertSame(range(1, $years), $rule->years->pluck('years_before')->all());
+        foreach ($rule->years as $row) {
+            $this->assertSame([7, true, true, true], [$row->cr_min_marks, $row->cr_mandatory, $row->loyalty_mandatory, $row->property_mandatory]);
+        }
+        $this->assertSame(range(2025, 2026 - $years), app(PromotionCrRules::class)->mandatoryPropertyYears($rule, 2026));
+        $this->assertSame(0, PromotionCrRuleYear::query()->count(), 'Nothing is written: the years are read, not stored.');
+        $this->assertTrue(PromotionCrRule::query()->sole()->isOneLine(), 'The stored rule is unchanged.');
+        $this->assertNull(PromotionCrRule::query()->sole()->qualifying_total);
     }
 
-    public function test_the_form_shows_ipr_and_integrity_years_read_only_from_the_cr_years(): void
+    /**
+     * A rule recorded before, with its own count and year-wise lines, is read as it
+     * always was — and a DPC that states a count takes that count over the same lines.
+     */
+    public function test_a_rule_recorded_before_keeps_its_count_and_year_wise_lines(): void
     {
-        $page = $this->actingAs($this->admin)->get(route('admin.service-classes.promotion-rules.create', [$this->classOne, 'from' => 'I', 'year' => 2026]))->assertOk();
-        $page->assertSee('name="cr_years"', false)
-            ->assertDontSee('name="property_years"', false)->assertDontSee('name="loyalty_years"', false)
-            ->assertSee('id="property_years-derived"', false)->assertSee('id="loyalty_years-derived"', false)
-            ->assertSee(__('admin.promotion_rules.derived_years_help'));
+        $rule = PromotionCrRule::query()->create([
+            'to_class' => 'I', 'from_class' => 'I', 'effective_from_year' => 2026, 'cr_years' => 5, 'loyalty_years' => 5, 'property_years' => 5,
+            'qualifying_total' => 30, 'qualifying_average' => 6, 'tribal_bonus' => 0, 'recorded_by' => $this->admin->id,
+        ]);
+        for ($before = 1; $before <= 5; $before++) {
+            $rule->years()->create(['years_before' => $before, 'cr_min_marks' => $before === 1 ? 7 : 5, 'cr_mandatory' => $before === 1, 'loyalty_mandatory' => true, 'property_mandatory' => true]);
+        }
+        $rule = $rule->fresh('years');
+
+        $this->assertFalse($rule->isOneLine());
+        $this->assertSame($rule, $rule->forDpc(null), 'A DPC raised before states no count: the rule\'s own.');
+        $asFive = $rule->forDpc(5);
+        $this->assertSame([5, 7, 5], [$asFive->cr_years, $asFive->years->firstWhere('years_before', 1)->cr_min_marks, $asFive->years->firstWhere('years_before', 5)->cr_min_marks]);
+
+        $this->actingAs($this->admin)->get(route('admin.service-classes.promotion-rules.index', $this->classOne))->assertOk()
+            ->assertSee(__('admin.promotion_rules.counts_value', ['cr' => 5, 'loyalty' => 5, 'property' => 5]))
+            ->assertDontSee('data-one-line', false);
+
+        // A new version starts from its first year's line.
+        $html = $this->get(route('admin.service-classes.promotion-rules.create', [$this->classOne, 'from' => 'I', 'year' => 2027]))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<option value="7"\s+selected/', $html);
     }
 
     public function test_a_rule_applies_from_its_year_until_a_newer_one(): void
     {
         $this->record()->assertSessionHasNoErrors();
-        $this->record(['effective_from_year' => '2028', 'qualifying_total' => '35', 'tribal_bonus_skips_extremes' => '0'])->assertSessionHasNoErrors();
+        $this->record(['effective_from_year' => '2028', 'cr_min_marks' => '7', 'tribal_bonus_skips_extremes' => '0'])->assertSessionHasNoErrors();
 
         $rules = app(PromotionCrRules::class);
         $this->assertNull($rules->ruleFor('I', 'I', 2025));
-        $this->assertSame(30, $rules->ruleFor('I', 'I', 2027)?->qualifying_total);
-        $this->assertSame(35, $rules->ruleFor('I', 'I', 2030)?->qualifying_total);
+        $this->assertSame(5, $rules->ruleFor('I', 'I', 2027)?->cr_min_marks);
+        $this->assertSame(7, $rules->ruleFor('I', 'I', 2030)?->cr_min_marks);
         $this->assertFalse($rules->ruleFor('I', 'I', 2030)?->tribal_bonus_skips_extremes, 'Unticked, every tribal year earns the bonus.');
         $this->assertNull($rules->ruleFor('I', 'II', 2027), 'Each promotion has its own rule.');
     }
@@ -181,15 +196,15 @@ class PromotionCrRuleTest extends TestCase
     public function test_a_rule_for_a_band_of_minimum_experience_is_chosen_by_the_dpcs_experience(): void
     {
         $this->record()->assertSessionHasNoErrors();
-        $this->record(['max_experience_years' => '3', 'cr_years' => '3', 'qualifying_total' => '18', 'appointed_year_is_fit' => '1'])->assertSessionHasNoErrors();
-        $this->record(['max_experience_years' => '5', 'qualifying_total' => '25'])->assertSessionHasNoErrors();
+        $this->record(['max_experience_years' => '3', 'cr_min_marks' => '7', 'appointed_year_is_fit' => '1'])->assertSessionHasNoErrors();
+        $this->record(['max_experience_years' => '5', 'cr_min_marks' => '9'])->assertSessionHasNoErrors();
 
         $rules = app(PromotionCrRules::class);
-        $this->assertSame(30, $rules->ruleFor('I', 'I', 2027)?->qualifying_total, 'No experience given: the general rule.');
-        $this->assertSame(18, $rules->ruleFor('I', 'I', 2027, 36)?->qualifying_total, 'Three years: the "up to 3" rule.');
-        $this->assertSame(18, $rules->ruleFor('I', 'I', 2027, 18)?->qualifying_total, 'Eighteen months is within "up to 3".');
-        $this->assertSame(25, $rules->ruleFor('I', 'I', 2027, 48)?->qualifying_total, 'Four years: the "up to 5" rule.');
-        $this->assertSame(30, $rules->ruleFor('I', 'I', 2027, 84)?->qualifying_total, 'Seven years: no band covers it, the general rule.');
+        $this->assertSame(5, $rules->ruleFor('I', 'I', 2027)?->cr_min_marks, 'No experience given: the general rule.');
+        $this->assertSame(7, $rules->ruleFor('I', 'I', 2027, 36)?->cr_min_marks, 'Three years: the "up to 3" rule.');
+        $this->assertSame(7, $rules->ruleFor('I', 'I', 2027, 18)?->cr_min_marks, 'Eighteen months is within "up to 3".');
+        $this->assertSame(9, $rules->ruleFor('I', 'I', 2027, 48)?->cr_min_marks, 'Four years: the "up to 5" rule.');
+        $this->assertSame(5, $rules->ruleFor('I', 'I', 2027, 84)?->cr_min_marks, 'Seven years: no band covers it, the general rule.');
 
         $banded = $rules->ruleFor('I', 'I', 2027, 36);
         $this->assertSame([3, true], [$banded->max_experience_years, $banded->appointed_year_is_fit]);
@@ -204,10 +219,10 @@ class PromotionCrRuleTest extends TestCase
             ->assertSee('name="max_experience_years"', false)->assertSee('name="appointed_year_is_fit"', false);
     }
 
-    public function test_marks_come_from_the_eligible_grades_and_each_cr_year_needs_them(): void
+    public function test_marks_come_from_the_eligible_grades_and_the_line_needs_them(): void
     {
-        $this->record(['years' => [1 => ['cr_min_marks' => '8']]])->assertSessionHasErrors('years.1.cr_min_marks');
-        $this->record(['years' => [3 => ['cr_min_marks' => '']]])->assertSessionHasErrors('years.3.cr_min_marks');
+        $this->record(['cr_min_marks' => '8'])->assertSessionHasErrors('cr_min_marks');
+        $this->record(['cr_min_marks' => ''])->assertSessionHasErrors('cr_min_marks');
         $this->record(['from_class' => 'III'])->assertSessionHasErrors('from_class');
 
         // No grade is valid yet in 2018 (the rule-3.4 grades are valid from 2019).

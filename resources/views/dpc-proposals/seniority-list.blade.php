@@ -177,7 +177,7 @@
                     <input type="number" min="1" class="form-control form-control-sm" name="entries[__E__][seniority_number]" required></div>
                 <div class="col-md-2"><label class="form-label">{{ __('ui.employee_no') }}</label>
                     <input type="text" class="form-control form-control-sm" name="entries[__E__][employee_number]" required inputmode="numeric" data-employee-code
-                           data-employee-lookup="{{ route('vacancy-management.employee') }}">
+                           data-employee-lookup="{{ route('vacancy-management.employee', ['department' => $proposal->department_id]) }}">
                     <div class="form-text small d-none" data-employee-found>{{ __('vacancymaster.entries.employee_found') }}</div></div>
                 <div class="col-md-3"><label class="form-label">{{ __('ui.name') }}</label>
                     <input type="text" class="form-control form-control-sm" name="entries[__E__][name]" required data-employee-field="name"></div>

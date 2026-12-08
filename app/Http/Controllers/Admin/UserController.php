@@ -6,7 +6,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Authentication\Models\User;
 use App\Domain\Committee\Services\CommitteeMemberAccounts;
-use App\Domain\Department\Models\Department;
 use App\Domain\Master\Models\Designation;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\UserManagement\Requests\StoreUserRequest;
@@ -63,7 +62,7 @@ class UserController extends Controller
      */
     public function store(StoreUserRequest $request): Response
     {
-        /** @var array{name:string,email:string,mobile:string,designation_id:?int,role:string,department_id?:int|null} $data */
+        /** @var array{name:string,email:string,mobile:string,designation_id:?int,role:string} $data */
         $data = $request->validated();
         $issued = $this->provisioning->provision($data, $request->user());
 
@@ -77,7 +76,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
-        /** @var array{name:string,email:string,mobile:string,designation_id:?int,role:string,department_id?:int|null} $data */
+        /** @var array{name:string,email:string,mobile:string,designation_id:?int,role?:string} $data */
         $data = $request->validated();
         $this->provisioning->update($user, $data, $request->user());
 
@@ -130,11 +129,11 @@ class UserController extends Controller
         return [
             'user' => $user,
             'designations' => Designation::query()->where('status', MasterStatus::Active->value)->orderBy('name')->get(),
-            'departments' => Department::query()->orderBy('name')->get(),
+            // The Commission's roles only, and no department (2026-12-08). An officer's
+            // account shows no role to change: its roles follow its allotments.
             'roles' => Role::provisionable(),
-            'departmentalRoles' => Role::departmentalValues(),
+            'givesRole' => ! $user->exists || UpdateUserRequest::isCommissionAccount($user),
             'currentRole' => $user->exists ? $user->getRoleNames()->first() : null,
-            'currentDepartmentId' => $user->exists ? $user->department_id : null,
         ];
     }
 }

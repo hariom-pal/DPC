@@ -45,6 +45,7 @@ class ProposalAllotmentTest extends TestCase
         OpensPreDpcs::allot insteadof RaisesDpcProposals;
         OpensPreDpcs::departmentHasOfficer insteadof RaisesDpcProposals;
         OpensPreDpcs::firstOfficer insteadof RaisesDpcProposals;
+        OpensPreDpcs::allotInDepartment insteadof RaisesDpcProposals;
     }
     use PrescribesQualifications;
     use RefreshDatabase;
@@ -109,7 +110,7 @@ class ProposalAllotmentTest extends TestCase
             'promotion_recruitment_pct' => 100,
             'promotion_sources' => [[
                 'promotion_from_post_id' => $this->fromPost->id, 'promotion_percentage' => 100,
-                'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds(),
+                'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds(),
             ]],
             'government_order_number' => 'GO/2026/HE/1',
             'effective_from' => '2026-01-01',
@@ -193,12 +194,15 @@ class ProposalAllotmentTest extends TestCase
         }
         $this->assertNull($proposal->fresh()->currentAllotment);
 
+        // A department's Department Admin account is no officer to allot.
         $elsewhere = Department::query()->create(['code' => 'SE', 'name' => 'School Education Department', 'status' => 'registered']);
-        $foreignAo = User::factory()->assignedTo($elsewhere, Role::AuthorizedOfficer)->create();
-        $this->allotAs($proposal, $foreignAo, $this->ah)->assertSessionHasErrors('ao_user_id');
+        $otherAdmin = User::factory()->assignedTo($elsewhere, Role::DepartmentAdmin)->create();
+        $this->allotAs($proposal, $otherAdmin, $this->ah)->assertSessionHasErrors('ao_user_id');
 
-        $releasedAo = User::factory()->create(['released_at' => now(), 'released_from_department_id' => $elsewhere->id]);
-        $this->allotAs($proposal, $releasedAo, $this->ah)->assertSessionHasNoErrors();
+        // Any other officer is (2026-12-08): one posted to another department before, or to none.
+        $foreignAo = User::factory()->assignedTo($elsewhere, Role::AuthorizedOfficer)->create();
+        $this->allotAs($proposal, $foreignAo, $this->ah)->assertSessionHasNoErrors();
+        $this->assertSame($elsewhere->id, $foreignAo->fresh()->department_id, 'Posted nowhere by the allotment.');
     }
 
     /**
@@ -231,17 +235,24 @@ class ProposalAllotmentTest extends TestCase
      * The Department Admin builds the whole Pre-DPC (2026-10-28) but never signs:
      * submitting is the allotted AO's, approving the allotted AH's.
      */
-    public function test_the_department_admin_fills_in_the_pre_dpc_but_never_submits_or_approves(): void
+    /**
+     * 2026-12-08: the Department Admin builds the whole Pre-DPC and sends it to the
+     * allotted AO with an eSign, but never accepts it; the AO no longer edits it.
+     */
+    public function test_the_department_admin_fills_in_and_sends_the_pre_dpc_but_never_accepts_it(): void
     {
         $proposal = $this->opened();
 
+        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
+        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status, 'The AO does not send.');
+
         $this->actingAs($this->departmentAdmin)->get(route('pre-dpc.show', $proposal))->assertOk();
         $this->get(route('pre-dpc.edit', $proposal))->assertOk();
-        $this->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasErrors('workflow'); // refused: only the allotted AO signs and submits
-        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
+        $this->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
         $this->get(route('pre-dpc.edit', $proposal))->assertRedirect(route('pre-dpc.show', $proposal));
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
@@ -253,7 +264,7 @@ class ProposalAllotmentTest extends TestCase
 
     // --------------------------------------------- A3: only the allotted see
 
-    public function test_only_the_allotted_ao_prepares_and_only_the_allotted_ah_approves(): void
+    public function test_only_the_allotted_ao_sees_and_accepts_what_the_department_admin_sent(): void
     {
         $proposal = $this->opened();
 
@@ -266,12 +277,15 @@ class ProposalAllotmentTest extends TestCase
         $this->actingAs($this->otherAo)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertForbidden();
 
         $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertSee($proposal->pre_dpc_number);
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
 
+        $this->actingAs($this->otherAo)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
         $this->actingAs($this->otherAh)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
+        // The allotted AH no longer approves a Pre-DPC (2026-12-08): only the DPC.
+        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
     }
 
@@ -326,8 +340,8 @@ class ProposalAllotmentTest extends TestCase
         ])->assertRedirect(route('department.allotments.index', ['view' => 'pre-dpc']));
 
         // The work moves at once.
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
-        $this->actingAs($this->otherAo)->get(route('pre-dpc.edit', $proposal))->assertOk();
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.show', $proposal))->assertOk();
 
         // Nothing is rewritten: the first allotment is ended, not changed.
         $rows = ProposalAllotment::query()->where('pre_dpc_proposal_id', $proposal->id)->orderBy('id')->get();
@@ -396,8 +410,8 @@ class ProposalAllotmentTest extends TestCase
 
     private function raiseFromApproved(PreDpcProposal $proposal): DpcProposal
     {
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
             'promotion_from_post_id' => $this->fromPost->id,
@@ -411,11 +425,12 @@ class ProposalAllotmentTest extends TestCase
         $proposal = $this->opened();
 
         // Only the allotted AO may raise a DPC from it.
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
+        // Refused at the choice of the Pre-DPC: it is not allotted to them (2026-12-08).
         $this->actingAs($this->otherAo)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
             'promotion_from_post_id' => $this->fromPost->id,
-        ]))->assertForbidden();
+        ]))->assertSessionHasErrors('pre_dpc_proposal_id');
         $this->assertSame(0, DpcProposal::query()->count());
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
@@ -435,48 +450,40 @@ class ProposalAllotmentTest extends TestCase
     }
 
     /**
-     * A released officer end to end (2026-11-12): released by another department,
-     * allotted here as the DPC's AO, and working on it — posted to this department,
-     * with the AO's role, and the DPC on their screens.
+     * An officer of another department's DPCs is allotted here too, at the same
+     * time and in another role, and posted nowhere (business decision, 2026-12-08).
      */
-    public function test_an_officer_released_by_another_department_is_allotted_and_works_on_the_dpc(): void
+    public function test_another_departments_officer_is_allotted_here_too_and_works_on_both(): void
     {
         $proposal = $this->opened();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
         $this->actingAs($this->ao)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
             'promotion_from_post_id' => $this->fromPost->id,
         ]));
         $dpc = DpcProposal::query()->sole();
 
-        // An AH of another department, released by its Department Admin.
+        // The AH of a Pre-DPC of another department, still in progress there.
         $other = Department::query()->create(['code' => 'PW', 'name' => 'Public Works', 'status' => 'registered']);
-        $otherAdmin = User::factory()->assignedTo($other, Role::DepartmentAdmin)->create();
-        $transferred = User::factory()->assignedTo($other, Role::AdministrativeHead)->create(['name' => 'Transferred Officer']);
-        $this->actingAs($otherAdmin)->signedRelease($transferred)->assertSessionHasNoErrors();
-        $this->assertNotNull($transferred->fresh()?->released_at);
+        $officer = User::factory()->create(['name' => 'Shared Officer']);
+        $this->allotInDepartment($officer, $other, Role::AdministrativeHead);
 
-        // Not this department's until allotted; then posted here as the AO.
-        $this->actingAs($this->departmentAdmin)->getJson(route('department.officers.lookup', ['email' => $transferred->email]))
-            ->assertOk()->assertJson(['found' => true, 'released' => true, 'released_from' => 'Public Works']);
-        $this->actingAs($this->departmentAdmin)->signedAllot($dpc, [
-            'ao_user_id' => $transferred->id, 'ah_user_id' => $this->ah->id, 'reason' => 'official_permission',
+        $this->actingAs($this->departmentAdmin)->getJson(route('department.officers.lookup', ['email' => $officer->email]))
+            ->assertOk()->assertJson(['found' => true, 'id' => $officer->id]);
+        $this->signedAllot($dpc, [
+            'ao_user_id' => $officer->id, 'ah_user_id' => $this->ah->id, 'reason' => 'official_permission',
         ])->assertSessionHasNoErrors()->assertRedirect(route('department.allotments.index'));
 
-        $transferred = $transferred->fresh();
-        $this->assertNull($transferred?->released_at);
-        $this->assertSame($this->department->id, $transferred?->department_id);
-        $this->assertTrue($transferred?->hasRole(Role::AuthorizedOfficer->value));
-        $this->assertFalse($transferred?->hasRole(Role::AdministrativeHead->value), 'The old department\'s role went with the release.');
-        $this->assertSame($transferred?->id, $dpc->fresh()->currentAllotment->ao_user_id);
+        $officer = $officer->fresh();
+        $this->assertSame(0, $officer->assignments()->count(), 'Posted nowhere.');
+        $this->assertEqualsCanonicalizing([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value], $officer->grantedRoleNames());
+        $this->assertEqualsCanonicalizing([$this->department->id, $other->id], app(ProposalAllotmentService::class)->departmentIdsOf($officer));
+        $this->assertSame($officer->id, $dpc->fresh()->currentAllotment->ao_user_id);
 
-        $this->actingAs($transferred)->get(route('dpc-proposals.show', $dpc))->assertOk();
-        $this->actingAs($transferred)->get(route('dpc-proposals.index'))->assertOk()->assertSee((string) $dpc->dpc_id);
+        $this->actingAs($officer)->post(route('acting-as'), ['role' => Role::AuthorizedOfficer->value]);
+        $this->get(route('dpc-proposals.show', $dpc))->assertOk();
+        $this->get(route('dpc-proposals.index'))->assertOk()->assertSee((string) $dpc->dpc_id);
         $this->actingAs($this->ao)->get(route('dpc-proposals.show', $dpc))->assertForbidden();
-
-        // And it shows in this department's User Management, no longer the other's.
-        $this->actingAs($this->departmentAdmin)->get(route('department.users.index'))->assertOk()->assertSee('Transferred Officer');
-        $this->actingAs($otherAdmin)->get(route('department.users.index'))->assertOk()->assertDontSee('Transferred Officer');
     }
 
     /**
@@ -511,10 +518,11 @@ class ProposalAllotmentTest extends TestCase
         $proposal = $this->opened();
         Event::fake([WorkflowTransitioned::class]);
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        // Sent by the Department Admin to the allotted AO (2026-12-08), and to no other AO.
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
         Event::assertDispatched(WorkflowTransitioned::class, fn (WorkflowTransitioned $event): bool => $event->event === 'submit'
-            && $event->notifyUserIds === [$this->ah->id]
-            && ! in_array(Role::AdministrativeHead->value, $event->notifyRoles, true));
+            && $event->notifyUserIds === [$this->ao->id]
+            && ! in_array(Role::AuthorizedOfficer->value, $event->notifyRoles, true));
     }
 }

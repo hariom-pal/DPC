@@ -72,8 +72,7 @@ class DpcCirculationPolicy
     public function create(User $user): bool
     {
         return $user->is_active
-            && $user->hasRole(Role::AuthorizedOfficer->value)
-            && $user->department_id !== null;
+            && $user->hasRole(Role::AuthorizedOfficer->value);
     }
 
     public function submit(User $user, DpcCirculation $circulation): bool

@@ -41,8 +41,14 @@ class UpdateUserRequest extends FormRequest
             // whatever was being changed.
             'email' => ['required', 'email', 'max:255', ...($this->emailChanged($current) ? [OfficialEmail::RULE] : []), Rule::unique('users', 'email')->withoutTrashed()->ignore($id)],
             'mobile' => ['required', 'digits:10', Rule::unique('users', 'mobile')->withoutTrashed()->ignore($id)],
-            'designation_id' => [Rule::requiredIf(fn (): bool => in_array($this->input('role'), StoreUserRequest::officerRoles(), true)), 'nullable', 'integer', Designation::masterRule($current instanceof User ? $current->designation_id : null)],
-            'role' => ['required', Rule::in(Role::provisionableValues()), function (string $attribute, mixed $value, \Closure $fail) use ($current): void {
+            // Required for an officer's account — one that holds no Commission role
+            // (2026-11-04; 2026-12-08).
+            'designation_id' => [Rule::requiredIf(fn (): bool => ! self::isCommissionAccount($current)), 'nullable', 'integer', Designation::masterRule($current instanceof User ? $current->designation_id : null)],
+            // A Commission account's role. An officer's account has none to give here
+            // (2026-12-08): the AO or AH role comes with an allotment and a Department
+            // Admin's with the department's invitation, so the form sends none and the
+            // role stays as it is.
+            'role' => [Rule::requiredIf(fn (): bool => self::isCommissionAccount($current)), Rule::prohibitedIf(fn (): bool => ! self::isCommissionAccount($current)), Rule::in(Role::provisionableValues()), function (string $attribute, mixed $value, \Closure $fail) use ($current): void {
                 // One Chairman (2026-11-17): a successor is appointed on the CGPSC
                 // Chairman screen, not created here beside the serving one.
                 $holder = $value === Role::Chairman->value ? app(CgpscChairmanService::class)->linkedAccountOtherThan($current instanceof User ? $current : null) : null;
@@ -52,23 +58,19 @@ class UpdateUserRequest extends FormRequest
                 }
             }],
 
-            /*
-             | Department — required for a departmental role, refused for a
-             | Commission one (change items 1 and 2).
-             |
-             | `required_if` rather than a plain `required`: a Chairman holds no
-             | department at all, and accepting one would create an assignment for
-             | a role that is never departmental. `prohibited_unless` is the other
-             | half of the same rule and is what makes the refusal explicit instead
-             | of silently dropping the value.
-             */
-            'department_id' => [
-                Rule::requiredIf(fn (): bool => in_array($this->input('role'), Role::departmentalValues(), true)),
-                'prohibited_unless:role,'.implode(',', Role::departmentalValues()),
-                'nullable',
-                Rule::exists('departments', 'id'),
-            ],
+            // No department (business decision, 2026-12-08): the roles given here are
+            // the Commission's, and an officer belongs to no department.
+            'department_id' => ['prohibited'],
         ];
+    }
+
+    /**
+     * Whether the account is one of the Commission's — the roles this screen gives.
+     */
+    public static function isCommissionAccount(mixed $current): bool
+    {
+        return $current instanceof User
+            && array_intersect($current->grantedRoleNames(), Role::provisionableValues()) !== [];
     }
 
     private function emailChanged(mixed $current): bool
@@ -84,8 +86,7 @@ class UpdateUserRequest extends FormRequest
     {
         return [
             'email.regex' => 'The email must be an official .gov.in or .nic.in address.',
-            'department_id.required' => 'An Authorized Officer or Administrative Head is an officer *of a department*. Choose which one.',
-            'department_id.prohibited_unless' => 'A Commission role holds no department. Leave Department blank.',
+            'department_id.prohibited' => 'An account created here holds no department.',
         ];
     }
 }

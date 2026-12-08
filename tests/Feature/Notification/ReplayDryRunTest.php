@@ -120,14 +120,14 @@ class ReplayDryRunTest extends TestCase
     {
         $this->ledger('pre_dpc', 'submit', 'draft', 'submitted');
 
-        // `pre_dpc.submit` notifies the Administrative Head. Deactivate them and the
-        // transition becomes unreplayable — which a real replay would pass over in
-        // silence.
-        $this->ah->forceFill(['is_active' => false])->save();
+        // `pre_dpc.submit` notifies the Authorized Officer (the Department Admin sends
+        // it to them since 2026-12-08). Deactivate them and the transition becomes
+        // unreplayable — which a real replay would pass over in silence.
+        $this->ao->forceFill(['is_active' => false])->save();
 
         $this->artisan('notifications:replay', ['--dry-run' => true])
             ->expectsOutputToContain('could not be resolved to a recipient')
-            ->expectsOutputToContain('No active recipient holds administrative_head')
+            ->expectsOutputToContain('No active recipient holds authorized_officer')
             ->assertExitCode(0);
     }
 

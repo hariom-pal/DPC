@@ -29,6 +29,8 @@
                 </div>
             </div>
 
+            @include('pre-dpc.partials.tabs', ['active' => 'details'])
+
             @if ($proposal->status->value === 'returned' && $proposal->return_remarks)
                 <div class="alert alert-warning"><strong>{{ __('ui.returned') }}</strong> {{ $proposal->return_remarks }}</div>
             @endif
@@ -181,6 +183,8 @@
                                         <th>{{ __('ui.class') }}</th>
                                         <th class="text-end">{{ __('predpc.form.share') }}</th>
                                         <th>{{ __('predpc.show.minimum_experience') }}</th>
+                                        <th class="text-end">{{ __('predpc.form.cr_years') }}</th>
+                                        <th class="text-end">{{ __('predpc.form.qualifying_total') }}</th>
                                         @if ($showDuration)<th>{{ __('ui.promotion_duration') }}</th>@endif
                                         <th>{{ __('ui.minimum_qualification') }}</th>
                                     </tr>
@@ -195,6 +199,8 @@
                                             <td>{{ $source->promotionFromPost?->class_level?->label() ?? '—' }}</td>
                                             <td class="text-end">{{ rtrim(rtrim(number_format((float) $source->promotion_percentage, 2), '0'), '.') }}%</td>
                                             <td>{{ $source->experienceLabel() ?? __('ui.none_prescribed') }}</td>
+                                            <td class="text-end">{{ $source->cr_years ?? '—' }}</td>
+                                            <td class="text-end">{{ $source->qualifying_total ?? '—' }}</td>
                                             @if ($showDuration)<td>{{ $source->promotion_duration_years === null ? '—' : __('ui.n_years', ['count' => $source->promotion_duration_years]) }}</td>@endif
                                             <td>{{ $source->qualificationLabel() ?? __('ui.none_prescribed') }}</td>
                                         </tr>
@@ -230,7 +236,7 @@
                              (MoM of 2026-10-29; shown on this page since 2026-10-30). --}}
                         <form method="GET" action="{{ route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $proposal->uuid]) }}" class="w-100 order-first" id="pre-dpc-declaration">
                             @include('partials.declaration', ['key' => 'pre_dpc_submit'])
-                            <button class="btn btn-success btn-sm mt-2" data-esign @disabled($blockers !== [])>{{ __('esign.button.submit') }}</button>
+                            <button class="btn btn-success btn-sm mt-2" data-esign @disabled($blockers !== [])>{{ __('predpc.workflow.send') }}</button>
                         </form>
                     @endcan
                     @can('update', $proposal)
@@ -255,9 +261,9 @@
 
                     @can('approve', $proposal)
                         @if ($blockers === [])
-                            <a href="{{ route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="pre-dpc-approve">{{ __('esign.button.approve') }}</a>
+                            <a href="{{ route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="pre-dpc-approve">{{ __('predpc.workflow.accept') }}</a>
                         @else
-                            <button type="button" class="btn btn-success btn-sm" disabled>{{ __('esign.button.approve') }}</button>
+                            <button type="button" class="btn btn-success btn-sm" disabled>{{ __('predpc.workflow.accept') }}</button>
                         @endif
                     @endcan
 
@@ -266,10 +272,10 @@
                     @endcan
 
                     {{-- The post's Vacancy Management for this Pre-DPC's year (2026-10-30); from
-                         the draft on since 2026-11-04, finalized after approval. --}}
+                         the draft on since 2026-11-04, finalized after approval. For its Department
+                         Admin, or its allotted AO or AH (2026-12-08: not a posting). --}}
                     @if ((($proposal->status->value === 'approved' && $proposal->isActive()) || in_array($proposal->status->value, ['draft', 'returned', 'submitted'], true)) && $proposal->promotionToPost
-                        && auth()->user()?->department_id === $proposal->department_id
-                        && auth()->user()?->hasAnyRole([\App\Enums\Role::AuthorizedOfficer->value, \App\Enums\Role::AdministrativeHead->value]))
+                        && auth()->user()?->can('view', $proposal))
                         <form method="POST" action="{{ route('vacancy-management.pre-dpc', $proposal) }}" id="pre-dpc-vacancy">
                             @csrf
                             <button class="btn btn-primary btn-sm">{{ __('vacancymaster.pm.proceed', ['post' => $proposal->promotionToPost->name]) }}</button>
@@ -283,13 +289,13 @@
 
                 @can('return', $proposal)
                     <div class="card-body border-top">
-                        {{-- Signed by the AH (2026-11-04): the remarks go to the eSign screen. --}}
+                        {{-- Signed by the AO (2026-11-04; the AH until 2026-12-08): the remarks go to the eSign screen. --}}
                         <form method="GET" action="{{ route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $proposal->uuid]) }}" class="row g-2" id="pre-dpc-return">
                             <div class="col-md-9">
                                 <input type="text" class="form-control form-control-sm @error('return_remarks') is-invalid @enderror" name="return_remarks" placeholder="{{ __('ui.remarks_required_to_return') }}">
                                 @error('return_remarks')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
-                            <div class="col-md-3"><button class="btn btn-outline-warning btn-sm w-100" data-esign>{{ __('ui.return_for_correction') }}</button></div>
+                            <div class="col-md-3"><button class="btn btn-outline-warning btn-sm w-100" data-esign>{{ __('predpc.workflow.send_back') }}</button></div>
                         </form>
                     </div>
                 @endcan

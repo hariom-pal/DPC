@@ -45,7 +45,8 @@ final class PromotionCrRules
                 $this->resolved[$key] = PromotionCrRule::query()->with('years')->find($proposal->promotion_cr_rule_id);
             }
 
-            return $this->resolved[$key];
+            // The DPC's own count of CRs and qualifying total (2026-12-08), the rule's line for each CR.
+            return $this->resolved[$key]?->forDpc($this->crYearsOf($proposal), $this->qualifyingTotalOf($proposal));
         }
 
         $year = (int) ($proposal->dpc_year ?: $proposal->proposal_date->year);
@@ -65,7 +66,23 @@ final class PromotionCrRules
             $this->resolved[$key] = $this->ruleFor($to, $from, $year, $experience);
         }
 
-        return $this->resolved[$key];
+        return $this->resolved[$key]?->forDpc($this->crYearsOf($proposal), $this->qualifyingTotalOf($proposal));
+    }
+
+    /**
+     * How many CRs the DPC takes (business decision, 2026-12-08): fixed on it when it
+     * was raised, from the Pre-DPC's feeder line. Null on a DPC raised before, which
+     * keeps its rule's own count.
+     */
+    private function crYearsOf(DpcProposal $proposal): ?int
+    {
+        return $proposal->cr_years === null ? null : (int) $proposal->cr_years;
+    }
+
+    /** The qualifying total of the DPC's CRs (2026-12-08), fixed on it as its count is; null keeps the rule's. */
+    private function qualifyingTotalOf(DpcProposal $proposal): ?int
+    {
+        return $proposal->qualifying_total === null ? null : (int) $proposal->qualifying_total;
     }
 
     /**
@@ -219,7 +236,7 @@ final class PromotionCrRules
     }
 
     /**
-     * @param  array<string, mixed>  $data  validated rule, with `years` keyed by years_before
+     * @param  array<string, mixed>  $data  validated rule: one line of requirements, no CR count
      */
     public function record(ClassMaster $to, array $data, User $actor): PromotionCrRule
     {
@@ -231,15 +248,18 @@ final class PromotionCrRules
                 'max_experience_years' => ($data['max_experience_years'] ?? '') === '' || $data['max_experience_years'] === null ? null : (int) $data['max_experience_years'],
                 'appointed_year_is_fit' => (bool) ($data['appointed_year_is_fit'] ?? false),
                 'effective_from_year' => (int) $data['effective_from_year'],
-                'cr_years' => (int) $data['cr_years'],
-                // IPR and Integrity years are the CR years (2026-11-18): stored so,
-                // and read so whatever is stored (PromotionCrRule).
-                'loyalty_years' => (int) $data['cr_years'],
-                'property_years' => (int) $data['cr_years'],
-                // Qualifying is on the total of the CR years' points; the average is
-                // that total over the CR years, kept for reading.
-                'qualifying_total' => (int) $data['qualifying_total'],
-                'qualifying_average' => round((int) $data['qualifying_total'] / max(1, (int) $data['cr_years']), 2),
+                // No count and no qualifying total (2026-12-08): each DPC takes the CRs
+                // its Pre-DPC states, with their qualifying total, so both are the DPC's.
+                'cr_years' => null,
+                'loyalty_years' => null,
+                'property_years' => null,
+                'qualifying_total' => null,
+                'qualifying_average' => null,
+                // One line for every CR year the DPC takes.
+                'cr_min_marks' => (int) $data['cr_min_marks'],
+                'cr_mandatory' => (bool) $data['cr_mandatory'],
+                'loyalty_mandatory' => (bool) $data['loyalty_mandatory'],
+                'property_mandatory' => (bool) $data['property_mandatory'],
                 'super_seat_grade' => ($data['super_seat_grade'] ?? '') === '' || (array_key_exists('super_seat_applicable', $data) && $data['super_seat_applicable'] !== null && ! (bool) $data['super_seat_applicable'])
                     ? null
                     : (int) $data['super_seat_grade'],
@@ -264,17 +284,6 @@ final class PromotionCrRules
                 'remarks' => $data['remarks'] ?? null,
                 'recorded_by' => $actor->id,
             ]);
-
-            for ($before = 1; $before <= $rule->span(); $before++) {
-                $row = (array) ($data['years'][$before] ?? []);
-                $rule->years()->create([
-                    'years_before' => $before,
-                    'cr_min_marks' => $before <= $rule->cr_years && ($row['cr_min_marks'] ?? '') !== '' ? (int) $row['cr_min_marks'] : null,
-                    'cr_mandatory' => $before <= $rule->cr_years && (bool) ($row['cr_mandatory'] ?? false),
-                    'loyalty_mandatory' => $before <= $rule->loyalty_years && (bool) ($row['loyalty_mandatory'] ?? false),
-                    'property_mandatory' => $before <= $rule->property_years && (bool) ($row['property_mandatory'] ?? false),
-                ]);
-            }
 
             $this->timeline->record('promotion_cr_rule.recorded', $rule, sprintf(
                 'Promotion rule %s → %s recorded, from DPC year %d.',

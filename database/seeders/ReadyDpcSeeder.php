@@ -23,6 +23,7 @@ use App\Domain\UserManagement\Services\UserProvisioningService;
 use App\Enums\DepartmentStatus;
 use App\Enums\Role;
 use Database\Seeders\Demo\DemoActor;
+use Database\Seeders\Support\DemoDepartmentAdmin;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -146,8 +147,9 @@ class ReadyDpcSeeder extends Seeder
     }
 
     /**
-     * Drafted and submitted by the AO, approved by the AH: the approval signs the
-     * order and writes the post's Recruitment Rule (100 % promotion, from 1 January).
+     * Drafted and sent by the Department Admin, accepted by the AO (2026-12-08): the
+     * acceptance signs the order and writes the post's Recruitment Rule (100 %
+     * promotion, from 1 January).
      */
     private function approvedPreDpc(Department $department, DepartmentPost $from, DepartmentPost $to, User $ao, User $ah): void
     {
@@ -156,9 +158,10 @@ class ReadyDpcSeeder extends Seeder
         }
 
         $service = app(PreDpcProposalService::class);
+        $admin = DemoDepartmentAdmin::for($department);
 
-        DemoActor::as($ao, function () use ($service, $department, $from, $to, $ao, $ah): void {
-            $proposal = $service->createDraft($department, $ao, [
+        DemoActor::as($admin, function () use ($service, $department, $from, $to, $ao, $ah, $admin): void {
+            $proposal = $service->createDraft($department, $admin, [
                 'dpc_year' => self::YEAR,
                 'promotion_to_post_id' => $to->id,
                 'direct_recruitment_pct' => 0,
@@ -170,6 +173,9 @@ class ReadyDpcSeeder extends Seeder
                     'promotion_percentage' => 100,
                     'min_experience_years' => 3,
                     'experience_unit' => 'years',
+                    // Stated on the Pre-DPC since 2026-12-08: five CRs, a qualifying total of 25.
+                    'cr_years' => 5,
+                    'qualifying_total' => 25,
                     'qualification_ids' => Qualification::query()->where('name_en', 'Post-Graduate')->pluck('id')->all(),
                 ]],
             ]);
@@ -178,13 +184,13 @@ class ReadyDpcSeeder extends Seeder
             // the DPC the AO raises from it inherits the allotment.
             app(ProposalAllotmentService::class)->allot($proposal, $ao, $ah, null);
 
-            // Its Vacancy Management record is prepared with it and goes to the AH with
-            // it, under one eSign; the AH's approval finalizes both (2026-11-19).
-            $this->preparedVacancy($department, $to, $ao, finalize: false);
+            // Its Vacancy Management record is prepared with it and goes to the AO with
+            // it, under one eSign; the AO's acceptance finalizes both (2026-11-19, 2026-12-08).
+            $this->preparedVacancy($department, $to, $admin, finalize: false);
 
-            $service->submit($proposal, $ao, DemoActor::request());
+            $service->submit($proposal, $admin, DemoActor::request());
 
-            DemoActor::as($ah, fn () => $service->approve($proposal->refresh(), $ah, DemoActor::request()));
+            DemoActor::as($ao, fn () => $service->approve($proposal->refresh(), $ao, DemoActor::request()));
         });
     }
 
@@ -247,23 +253,18 @@ class ReadyDpcSeeder extends Seeder
             return;
         }
 
-        $years = [];
-
-        foreach (range(1, 5) as $before) {
-            $years[$before] = ['cr_min_marks' => '', 'cr_mandatory' => true, 'loyalty_mandatory' => true, 'property_mandatory' => true];
-        }
-
+        // One line for every CR year (2026-12-08); the count and the qualifying total
+        // are the Pre-DPC's.
         app(PromotionCrRules::class)->record($to, [
             'from_class' => 'II',
             'effective_from_year' => self::YEAR,
-            'cr_years' => 5,
-            'loyalty_years' => 5,
-            'property_years' => 5,
-            'qualifying_total' => '25',
+            'cr_min_marks' => '0',
+            'cr_mandatory' => true,
+            'loyalty_mandatory' => true,
+            'property_mandatory' => true,
             'super_seat_grade' => '9',
             'tribal_bonus' => '0',
             'remarks' => 'Seeded starting point; figures to be confirmed by the Administrator.',
-            'years' => $years,
         ], $admin);
     }
 

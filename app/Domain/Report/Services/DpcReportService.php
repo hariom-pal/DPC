@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Report\Services;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Circulation\Models\DpcCirculation;
 use App\Domain\Department\Models\Department;
@@ -36,17 +37,29 @@ use Illuminate\Support\Facades\DB;
 class DpcReportService
 {
     /**
-     * Which department to restrict to, or null for everything.
+     * Which departments to restrict to, or null for everything.
      *
-     * A Chairman, a Member and the Admin hold no department and see all of it;
-     * everybody else sees their own. Returning the *department id* rather than a
-     * boolean keeps the decision in one expression.
+     * The Commission's accounts and the Admin hold no department and see all of
+     * it. Everybody else sees their own department, if they hold one (a
+     * Department Admin), and the departments they are allotted in as an AO or AH:
+     * since 2026-12-08 an officer is posted to no department. An account with
+     * neither sees nothing — never everything, as a missing department once read.
+     *
+     * @return list<int>|null
      */
-    public function scopeFor(User $user): ?int
+    public function scopeFor(User $user): ?array
     {
-        return $user->hasAnyRole([Role::Admin->value, Role::Chairman->value, Role::Member->value])
-            ? null
-            : $user->department_id;
+        if ($user->hasAnyRole(array_map(static fn (Role $role): string => $role->value, Role::commission()))) {
+            return null;
+        }
+
+        $ids = app(ProposalAllotmentService::class)->actingDepartmentIdsOf($user);
+
+        if ($user->department_id !== null) {
+            $ids[] = (int) $user->department_id;
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -57,15 +70,16 @@ class DpcReportService
      * CGPSC-side stages come from the workflow ledger and the allotment record,
      * which is where M6 put them — not from a column on `dpc_proposals`.
      *
+     * @param  list<int>|null  $departmentIds
      * @return list<array{stage:string, reference:string, count:int}>
      */
-    public function pipeline(?int $departmentId): array
+    public function pipeline(?array $departmentIds): array
     {
-        $proposals = fn (): Builder => $this->scope(DpcProposal::query(), $departmentId);
+        $proposals = fn (): Builder => $this->scope(DpcProposal::query(), $departmentIds);
 
-        $inProceeding = $this->proceedingsIn($departmentId, [DpcProceedingStatus::InProceeding]);
-        $resultApproved = $this->proceedingsIn($departmentId, [DpcProceedingStatus::ResultApproved]);
-        $cancelled = $this->proceedingsIn($departmentId, [DpcProceedingStatus::Cancelled]);
+        $inProceeding = $this->proceedingsIn($departmentIds, [DpcProceedingStatus::InProceeding]);
+        $resultApproved = $this->proceedingsIn($departmentIds, [DpcProceedingStatus::ResultApproved]);
+        $cancelled = $this->proceedingsIn($departmentIds, [DpcProceedingStatus::Cancelled]);
 
         return [
             ['stage' => 'Drafted by the department', 'reference' => 'S12–S18', 'count' => $proposals()->where('status', DpcProposalStatus::Draft->value)->count()],
@@ -73,7 +87,7 @@ class DpcReportService
             ['stage' => 'Awaiting the Secretary, CGPSC', 'reference' => '2026-11-14', 'count' => $proposals()->where('status', DpcProposalStatus::PendingSecretary->value)->count()],
             ['stage' => 'Returned for correction', 'reference' => 'S25', 'count' => $proposals()->where('status', DpcProposalStatus::Returned->value)->count()],
             ['stage' => 'Forwarded to the Commission', 'reference' => 'S25', 'count' => $proposals()->where('status', DpcProposalStatus::Approved->value)->count()],
-            ['stage' => 'Allotted to a Member', 'reference' => 'S28', 'count' => $this->withCurrentAllotment($departmentId)],
+            ['stage' => 'Allotted to a Member', 'reference' => 'S28', 'count' => $this->withCurrentAllotment($departmentIds)],
             ['stage' => 'Sitting opened', 'reference' => 'S31–S33', 'count' => $inProceeding],
             ['stage' => 'Result approved', 'reference' => 'S34', 'count' => $resultApproved],
             ['stage' => 'Cancelled by the Commission', 'reference' => 'S33', 'count' => $cancelled],
@@ -87,14 +101,15 @@ class DpcReportService
      * belongs to is the year the department filed it for, not the day a row was
      * inserted, and a backfilled proposal would otherwise land in the wrong year.
      *
+     * @param  list<int>|null  $departmentIds
      * @return list<array{year:int, count:int}>
      */
-    public function byYear(?int $departmentId): array
+    public function byYear(?array $departmentIds): array
     {
         // `toBase()` because this is an aggregate, not a set of proposals:
         // hydrating a model per group would invent a DpcProposal whose only real
         // attributes are `year` and a count.
-        $rows = $this->scope(DpcProposal::query(), $departmentId)
+        $rows = $this->scope(DpcProposal::query(), $departmentIds)
             ->whereNotNull('proposal_date')
             ->toBase()
             ->selectRaw($this->year('proposal_date').' as year, count(*) as aggregate')
@@ -119,11 +134,12 @@ class DpcReportService
      * proceeding may hold several runs, and the earlier ones are working drafts
      * that were superseded before the Commission approved anything.
      *
+     * @param  list<int>|null  $departmentIds
      * @return array{promoted:int, waiting:int, held:int, not_eligible:int}
      */
-    public function outcomes(?int $departmentId): array
+    public function outcomes(?array $departmentIds): array
     {
-        $runIds = $this->approvedRunIds($departmentId);
+        $runIds = $this->approvedRunIds($departmentIds);
 
         if ($runIds === []) {
             return ['promoted' => 0, 'waiting' => 0, 'held' => 0, 'not_eligible' => 0];
@@ -135,7 +151,7 @@ class DpcReportService
             // A sealed cover (rule 2.2) holds the seat; nobody is promoted on it.
             'promoted' => (clone $results)->where('list_type', ListType::Main->value)->whereNull('verdict->sealed_cover')->count(),
             'waiting' => (clone $results)->where('list_type', ListType::Waiting->value)->count(),
-            'held' => $this->heldCount($departmentId),
+            'held' => $this->heldCount($departmentIds),
             // Everything the engine placed on neither list. Counted as the
             // complement rather than as `list_type = 'none'`, so a list type added
             // later is not silently reported as "not eligible".
@@ -148,18 +164,19 @@ class DpcReportService
     /**
      * The variant flows: Review DPCs and Circulations.
      *
+     * @param  list<int>|null  $departmentIds
      * @return array{reviews:int, circulations:int, circulations_signed:int}
      */
-    public function variants(?int $departmentId): array
+    public function variants(?array $departmentIds): array
     {
         $reviewIds = DpcReviewLink::query()->pluck('review_dpc_proposal_id')->all();
 
         $reviews = $reviewIds === []
             ? 0
-            : $this->scope(DpcProposal::query(), $departmentId)->whereIn('id', $reviewIds)->count();
+            : $this->scope(DpcProposal::query(), $departmentIds)->whereIn('id', $reviewIds)->count();
 
         $circulations = DpcCirculation::query()
-            ->when($departmentId !== null, fn (Builder $q): Builder => $q->where('department_id', $departmentId));
+            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereIn('department_id', $departmentIds));
 
         return [
             'reviews' => $reviews,
@@ -177,11 +194,12 @@ class DpcReportService
      * a department comparing itself against others is a disclosure this report
      * has no reason to make.
      *
+     * @param  list<int>|null  $departmentIds
      * @return list<array{department:string, code:string, total:int, forwarded:int, results:int}>
      */
-    public function byDepartment(?int $departmentId): array
+    public function byDepartment(?array $departmentIds): array
     {
-        if ($departmentId !== null) {
+        if ($departmentIds !== null) {
             return [];
         }
 
@@ -205,7 +223,7 @@ class DpcReportService
                     ->where('department_id', $department->id)
                     ->where('status', DpcProposalStatus::Approved->value)
                     ->count(),
-                'results' => $this->proceedingsIn($department->id, [DpcProceedingStatus::ResultApproved]),
+                'results' => $this->proceedingsIn([$department->id], [DpcProceedingStatus::ResultApproved]),
             ];
         }
 
@@ -215,17 +233,18 @@ class DpcReportService
     /**
      * The ids of every calculation run a proceeding pinned at approval.
      *
+     * @param  list<int>|null  $departmentIds
      * @return list<int>
      */
-    private function approvedRunIds(?int $departmentId): array
+    private function approvedRunIds(?array $departmentIds): array
     {
         /** @var list<int> $ids */
         $ids = DpcProceeding::query()
             ->where('status', DpcProceedingStatus::ResultApproved->value)
             ->whereNotNull('final_calculation_run_id')
-            ->when($departmentId !== null, fn (Builder $q): Builder => $q->whereIn(
+            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereIn(
                 'dpc_proposal_id',
-                DpcProposal::query()->where('department_id', $departmentId)->select('id'),
+                DpcProposal::query()->whereIn('department_id', $departmentIds)->select('id'),
             ))
             ->pluck('final_calculation_run_id')
             ->all();
@@ -233,14 +252,17 @@ class DpcReportService
         return $ids;
     }
 
-    private function heldCount(?int $departmentId): int
+    /**
+     * @param  list<int>|null  $departmentIds
+     */
+    private function heldCount(?array $departmentIds): int
     {
         return DpcProceedingHold::query()
-            ->when($departmentId !== null, fn (Builder $q): Builder => $q->whereIn(
+            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereIn(
                 'dpc_proceeding_id',
                 DpcProceeding::query()->whereIn(
                     'dpc_proposal_id',
-                    DpcProposal::query()->where('department_id', $departmentId)->select('id'),
+                    DpcProposal::query()->whereIn('department_id', $departmentIds)->select('id'),
                 )->select('id'),
             ))
             ->count();
@@ -248,14 +270,15 @@ class DpcReportService
 
     /**
      * @param  list<DpcProceedingStatus>  $statuses
+     * @param  list<int>|null  $departmentIds
      */
-    private function proceedingsIn(?int $departmentId, array $statuses): int
+    private function proceedingsIn(?array $departmentIds, array $statuses): int
     {
         return DpcProceeding::query()
             ->whereIn('status', array_map(static fn (DpcProceedingStatus $s): string => $s->value, $statuses))
-            ->when($departmentId !== null, fn (Builder $q): Builder => $q->whereIn(
+            ->when($departmentIds !== null, fn (Builder $q): Builder => $q->whereIn(
                 'dpc_proposal_id',
-                DpcProposal::query()->where('department_id', $departmentId)->select('id'),
+                DpcProposal::query()->whereIn('department_id', $departmentIds)->select('id'),
             ))
             ->count();
     }
@@ -263,10 +286,12 @@ class DpcReportService
     /**
      * Proposals with a live allotment — M6's own definition of "allotted": the
      * current allotment is the one not superseded.
+     *
+     * @param  list<int>|null  $departmentIds
      */
-    private function withCurrentAllotment(?int $departmentId): int
+    private function withCurrentAllotment(?array $departmentIds): int
     {
-        return $this->scope(DpcProposal::query(), $departmentId)
+        return $this->scope(DpcProposal::query(), $departmentIds)
             ->whereExists(fn (QueryBuilder $sub): QueryBuilder => $sub
                 ->select(DB::raw('1'))
                 ->from('dpc_allotments')
@@ -277,11 +302,12 @@ class DpcReportService
 
     /**
      * @param  Builder<DpcProposal>  $query
+     * @param  list<int>|null  $departmentIds
      * @return Builder<DpcProposal>
      */
-    private function scope(Builder $query, ?int $departmentId): Builder
+    private function scope(Builder $query, ?array $departmentIds): Builder
     {
-        return $departmentId === null ? $query : $query->where('department_id', $departmentId);
+        return $departmentIds === null ? $query : $query->whereIn('department_id', $departmentIds);
     }
 
     /**

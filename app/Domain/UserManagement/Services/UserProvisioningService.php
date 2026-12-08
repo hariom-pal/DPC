@@ -43,7 +43,10 @@ class UserProvisioningService
     ) {}
 
     /**
-     * @param  array{name:string,email:string,mobile:string,designation_id:?int,role:string,department_id?:int|null,date_of_birth?:string|null,gender?:string|null,employee_number?:string|null}  $data
+     * `role` null is an officer (2026-12-08): personal details and post only, no
+     * role and no department — the AO or AH role comes with an allotment.
+     *
+     * @param  array{name:string,email:string,mobile:string,designation_id:?int,role:?string,department_id?:int|null,date_of_birth?:string|null,gender?:string|null,employee_number?:string|null}  $data
      */
     public function provision(array $data, ?User $actor = null): IssuedCredentials
     {
@@ -64,7 +67,9 @@ class UserProvisioningService
             $user->password = Hash::make($password);
             $user->save();
 
-            $this->grant($user, Role::from($data['role']), self::departmentId($data), $actor);
+            if ($data['role'] !== null) {
+                $this->grant($user, Role::from($data['role']), self::departmentId($data), $actor);
+            }
 
             // One Chairman (2026-11-17): the account becomes the serving record's.
             if ($data['role'] === Role::Chairman->value) {
@@ -76,7 +81,7 @@ class UserProvisioningService
             $this->waiver->grant($user, $actor);
 
             CredentialsIssued::dispatch($user, CredentialsIssued::REASON_CREATED);
-            $this->timeline->record('user.provisioned', $user, "Account provisioned with role {$data['role']}", causer: $actor);
+            $this->timeline->record('user.provisioned', $user, $data['role'] === null ? 'Officer account provisioned' : "Account provisioned with role {$data['role']}", causer: $actor);
 
             return new IssuedCredentials($user, $password);
         });

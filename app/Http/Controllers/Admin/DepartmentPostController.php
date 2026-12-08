@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Master\Models\DepartmentPost;
@@ -66,10 +67,16 @@ class DepartmentPostController extends Controller
         $scope = $this->scope($request);
         // The Administrator sees every department's, and narrows to one (2026-11-03).
         $filter = $scope === null && $request->filled('department_id') ? $request->integer('department_id') : null;
+        // An AO or AH allotted in more than one department chooses which (2026-12-08).
+        $officerDepartments = $request->routeIs('post-mapping.*') ? app(ProposalAllotmentService::class)->actingDepartmentIdsOf($request->user()) : [];
 
         return $this->page($request, 'admin.department-posts.index', [
-            'departmentFilter' => $filter,
-            'filterDepartments' => $scope === null ? Department::query()->orderBy('name')->get(['id', 'name']) : collect(),
+            'departmentFilter' => $filter ?? ($officerDepartments === [] ? null : $scope),
+            'filterDepartments' => match (true) {
+                $scope === null => Department::query()->orderBy('name')->get(['id', 'name']),
+                count($officerDepartments) > 1 => Department::query()->whereKey($officerDepartments)->orderBy('name')->get(['id', 'name']),
+                default => collect(),
+            },
             // The Authorized Officer's requests awaiting the Department Admin (2026-11-03).
             'pendingChanges' => DepartmentPostChange::query()->pending()
                 ->with(['department', 'post', 'requester'])
@@ -406,16 +413,33 @@ class DepartmentPostController extends Controller
      * Administrator (null); the own department's for its Department Admin
      * (2026-10-28) and, in the officers' area, its Authorized Officer and
      * Administrative Head (2026-11-02); nobody else's.
+     *
+     * Since 2026-12-08 an officer is posted to no department, so an AO's or AH's
+     * departments are those they are allotted in, in the role they act as: the
+     * department of the post or change the request is about, else the one asked
+     * for (`department_id`), else the first.
      */
     private function scope(Request $request): ?int
     {
         $user = $request->user();
 
         if ($request->routeIs('post-mapping.*')) {
-            abort_unless($user instanceof User && $user->department_id !== null
-                && $user->hasAnyRole([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value]), 403);
+            $ids = $user instanceof User ? app(ProposalAllotmentService::class)->actingDepartmentIdsOf($user) : [];
+            abort_if($ids === [], 403);
 
-            return (int) $user->department_id;
+            $bound = $request->route('post') instanceof DepartmentPost ? $request->route('post')->department_id
+                : ($request->route('change') instanceof DepartmentPostChange ? $request->route('change')->department_id : null);
+            $wanted = $bound ?? ($request->filled('department_id') ? $request->integer('department_id') : null);
+
+            if ($wanted !== null) {
+                if (! in_array((int) $wanted, $ids, true)) {
+                    abort(403);
+                }
+
+                return (int) $wanted;
+            }
+
+            return $ids[0];
         }
 
         if ($user instanceof User && $user->hasRole(Role::Admin->value) && ! $request->routeIs('department.*')) {

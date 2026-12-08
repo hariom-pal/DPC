@@ -6,7 +6,6 @@ namespace Tests\Feature\Admin;
 
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
-use App\Domain\Master\Models\Designation;
 use App\Enums\DepartmentStatus;
 use App\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -59,23 +58,31 @@ class PortalAdminAccountTest extends TestCase
         $this->assertNotSame($password, $again);
     }
 
-    public function test_the_super_admin_creates_a_department_admin_and_sees_its_password(): void
+    /**
+     * The Super Admin creates a Commission account and sees its password once. A
+     * Department Admin is invited on the department's official e-mail, and an
+     * officer added by a Department Admin, so neither is created here (2026-12-08).
+     */
+    public function test_the_super_admin_creates_a_commission_account_and_sees_its_password(): void
     {
         $department = Department::query()->create(['code' => 'PHE', 'name' => 'PHE', 'status' => DepartmentStatus::Registered->value]);
 
-        $response = $this->actingAs($this->portalAdmin)->post(route('admin.users.store'), [
-            'date_of_birth' => '1979-09-09', 'gender' => 'M', // checked against DigiLocker (2026-10-27)
+        $this->actingAs($this->portalAdmin)->post(route('admin.users.store'), [
             'name' => 'Shri D. Admin', 'email' => 'deptadmin@cg.gov.in', 'mobile' => '9000000601',
             'role' => Role::DepartmentAdmin->value, 'department_id' => $department->id,
-            // From the Designation master, required for a Department Admin (2026-11-04).
-            'designation_id' => Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id,
+        ])->assertSessionHasErrors(['role', 'department_id']);
+        $this->assertFalse(User::query()->where('email', 'deptadmin@cg.gov.in')->exists());
+
+        $response = $this->actingAs($this->portalAdmin)->post(route('admin.users.store'), [
+            'name' => 'Shri C. Staff', 'email' => 'staff@cgpsc.gov.in', 'mobile' => '9000000602',
+            'role' => Role::CgpscStaff->value,
         ]);
         $response->assertSessionHasNoErrors()->assertOk();
         $password = $this->shownPassword((string) $response->getContent());
 
-        $user = User::query()->where('email', 'deptadmin@cg.gov.in')->sole();
-        $this->assertTrue($user->hasRole(Role::DepartmentAdmin->value));
-        $this->assertSame($department->id, $user->department_id);
+        $user = User::query()->where('email', 'staff@cgpsc.gov.in')->sole();
+        $this->assertTrue($user->hasRole(Role::CgpscStaff->value));
+        $this->assertNull($user->department_id);
         $this->assertTrue(Hash::check($password, $user->getAuthPassword()));
     }
 

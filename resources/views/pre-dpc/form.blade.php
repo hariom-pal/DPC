@@ -55,6 +55,10 @@
         </div>
     @endif
 
+    @if ($proposal->exists)
+        @include('pre-dpc.partials.tabs', ['active' => 'details'])
+    @endif
+
     @if ($posts->isEmpty())
         <div class="alert alert-warning">
             <strong>{{ __('predpc.form.your_department_has_no_posts_registered_yet') }}</strong>
@@ -190,7 +194,8 @@
                         'promotion_from_post_id' => $source->promotion_from_post_id,
                         'promotion_percentage' => $source->promotion_percentage,
                         'min_experience_years' => $source->min_experience_years,
-                        'experience_unit' => $source->experience_unit->value,
+                        'cr_years' => $source->cr_years,
+                        'qualifying_total' => $source->qualifying_total,
                         // Plural since item 11 (2026-08-26): a feeder may accept
                         // any of several qualifications.
                         'qualification_ids' => $source->qualifications->pluck('id')->all(),
@@ -220,11 +225,14 @@
                                      all fields"*). Pay Scale & Class carries none
                                      because nobody enters it — it is read off the
                                      post. --}}
-                                <th style="width:26%">{{ __('predpc.form.promotion_from_post') }}{!! $required !!}</th>
-                                <th style="width:16%">{{ __('predpc.form.its_pay_scale_and_class') }}</th>
-                                <th style="width:11%">{{ __('predpc.form.share') }}{!! $required !!}</th>
-                                <th style="width:19%">{{ __('predpc.form.min_experience') }}{!! $required !!}</th>
-                                <th style="width:22%">{{ __('predpc.form.min_qualification') }}{!! $required !!}</th>
+                                <th style="width:22%">{{ __('predpc.form.promotion_from_post') }}{!! $required !!}</th>
+                                <th style="width:14%">{{ __('predpc.form.its_pay_scale_and_class') }}</th>
+                                <th style="width:9%">{{ __('predpc.form.share') }}{!! $required !!}</th>
+                                <th style="width:12%">{{ __('predpc.form.min_experience') }}{!! $required !!}</th>
+                                {{-- How many CRs this DPC takes, and their qualifying total (business decisions, 2026-12-08). --}}
+                                <th style="width:8%">{{ __('predpc.form.cr_years') }}{!! $required !!}</th>
+                                <th style="width:9%">{{ __('predpc.form.qualifying_total') }}{!! $required !!}</th>
+                                <th style="width:20%">{{ __('predpc.form.min_qualification') }}{!! $required !!}</th>
                                 <th style="width:6%"></th>
                             </tr>
                         </thead>

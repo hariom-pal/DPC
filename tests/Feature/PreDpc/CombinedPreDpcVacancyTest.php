@@ -46,6 +46,9 @@ class CombinedPreDpcVacancyTest extends TestCase
 
     private User $ah;
 
+    /** The Department Admin, who builds and sends the Pre-DPC (2026-12-08). */
+    private User $da;
+
     private DepartmentPost $fromPost;
 
     private DepartmentPost $toPost;
@@ -60,6 +63,7 @@ class CombinedPreDpcVacancyTest extends TestCase
         $this->department = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education Department', 'status' => 'active']);
         $this->ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
+        $this->da = $this->departmentAdminOf((int) $this->department->id);
 
         $scale = PayScale::query()->create(['code' => 'L12', 'label' => 'Level-12', 'minimum_pay' => 78800, 'status' => MasterStatus::Active->value]);
         $feeder = PayScale::query()->create(['code' => 'L10', 'label' => 'Level-10', 'minimum_pay' => 56100, 'status' => MasterStatus::Active->value]);
@@ -80,7 +84,7 @@ class CombinedPreDpcVacancyTest extends TestCase
             'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
             'promotion_sources' => [[
                 'promotion_from_post_id' => $this->fromPost->id, 'promotion_percentage' => 100,
-                'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds(),
+                'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds(),
             ]],
             'government_order_number' => 'GO/2026/HE/1', 'effective_from' => '2026-01-01',
         ], $this->ah);
@@ -96,11 +100,12 @@ class CombinedPreDpcVacancyTest extends TestCase
     /** The record of the Pre-DPC's post and year, sanctioned 8, working 6 (2 vacancies). */
     private function prepareVacancy(bool $complete = true): VacancyPosition
     {
-        $position = $this->vacancies()->openDraft($this->department, $this->toPost, 2026, $this->ao);
-        $this->vacancies()->saveSanctionedStrength($position, ['sanctioned_total' => 8, 'order_number' => 'SANC/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->ao);
+        // The Department Admin keeps the record (2026-12-08).
+        $position = $this->vacancies()->openDraft($this->department, $this->toPost, 2026, $this->da);
+        $this->vacancies()->saveSanctionedStrength($position, ['sanctioned_total' => 8, 'order_number' => 'SANC/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
 
         if ($complete) {
-            $this->vacancies()->saveWorkingStrength($position->fresh(), ['working_total' => 6, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->ao);
+            $this->vacancies()->saveWorkingStrength($position->fresh(), ['working_total' => 6, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
         }
 
         return $position->fresh();
@@ -113,7 +118,7 @@ class CombinedPreDpcVacancyTest extends TestCase
 
     private function submit(PreDpcProposal $proposal): TestResponse
     {
-        return $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        return $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
     }
 
     private function signedDocument(PreDpcProposal $proposal, string $action): string
@@ -187,25 +192,27 @@ class CombinedPreDpcVacancyTest extends TestCase
         $position = $this->prepareVacancy();
         $this->submit($proposal)->assertSessionHasNoErrors();
 
-        // The AH sees one task for both.
-        $this->actingAs($this->ah)->get(route('dashboard'))->assertOk()
+        // The AO sees one task for both (2026-12-08: the AO accepts, not the AH).
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertOk()
             ->assertSee('data-pending-pre-dpc="'.$proposal->uuid.'"', false)
-            ->assertSee(__('predpc.pending.ah_decide'))
+            ->assertSee(__('predpc.pending.ao_accept'))
             ->assertSee('data-pending-vacancy="pending_approval"', false);
-        $this->actingAs($this->ah)->get(route('pre-dpc.show', $proposal))->assertSee('id="pre-dpc-approve"', false);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertSee('id="pre-dpc-approve"', false);
+        $this->actingAs($this->ah)->get(route('dashboard'))->assertOk()
+            ->assertDontSee('data-pending-pre-dpc="'.$proposal->uuid.'"', false);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
 
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
         $position->refresh();
         $this->assertSame(VacancyPositionStatus::Finalized, $position->status);
         $this->assertSame(2, (int) $position->breakdown['total_vacancy']);
-        $this->assertSame($this->ah->id, $position->finalized_by);
+        $this->assertSame($this->ao->id, $position->finalized_by);
         $this->assertStringContainsString('Available Vacancies: 2', $this->signedDocument($proposal, 'approve'));
         $this->assertSame(1, ActivityTimeline::query()->where('event', 'vacancy_position.approved_with_pre_dpc')->count());
 
         // Again: refused, nothing finalized twice.
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
         $this->assertSame(1, ActivityTimeline::query()->where('event', 'vacancy_position.approved_with_pre_dpc')->count());
         $this->assertSame(1, VacancyPosition::query()->where('status', VacancyPositionStatus::Finalized->value)->count());
     }
@@ -219,7 +226,7 @@ class CombinedPreDpcVacancyTest extends TestCase
         // The sanctioned strength altered behind the record's back.
         DB::table('vacancy_position_sanctioned_strengths')->where('id', $position->fresh()->sanctionedStrength->id)->update(['sanctioned_total' => 9]);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors();
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
         $this->assertSame(VacancyPositionStatus::PendingApproval, $position->fresh()->status);
     }
@@ -230,7 +237,7 @@ class CombinedPreDpcVacancyTest extends TestCase
         $position = $this->prepareVacancy();
         $this->submit($proposal)->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Working strength is wrong.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Working strength is wrong.'])->assertSessionHasNoErrors();
 
         $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
         $position->refresh();
@@ -238,12 +245,12 @@ class CombinedPreDpcVacancyTest extends TestCase
         $this->assertSame('Working strength is wrong.', $position->return_remarks);
         $this->assertSame('Working strength is wrong.', ActivityTimeline::query()->where('event', 'vacancy_position.returned_with_pre_dpc')->sole()->properties['remarks']);
 
-        // The AO sees one task, with the remarks; the record says it was returned with the Pre-DPC.
-        $this->actingAs($this->ao)->get(route('dashboard'))->assertSee(__('predpc.pending.ao_returned', ['remarks' => 'Working strength is wrong.']));
+        // The Department Admin sees one task, with the remarks; the record says it was returned with the Pre-DPC.
+        $this->actingAs($this->da)->get(route('dashboard'))->assertSee(__('predpc.pending.da_returned', ['remarks' => 'Working strength is wrong.']));
 
         // Corrected and submitted again: a fresh snapshot, then approved.
         $first = $position->submission_sha256;
-        $this->vacancies()->saveWorkingStrength($position, ['working_total' => 7, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02', 'correction_reason' => 'As returned.'], $this->pdf(), $this->ao);
+        $this->vacancies()->saveWorkingStrength($position, ['working_total' => 7, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02', 'correction_reason' => 'As returned.'], $this->pdf(), $this->da);
         $this->submit($proposal)->assertSessionHasNoErrors();
         $position->refresh();
         $this->assertSame(VacancyPositionStatus::PendingApproval, $position->status);
@@ -251,7 +258,7 @@ class CombinedPreDpcVacancyTest extends TestCase
         $this->assertSame(1, $position->submission_snapshot['available']);
         $this->assertNull($position->return_remarks);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(VacancyPositionStatus::Finalized, $position->fresh()->status);
     }
 
@@ -261,13 +268,13 @@ class CombinedPreDpcVacancyTest extends TestCase
         config(['dpc.pre_dpc_submission.with_vacancy' => false]);
         $proposal = $this->draft();
         $this->submit($proposal)->assertSessionHasNoErrors();
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         config(['dpc.pre_dpc_submission.with_vacancy' => true]);
 
         $position = $this->prepareVacancy();
         $this->assertSame(VacancyPositionStatus::Draft, $position->status, 'Nothing approved it automatically.');
 
-        $this->vacancies()->finalize($position, $this->ao);
+        $this->vacancies()->finalize($position, $this->da);
         $this->assertSame(VacancyPositionStatus::Finalized, $position->fresh()->status);
     }
 
@@ -292,11 +299,16 @@ class CombinedPreDpcVacancyTest extends TestCase
 
         $this->actingAs($outsiderAo)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $this->actingAs($unallottedAo)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        // The allotted AO does not send either (2026-12-08): the Department Admin does.
+        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
 
         $this->submit($proposal)->assertSessionHasNoErrors();
         $this->actingAs($outsiderAh)->post(route('pre-dpc.approve', $proposal));
-        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($outsiderAo)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($unallottedAo)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->da)->post(route('pre-dpc.approve', $proposal));
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
         $this->assertSame(VacancyPositionStatus::PendingApproval, VacancyPosition::query()->sole()->status);
 

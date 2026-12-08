@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Notification;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
+use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Master\Models\DepartmentPost;
+use App\Domain\Master\Models\DpcType;
 use App\Domain\Notification\Models\UserNotification;
 use App\Domain\Proceeding\Events\ProceedingDocumentsPublished;
 use App\Domain\Review\Events\DpcSupersededByReview;
 use App\Enums\Role;
+use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -42,17 +47,43 @@ class PublicationAndSupersessionNotificationTest extends TestCase
     {
         parent::setUp();
         $this->seed(RolesAndPermissionsSeeder::class);
+        $this->seed(LookupMasterSeeder::class);
 
         $this->department = Department::query()->create([
             'code' => 'SE', 'name' => 'School Education Department', 'status' => 'active',
         ]);
 
-        $this->ao = User::factory()->assignedTo($this->department->id, Role::AuthorizedOfficer)->create();
+        // Officers of no department (2026-12-08): the DPC's allotment names them.
+        $this->ao = User::factory()->create();
+        $this->ah = User::factory()->create();
 
-        $this->ah = User::factory()->assignedTo($this->department->id, Role::AdministrativeHead)->create();
+        foreach (['proposal-uuid-1', 'proposal-uuid-2', 'review-proposal-uuid'] as $uuid) {
+            app(ProposalAllotmentService::class)->allot($this->dpc($uuid), $this->ao, $this->ah, null);
+        }
     }
 
-    public function test_publication_notifies_both_departmental_roles(): void
+    private function dpc(string $uuid): DpcProposal
+    {
+        $post = fn (string $name): DepartmentPost => DepartmentPost::query()->firstOrCreate(
+            ['department_id' => $this->department->id, 'name' => $name],
+            ['class_level' => 'I', 'status' => 'active'],
+        );
+
+        $proposal = DpcProposal::query()->create([
+            'department_id' => $this->department->id,
+            'dpc_type_id' => DpcType::query()->where('code', 'fresh')->firstOrFail()->id,
+            'promotion_to_post_id' => $post('Deputy Director')->id,
+            'promotion_from_post_id' => $post('Under Secretary')->id,
+            'proposal_date' => '2026-06-25',
+            'status' => 'approved',
+        ]);
+        $proposal->forceFill(['uuid' => $uuid])->save();
+
+        return $proposal;
+    }
+
+    /** The DPC's allotted AO and AH — an officer is posted to no department (2026-12-08). */
+    public function test_publication_notifies_the_dpcs_allotted_ao_and_ah(): void
     {
         ProceedingDocumentsPublished::dispatch(
             'proceeding-uuid-1', 'proposal-uuid-1', 'run-uuid-1',
@@ -60,6 +91,7 @@ class PublicationAndSupersessionNotificationTest extends TestCase
         );
 
         $this->assertSame(2, UserNotification::query()->count());
+        $this->assertEqualsCanonicalizing([$this->ao->id, $this->ah->id], UserNotification::query()->pluck('user_id')->all());
 
         $notification = UserNotification::query()->firstOrFail();
 
@@ -128,22 +160,21 @@ class PublicationAndSupersessionNotificationTest extends TestCase
         $this->assertStringContainsString('no longer the current one', (string) $notification->body);
     }
 
-    public function test_neither_event_notifies_another_department(): void
+    /** Nobody else: not another department's officer, nor an officer posted to this one but not allotted the DPC. */
+    public function test_neither_event_notifies_anyone_but_the_allotted_officers(): void
     {
         $other = Department::query()->create([
             'code' => 'HE', 'name' => 'Higher Education', 'status' => 'active',
         ]);
         $outsider = User::factory()->assignedTo($other->id, Role::AuthorizedOfficer)->create();
+        $postedHere = User::factory()->assignedTo($this->department->id, Role::AuthorizedOfficer)->create();
 
         ProceedingDocumentsPublished::dispatch(
             'p-uuid', 'pr-uuid', null, ['d-uuid'], $this->department->id, 'DPC-2026-SE-0001',
         );
         $this->supersede();
 
-        $this->assertSame(
-            0,
-            UserNotification::query()->where('user_id', $outsider->id)->count(),
-        );
+        $this->assertSame(0, UserNotification::query()->whereIn('user_id', [$outsider->id, $postedHere->id])->count());
     }
 
     private function supersede(): void

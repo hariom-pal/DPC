@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Review\Requests;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Enums\Role;
 use Illuminate\Foundation\Http\FormRequest;
@@ -26,8 +27,7 @@ class CreateReviewProposalRequest extends FormRequest
 
         return $user !== null
             && $user->is_active
-            && $user->hasRole(Role::AuthorizedOfficer->value)
-            && $user->department_id !== null;
+            && $user->hasRole(Role::AuthorizedOfficer->value);
     }
 
     /**
@@ -62,13 +62,10 @@ class CreateReviewProposalRequest extends FormRequest
                 return;
             }
 
-            // A department reviews its own DPCs and no one else's. Checked
-            // here as well as in the service, so a non-HTTP caller is bound.
-            if ($original->department_id !== $this->user()?->department_id) {
-                $validator->errors()->add(
-                    'original_dpc_proposal_uuid',
-                    'That DPC belongs to another department.',
-                );
+            // Raised by the original's allotted AO (2026-10-26) — not by the
+            // officer's department, as an officer is posted to none (2026-12-08).
+            if (! app(ProposalAllotmentService::class)->isAllotted($this->user(), $original, Role::AuthorizedOfficer)) {
+                $validator->errors()->add('original_dpc_proposal_uuid', (string) __('messages.errors.review_not_the_ao'));
             }
         });
     }

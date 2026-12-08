@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Enums\Role;
 use App\Http\Controllers\Admin\AdminDashboardController;
-use App\Http\Controllers\Admin\AssignmentRequestController;
 use App\Http\Controllers\Admin\AuditTrailController;
 use App\Http\Controllers\Admin\CgpscChairmanController;
 use App\Http\Controllers\Admin\ClassMasterController;
@@ -67,9 +66,7 @@ use App\Http\Controllers\Cgpsc\SchedulingController;
 use App\Http\Controllers\Cgpsc\SealedCoverController;
 use App\Http\Controllers\Cgpsc\SecretaryController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\Department\DepartmentAssignmentRequestController;
 use App\Http\Controllers\Department\DepartmentOfficerController;
-use App\Http\Controllers\Department\DepartmentUserController;
 use App\Http\Controllers\Department\ProposalAllotmentController;
 use App\Http\Controllers\Dpc\CirculationController;
 use App\Http\Controllers\Dpc\CommitteeDecisionController;
@@ -255,18 +252,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::put('/officers/{officer}/mobile', [DepartmentOfficerController::class, 'updateMobile'])->middleware('throttle:otp-verify')->name('officers.mobile');
                 Route::put('/officers/{officer}/designation', [DepartmentOfficerController::class, 'updateDesignation'])->middleware('throttle:30,1')->name('officers.designation');
 
-                // User Management (2026-10-29): the department's officers, and releasing
-                // a transferred AO/AH so another department can pick them up.
-                Route::get('/users', [DepartmentUserController::class, 'index'])->name('users.index');
-                Route::post('/users/{officer}/release', [DepartmentUserController::class, 'release'])->name('users.release');
-                // One AO / AH in more than one department (CGPSC correction list, item 2,
-                // 2026-12-06): additional charge here, asked with the order, approved by the CGPSC Admin.
-                Route::get('/assignment-requests', [DepartmentAssignmentRequestController::class, 'index'])->name('assignment-requests.index');
-                Route::post('/assignment-requests', [DepartmentAssignmentRequestController::class, 'store'])->middleware('throttle:30,1')->name('assignment-requests.store');
-                Route::post('/assignment-requests/{assignmentRequest}/cancel', [DepartmentAssignmentRequestController::class, 'cancel'])->name('assignment-requests.cancel');
-                Route::get('/assignment-requests/{assignmentRequest}/order', [DepartmentAssignmentRequestController::class, 'document'])->name('assignment-requests.document');
-                // An additional charge is ended by Release (User Management): eSigned and
-                // refused while the officer holds a DPC in progress (safety audit, 2026-12-06).
+                // User Management, Release and the additional-charge requests were removed
+                // on 2026-12-08: an officer belongs to no department, so there is nobody to
+                // release, transfer or give a charge — any officer may be allotted.
                 Route::post('/officers/otp', [DepartmentOfficerController::class, 'sendOtp'])->middleware('throttle:registration')->name('officers.otp');
                 Route::post('/officers', [DepartmentOfficerController::class, 'store'])->middleware('throttle:otp-verify')->name('officers.store');
                 Route::put('/officers/{officer}/details', [DepartmentOfficerController::class, 'updateDetails'])->name('officers.details');
@@ -527,9 +515,10 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::delete('/{post}', [DepartmentPostController::class, 'destroy'])->name('destroy');
             });
 
-        // Vacancy Management — the department's own year-wise vacancy records, kept and
-        // finalized by its Authorized Officer; its Administrative Head reads them.
-        Route::middleware('role:'.Role::AuthorizedOfficer->value.'|'.Role::AdministrativeHead->value)
+        // Vacancy Management — the department's own year-wise vacancy records, kept by
+        // its Department Admin with the Pre-DPC (2026-12-08); its Authorized Officer and
+        // Administrative Head read them.
+        Route::middleware('role:'.Role::AuthorizedOfficer->value.'|'.Role::AdministrativeHead->value.'|'.Role::DepartmentAdmin->value)
             ->prefix('vacancy-management')
             ->group(function (): void {
                 Route::get('/', [VacancyManagementController::class, 'index'])->name('vacancy-management.index');
@@ -1161,26 +1150,14 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->middleware('throttle:password-reset')->name('users.reset-password');
 
                 /*
-                 | Role Assignments and transfers (change items 1 and 2).
-                 |
-                 | DELETE releases the officer from their current posting; it never
-                 | deletes an assignment. A past posting is a fact about a period
-                 | that has closed, and the record of which department signed what
-                 | is the whole reason the table exists — so there is no route here
-                 | that can remove one, and none should be added.
+                 | Role Assignments (change items 1 and 2): an account's postings over
+                 | time, read-only since 2026-12-08 — an officer is posted to no
+                 | department and transferred by nobody. A past posting is a fact
+                 | about a period that has closed, so there is no route here that can
+                 | remove one, and none should be added.
                  */
                 Route::get('users/{user}/assignments', [UserAssignmentController::class, 'index'])
                     ->name('users.assignments.index');
-                Route::post('users/{user}/assignments', [UserAssignmentController::class, 'store'])
-                    ->name('users.assignments.store');
-                Route::delete('users/{user}/assignments', [UserAssignmentController::class, 'release'])
-                    ->name('users.assignments.release');
-
-                // Transfer and additional-charge requests (Phases 7–8, 2026-10-27; screen
-                // restored for the CGPSC correction list, item 2, 2026-12-06).
-                Route::get('assignment-requests', [AssignmentRequestController::class, 'index'])->name('assignment-requests.index');
-                Route::post('assignment-requests/{assignmentRequest}/decide', [AssignmentRequestController::class, 'decide'])->name('assignment-requests.decide');
-                Route::get('assignment-requests/{assignmentRequest}/order', [AssignmentRequestController::class, 'document'])->name('assignment-requests.document');
 
                 // Identity: status, correction, manual and forced re-verification (2026-10-27).
                 Route::get('users/{user}/identity', [UserIdentityController::class, 'show'])->name('users.identity');

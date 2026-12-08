@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Master\Requests;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Master\Models\Designation;
 use App\Enums\MasterStatus;
 use App\Enums\ServiceClass;
@@ -72,10 +73,13 @@ class DepartmentPostRequest extends FormRequest
         $id = $this->route('post')?->id;
 
         return [
-            // A Department Admin maps posts for their own department only (2026-10-28).
-            'department_id' => array_merge(['required', Rule::exists('departments', 'id')], $this->routeIs('department.*', 'post-mapping.*')
-                ? [Rule::in([(int) $this->user()?->department_id])]
-                : []),
+            // A Department Admin maps posts for their own department only (2026-10-28);
+            // an AO or AH for a department they are allotted in (2026-12-08).
+            'department_id' => array_merge(['required', Rule::exists('departments', 'id')], match (true) {
+                $this->routeIs('post-mapping.*') => [Rule::in($this->user() === null ? [] : app(ProposalAllotmentService::class)->actingDepartmentIdsOf($this->user()))],
+                $this->routeIs('department.*') => [Rule::in([(int) $this->user()?->department_id])],
+                default => [],
+            }),
             'name' => [
                 'required', 'string', 'max:255',
                 /*

@@ -12,7 +12,6 @@ use App\Enums\Role;
 use App\Support\EnumLabel;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
@@ -38,13 +37,12 @@ class CanonicalEnglishRecordsTest extends TestCase
     {
         $this->seed(RolesAndPermissionsSeeder::class);
         $alpha = Department::query()->create(['code' => 'ALPHA', 'name' => 'Alpha Department', 'status' => 'registered']);
-        $beta = Department::query()->create(['code' => 'BETA', 'name' => 'Beta Department', 'status' => 'registered']);
-        $officer = User::factory()->assignedTo($alpha, Role::AuthorizedOfficer)->create();
+        $officer = User::factory()->create();
 
         app()->setLocale('hi');
-        app(DepartmentAssignmentService::class)->addAdditionalCharge($officer, $beta, Role::AdministrativeHead, Carbon::today(), null, null);
+        app(DepartmentAssignmentService::class)->assign($officer, $alpha, Role::AdministrativeHead);
 
-        $entry = ActivityTimeline::query()->where('event', 'user.additional_charge_started')->sole();
+        $entry = ActivityTimeline::query()->where('event', 'user.assigned')->sole();
         $this->assertStringContainsString('as Administrative Head', (string) $entry->description);
         $this->assertStringNotContainsString('प्रशासकीय प्रमुख', (string) $entry->description);
     }

@@ -494,11 +494,20 @@ return [
     'workflows' => [
         'pre_dpc' => [
             'transitions' => [
-                'submit' => ['from' => ['draft', 'returned'], 'to' => 'submitted', 'role' => 'authorized_officer', 'signature' => true, 'notify' => ['administrative_head']],
-                'approve' => ['from' => ['submitted'], 'to' => 'approved', 'role' => 'administrative_head', 'signature' => true, 'notify' => ['authorized_officer']],
-                // Signed since 2026-11-04.
-                'return' => ['from' => ['submitted'], 'to' => 'returned', 'role' => 'administrative_head', 'signature' => true, 'notify' => ['authorized_officer']],
-                'cancel' => ['from' => ['draft', 'returned'], 'to' => 'cancelled', 'role' => 'authorized_officer', 'signature' => false, 'notify' => ['administrative_head']],
+                /*
+                 | Business decision of 2026-12-08: the Department Admin prepares the
+                 | whole Pre-DPC, its CR Rule and Vacancy Management included, and
+                 | sends it to the allotted Authorized Officer, who accepts it or sends
+                 | it back. The Administrative Head no longer approves a Pre-DPC (only
+                 | the DPC). The event names are kept, so the history reads on:
+                 | `submit` is "Send to AO", `approve` is the AO's "Accept", `return`
+                 | is the AO's "Send back" — also from a draft the AO had been
+                 | preparing before the change, which the AO no longer completes.
+                 */
+                'submit' => ['from' => ['draft', 'returned'], 'to' => 'submitted', 'role' => 'department_admin', 'signature' => true, 'notify' => ['authorized_officer']],
+                'approve' => ['from' => ['submitted'], 'to' => 'approved', 'role' => 'authorized_officer', 'signature' => true, 'notify' => ['department_admin']],
+                'return' => ['from' => ['submitted'], 'to' => 'returned', 'role' => 'authorized_officer', 'signature' => true, 'notify' => ['department_admin']],
+                'cancel' => ['from' => ['draft', 'returned'], 'to' => 'cancelled', 'role' => 'department_admin', 'signature' => false, 'notify' => ['authorized_officer']],
             ],
         ],
 

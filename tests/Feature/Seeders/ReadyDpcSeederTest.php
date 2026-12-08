@@ -73,10 +73,12 @@ class ReadyDpcSeederTest extends TestCase
         $this->assertTrue($ah->hasRole(Role::AdministrativeHead->value));
         $this->assertSame($department->id, $ao->department_id);
         $this->assertSame($department->id, $ah->department_id);
-        $this->assertSame(2, $department->users()->count());
+        // Its Department Admin sends the Pre-DPC to the AO since 2026-12-08.
+        $this->assertSame(3, $department->users()->count());
+        $this->assertSame(1, User::role(Role::DepartmentAdmin->value)->count());
 
-        // The Portal Super Admin, AO and AH — nobody else (no seeded Chairman account).
-        $this->assertSame(3, User::query()->count());
+        // The Portal Super Admin, Department Admin, AO and AH — nobody else (no seeded Chairman account).
+        $this->assertSame(4, User::query()->count());
 
         $this->post(route('login.store'), ['login' => $ao->email, 'password' => 'Ready@2026'])
             ->assertRedirect(route('verify.show')); // an AO is not DigiLocker-verified (2026-10-27)
@@ -137,7 +139,7 @@ class ReadyDpcSeederTest extends TestCase
 
         $this->assertSame(48, Department::query()->count());
         $this->assertSame(['SE'], Department::query()->where('status', DepartmentStatus::Registered->value)->pluck('code')->all());
-        $this->assertSame(3, User::query()->count());
+        $this->assertSame(4, User::query()->count());
         $this->assertSame(1, PreDpcProposal::query()->count());
         $this->assertSame(1, VacancyPosition::query()->count());
         $this->assertSame(1, PromotionCrRule::query()->count());

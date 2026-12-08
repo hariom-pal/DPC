@@ -21,7 +21,8 @@ trait OpensPreDpcs
     use AllotsProposals;
 
     /**
-     * Open as the Department Admin, then save the AO's form. When the Department
+     * Open as the Department Admin and save its form (the Department Admin's since
+     * 2026-12-08), allotted to `$ao`. When the Department
      * Admin's step is refused (the year or the post), that response is returned
      * and nothing is opened.
      *
@@ -41,7 +42,20 @@ trait OpensPreDpcs
             $payload['cr_channel_count'] = '3';
         }
 
-        return $this->actingAs($ao)->put(route('pre-dpc.update', $opened), $payload);
+        // How many CRs each feeder's DPC takes, and their qualifying total, are asked beside its experience
+        // (2026-12-08); a test that means to leave it out sets the key itself.
+        foreach ((array) ($payload['promotion_sources'] ?? []) as $index => $source) {
+            if (is_array($source) && ! array_key_exists('cr_years', $source)) {
+                $payload['promotion_sources'][$index]['cr_years'] = '5';
+            }
+            if (is_array($source) && ! array_key_exists('qualifying_total', $source)) {
+                $payload['promotion_sources'][$index]['qualifying_total'] = '25';
+            }
+        }
+
+        // The Department Admin builds the whole Pre-DPC (2026-12-08); the AO accepts
+        // it or sends it back.
+        return $this->actingAs($this->departmentAdminOf((int) $ao->department_id))->put(route('pre-dpc.update', $opened), $payload);
     }
 
     /**

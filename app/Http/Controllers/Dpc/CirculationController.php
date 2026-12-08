@@ -42,9 +42,9 @@ class CirculationController extends Controller
         $this->authorize('viewAny', DpcCirculation::class);
 
         return view('dpc.circulations.index', [
-            // Only circulations of DPCs this officer is allotted (A3, 2026-10-26).
+            // Only circulations of DPCs this officer is allotted (A3, 2026-10-26), in
+            // whichever department (2026-12-08: an officer is posted to none).
             'circulations' => DpcCirculation::query()
-                ->where('department_id', $request->user()->department_id)
                 ->whereIn('origin_dpc_proposal_id', $this->allotments->scopeTo(DpcProposal::query(), $request->user())->select('dpc_proposals.id'))
                 ->with(['items', 'originProposal'])
                 ->orderByDesc('id')
@@ -60,7 +60,7 @@ class CirculationController extends Controller
         $this->authorize('create', DpcCirculation::class);
 
         // Raised by the AO the originating DPC is allotted to (2026-10-26).
-        $origins = $this->circulations->eligibleOrigins((int) $request->user()->department_id)
+        $origins = $this->circulations->eligibleOrigins()
             ->filter(fn (DpcProposal $origin): bool => $this->allotments->isAllotted($request->user(), $origin, Role::AuthorizedOfficer))
             ->values();
 

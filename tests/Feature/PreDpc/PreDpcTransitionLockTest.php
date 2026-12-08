@@ -51,6 +51,9 @@ class PreDpcTransitionLockTest extends TestCase
 
     private User $ah;
 
+    /** The Department Admin, who builds and sends the Pre-DPC (2026-12-08). */
+    private User $da;
+
     private PreDpcProposalService $service;
 
     protected function setUp(): void
@@ -67,6 +70,8 @@ class PreDpcTransitionLockTest extends TestCase
 
         $this->ah = User::factory()->assignedTo($this->department->id, Role::AdministrativeHead)->create();
 
+        $this->da = User::factory()->assignedTo($this->department->id, Role::DepartmentAdmin)->create();
+
         $this->service = app(PreDpcProposalService::class);
     }
 
@@ -81,13 +86,13 @@ class PreDpcTransitionLockTest extends TestCase
         // a concurrent request would hold.
         $second = PreDpcProposal::query()->findOrFail($first->id);
 
-        $this->service->submit($first, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($first, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
 
         $this->assertSame(PreDpcStatus::Submitted, $first->fresh()->status);
         $this->assertSame(PreDpcStatus::Draft, $second->status, 'the stale instance still believes it is a draft');
 
         $this->expectException(WorkflowException::class);
-        $this->service->submit($second, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($second, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
     }
 
     /** And nothing was written by the refused call. */
@@ -96,10 +101,10 @@ class PreDpcTransitionLockTest extends TestCase
         $first = $this->draft();
         $second = PreDpcProposal::query()->findOrFail($first->id);
 
-        $this->service->submit($first, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($first, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
 
         try {
-            $this->service->submit($second, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+            $this->service->submit($second, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
         } catch (WorkflowException) {
             // Expected — asserted in the test above.
         }
@@ -114,18 +119,18 @@ class PreDpcTransitionLockTest extends TestCase
     public function test_a_second_approval_from_a_stale_instance_signs_nothing(): void
     {
         $proposal = $this->draft();
-        $this->service->submit($proposal, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($proposal, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
 
         $first = $proposal->fresh();
         $second = PreDpcProposal::query()->findOrFail($proposal->id);
 
-        $this->service->approve($first, $this->ah, request());
+        $this->service->approve($first, $this->ao, request());
 
         $signatureId = $first->fresh()->signature_id;
         $this->assertNotNull($signatureId);
 
         try {
-            $this->service->approve($second, $this->ah, request());
+            $this->service->approve($second, $this->ao, request());
             $this->fail('the second approval should have been refused');
         } catch (WorkflowException) {
             // Expected.
@@ -139,22 +144,22 @@ class PreDpcTransitionLockTest extends TestCase
     public function test_return_and_cancel_also_decide_from_the_stored_row(): void
     {
         $proposal = $this->draft();
-        $this->service->submit($proposal, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($proposal, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
 
         $stale = PreDpcProposal::query()->findOrFail($proposal->id);
 
-        $this->service->return($proposal->fresh(), $this->ah, 'The 2016 CR grade is missing.', request());
+        $this->service->return($proposal->fresh(), $this->ao, 'The 2016 CR grade is missing.', request());
         $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
 
         // `cancel` is legal from `returned`, so this must succeed — the lock must
         // not turn a *valid* transition into a refusal.
-        $this->service->cancel($proposal->fresh(), $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->cancel($proposal->fresh(), $this->da, Request::create('/', 'POST', ['declaration' => '1']));
         $this->assertSame(PreDpcStatus::Cancelled, $proposal->fresh()->status);
 
         // And a second return, from the instance that still reads `submitted`, is
         // refused against the stored `cancelled`.
         $this->expectException(WorkflowException::class);
-        $this->service->return($stale, $this->ah, 'again', request());
+        $this->service->return($stale, $this->ao, 'again', request());
     }
 
     /**
@@ -174,11 +179,11 @@ class PreDpcTransitionLockTest extends TestCase
             'status' => PreDpcStatus::Draft->value,
             'government_order_number' => 'GO/EMPTY',
             'effective_from' => '2026-01-01',
-            'prepared_by' => $this->ao->id,
+            'prepared_by' => $this->da->id,
         ]);
 
         $this->expectException(WorkflowException::class);
-        $this->service->submit($empty, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->service->submit($empty, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
     }
 
     // ------------------------------------------------------------------
@@ -196,13 +201,13 @@ class PreDpcTransitionLockTest extends TestCase
         $mapping = $proposal->promotionToPost;
         $mapping->forceFill(['effective_from' => '2026-10-30'])->save();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))
             ->assertOk()
             ->assertSee('id="pre-dpc-blockers"', false)
             ->assertSee('is not in force on 01-01-2026', false);
 
         try {
-            $this->service->submit($proposal, $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+            $this->service->submit($proposal, $this->da, Request::create('/', 'POST', ['declaration' => '1']));
             $this->fail('A Pre-DPC whose post is not mapped on 1 January was submitted.');
         } catch (WorkflowException $e) {
             $this->assertStringContainsString('30-10-2026', $e->getMessage());
@@ -211,14 +216,14 @@ class PreDpcTransitionLockTest extends TestCase
 
         // The AO back-dates the mapping; the Pre-DPC goes on.
         $mapping->forceFill(['effective_from' => '2026-01-01'])->save();
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()->assertDontSee('id="pre-dpc-blockers"', false);
-        $this->service->submit($proposal->fresh(), $this->ao, Request::create('/', 'POST', ['declaration' => '1']));
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))->assertOk()->assertDontSee('id="pre-dpc-blockers"', false);
+        $this->service->submit($proposal->fresh(), $this->da, Request::create('/', 'POST', ['declaration' => '1']));
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
         // Changed again after submission: the AH is stopped before signing.
         $mapping->forceFill(['effective_from' => '2026-03-01'])->save();
         $this->expectException(WorkflowException::class);
-        $this->service->approve($proposal->fresh(), $this->ah, Request::create('/', 'POST'));
+        $this->service->approve($proposal->fresh(), $this->ao, Request::create('/', 'POST'));
     }
 
     private function draft(): PreDpcProposal
@@ -232,7 +237,7 @@ class PreDpcTransitionLockTest extends TestCase
             'class_level' => 'I', 'status' => MasterStatus::Active->value,
         ]);
 
-        $proposal = $this->service->createDraft($this->department, $this->ao, [
+        $proposal = $this->service->createDraft($this->department, $this->da, [
             'dpc_year' => 2026,
             'promotion_to_post_id' => $target->id,
             'direct_recruitment_pct' => 0,
@@ -242,7 +247,7 @@ class PreDpcTransitionLockTest extends TestCase
                     'promotion_from_post_id' => $feeder->id,
                     'promotion_percentage' => 100,
                     'min_experience_years' => 5,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],

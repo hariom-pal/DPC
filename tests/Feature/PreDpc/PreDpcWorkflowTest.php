@@ -49,6 +49,9 @@ class PreDpcWorkflowTest extends TestCase
 
     private User $ah;
 
+    /** The Department Admin, who builds and sends the Pre-DPC (2026-12-08). */
+    private User $da;
+
     private DepartmentPost $fromPost;
 
     private DepartmentPost $toPost;
@@ -65,6 +68,7 @@ class PreDpcWorkflowTest extends TestCase
         $this->department = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education Department', 'status' => 'active']);
         $this->ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
+        $this->da = $this->departmentAdminOf((int) $this->department->id);
 
         $scale = PayScale::query()->create([
             'code' => 'L12', 'label' => 'Level-12 (₹56,100)', 'minimum_pay' => 78800, 'status' => MasterStatus::Active->value,
@@ -124,7 +128,7 @@ class PreDpcWorkflowTest extends TestCase
                     'promotion_from_post_id' => $this->fromPost->id,
                     'promotion_percentage' => 100,
                     'min_experience_years' => 5,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],
@@ -155,13 +159,13 @@ class PreDpcWorkflowTest extends TestCase
     {
         $opened = $this->openPreDpc($this->ao, 2026, $this->toPost->id);
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $opened))
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $opened))
             ->assertOk()
             ->assertSee('name="dpc_year" readonly', false)
             ->assertSee('<input type="hidden" name="promotion_to_post_id" value="'.$this->toPost->id.'">', false);
 
         // A crafted request cannot move the exercise either.
-        $this->actingAs($this->ao)->put(route('pre-dpc.update', $opened), $this->payload(['dpc_year' => 2025]));
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $opened), $this->payload(['dpc_year' => 2025]));
         $this->assertSame(2026, (int) $opened->fresh()->dpc_year);
     }
 
@@ -179,7 +183,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
         $number = $proposal->pre_dpc_number;
 
-        $this->actingAs($this->ao)
+        $this->actingAs($this->da)
             ->delete(route('pre-dpc.destroy', $proposal))
             ->assertRedirect(route('pre-dpc.index'));
 
@@ -206,7 +210,7 @@ class PreDpcWorkflowTest extends TestCase
     public function test_the_same_exercise_may_be_drafted_again_after_its_draft_is_deleted(): void
     {
         $deleted = $this->draft();
-        $this->actingAs($this->ao)->delete(route('pre-dpc.destroy', $deleted))->assertRedirect(route('pre-dpc.index'));
+        $this->actingAs($this->da)->delete(route('pre-dpc.destroy', $deleted))->assertRedirect(route('pre-dpc.index'));
 
         $again = $this->draft();
 
@@ -225,7 +229,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft(['effective_from' => '2026-05-17']);
         $this->assertSame('2026-01-01', $proposal->fresh()->effective_from?->toDateString());
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk()
             ->assertSee('value="01-01-2026"', false)
             ->assertDontSee('name="effective_from"', false)
             ->assertSee(__('predpc.form.effective_on_rule'));
@@ -235,7 +239,7 @@ class PreDpcWorkflowTest extends TestCase
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->delete(route('pre-dpc.destroy', $proposal));
+        $this->actingAs($this->da)->delete(route('pre-dpc.destroy', $proposal));
 
         $this->assertDatabaseHas('activity_timelines', [
             'event' => 'pre_dpc.deleted',
@@ -252,9 +256,9 @@ class PreDpcWorkflowTest extends TestCase
     public function test_only_a_draft_may_be_deleted(): void
     {
         $proposal = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
-        $this->actingAs($this->ao)
+        $this->actingAs($this->da)
             ->delete(route('pre-dpc.destroy', $proposal))
             ->assertForbidden();
 
@@ -280,13 +284,13 @@ class PreDpcWorkflowTest extends TestCase
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))
             ->assertOk()
             ->assertSee(__('predpc.show.delete_draft'));
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))
             ->assertOk()
             ->assertDontSee(__('predpc.show.delete_draft'));
     }
@@ -432,7 +436,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
 
         // A PDF without a title: refused.
-        $this->actingAs($this->ao)->put(route('pre-dpc.update', $proposal), $this->payload([
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload([
             'rules_document' => UploadedFile::fake()->create('bharti-niyam.pdf', 30, 'application/pdf'),
         ]))->assertSessionHasErrors('rules_document_title');
         $this->assertNull($proposal->fresh()->rules_document_path);
@@ -467,7 +471,7 @@ class PreDpcWorkflowTest extends TestCase
         $blockers = app(PreDpcProposalService::class)->submitBlockers($proposal->fresh());
         $this->assertContains(__('predpc.seniority.missing_to', ['post' => $this->toPost->name]), $blockers);
         $this->assertContains(__('predpc.seniority.missing_from', ['post' => $fromPost->name]), $blockers);
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))->assertOk()
             ->assertSee('id="seniority-lists"', false)
             ->assertSee('data-seniority-row="to-'.$this->toPost->id.'"', false)
             ->assertSee('data-seniority-row="from-'.$fromPost->id.'"', false);
@@ -512,7 +516,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
         $fromPost = $proposal->promotionSources()->sole()->promotionFromPost;
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk()
             ->assertSee('name="seniority_to"', false)->assertSee('name="promotion_sources[0][seniority_list]"', false);
 
         $payload = $this->payload();
@@ -543,7 +547,7 @@ class PreDpcWorkflowTest extends TestCase
         Storage::fake((string) config('dpc.documents.disk', 'local'));
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->put(route('pre-dpc.update', $proposal), $this->payload([
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload([
             'rules_document' => UploadedFile::fake()->create('bharti-niyam.pdf', 30, 'application/pdf'),
             'rules_document_title' => 'Bharti Niyam',
         ]))->assertSessionHasNoErrors();
@@ -570,7 +574,7 @@ class PreDpcWorkflowTest extends TestCase
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))
             ->assertOk()
             ->assertSee(__('predpc.show.class_of_promotion_post'))
             ->assertSee(__('predpc.show.pay_scale_of_promotion_post'))
@@ -593,7 +597,7 @@ class PreDpcWorkflowTest extends TestCase
     public function test_the_qualification_field_is_a_searchable_checkbox_multiselect(): void
     {
         $opened = $this->openPreDpc($this->ao, 2026, $this->toPost->id);
-        $response = $this->actingAs($this->ao)->get(route('pre-dpc.edit', $opened))->assertOk();
+        $response = $this->actingAs($this->da)->get(route('pre-dpc.edit', $opened))->assertOk();
 
         $response->assertSee('data-multiselect', false);
         $response->assertSee('name="promotion_sources[__INDEX__][qualification_ids][]"', false);
@@ -609,7 +613,7 @@ class PreDpcWorkflowTest extends TestCase
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))
             ->assertOk()
             ->assertSee(__('predpc.form.to_post_attributes', [
                 'scale' => 'Level-12 (₹56,100)',
@@ -617,7 +621,7 @@ class PreDpcWorkflowTest extends TestCase
             ]));
     }
 
-    public function test_ao_can_create_and_submit_a_draft(): void
+    public function test_the_department_admin_creates_and_sends_a_draft(): void
     {
         $proposal = $this->draft();
 
@@ -631,7 +635,7 @@ class PreDpcWorkflowTest extends TestCase
             $proposal->promotionSources->pluck('promotion_from_post_id')->all(),
         );
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])
             ->assertRedirect(route('pre-dpc.show', $proposal));
 
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
@@ -679,12 +683,12 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertNull($proposal->promotionSources->firstOrFail()->promotion_duration_years, 'A posted 99 is ignored too.');
     }
 
-    public function test_ah_approval_signs_activates_and_projects_the_recruitment_rule(): void
+    public function test_the_aos_accept_signs_activates_and_projects_the_recruitment_rule(): void
     {
         $proposal = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))
             ->assertRedirect(route('pre-dpc.show', $proposal));
 
         $proposal->refresh();
@@ -703,10 +707,10 @@ class PreDpcWorkflowTest extends TestCase
     }
 
     /**
-     * An order stating experience in months projects months. The projection used to
-     * send a key the rule service never read, so 18 months became 18 years.
+     * Minimum experience is always in years (business decision, 2026-12-08): the form
+     * has no unit, and a unit sent anyway — "months" — is not read.
      */
-    public function test_experience_in_months_reaches_the_rule_in_months(): void
+    public function test_minimum_experience_is_always_in_years(): void
     {
         $proposal = $this->draft(['promotion_sources' => [[
             'promotion_from_post_id' => $this->fromPost->id,
@@ -715,12 +719,12 @@ class PreDpcWorkflowTest extends TestCase
             'experience_unit' => 'months',
             'qualification_ids' => $this->qualificationIds(),
         ]]]);
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
 
-        $feeder = RecruitmentRule::query()->where('post_id', $this->toPost->id)->sole()->promotionSources()->sole();
-        $this->assertSame(18, $feeder->min_experience_years);
-        $this->assertSame('months', $feeder->min_experience_unit->value);
+        $source = $proposal->promotionSources()->sole();
+        $this->assertSame(18, $source->min_experience_years);
+        $this->assertSame('years', $source->experience_unit->value);
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk()
+            ->assertDontSee('[experience_unit]', false);
     }
 
     public function test_the_administrator_has_no_recruitment_rule_screen(): void
@@ -759,14 +763,14 @@ class PreDpcWorkflowTest extends TestCase
                     'promotion_from_post_id' => $this->fromPost->id,
                     'promotion_percentage' => 60,
                     'min_experience_years' => 5,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
                 [
                     'promotion_from_post_id' => $second->id,
                     'promotion_percentage' => 40,
                     'min_experience_years' => 7,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],
@@ -784,8 +788,8 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertNull($sources[$this->fromPost->id]->promotion_duration_years);
         $this->assertNull($sources[$second->id]->promotion_duration_years);
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal));
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         // The Recruitment Rule projected on approval names both, with the shares the
         // order sanctioned. A rule naming one feeder would silently disqualify every
@@ -799,12 +803,12 @@ class PreDpcWorkflowTest extends TestCase
         );
     }
 
-    public function test_ah_can_return_a_submitted_proposal_with_remarks(): void
+    public function test_the_ao_sends_a_submitted_proposal_back_with_remarks(): void
     {
         $proposal = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Correct the GO number.'])
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Correct the GO number.'])
             ->assertRedirect(route('pre-dpc.show', $proposal));
 
         $proposal->refresh();
@@ -813,26 +817,26 @@ class PreDpcWorkflowTest extends TestCase
 
         // Returned is editable again, and the number does not change.
         $number = $proposal->pre_dpc_number;
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertOk();
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk();
         $this->assertSame($number, $proposal->fresh()->pre_dpc_number);
     }
 
     public function test_returning_without_remarks_is_refused(): void
     {
         $proposal = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
-        $this->actingAs($this->ah)->post(route('pre-dpc.return', $proposal), [])
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), [])
             ->assertSessionHasErrors('return_remarks');
 
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
     }
 
-    public function test_ao_can_cancel_a_draft(): void
+    public function test_the_department_admin_cancels_a_draft(): void
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.cancel', $proposal))
+        $this->actingAs($this->da)->post(route('pre-dpc.cancel', $proposal))
             ->assertRedirect(route('pre-dpc.show', $proposal));
 
         $this->assertSame(PreDpcStatus::Cancelled, $proposal->fresh()->status);
@@ -841,10 +845,10 @@ class PreDpcWorkflowTest extends TestCase
     public function test_amend_opens_a_new_version_of_the_same_exercise_with_its_own_number(): void
     {
         $approved = $this->draft();
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $approved), ['declaration' => '1']);
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $approved));
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $approved), ['declaration' => '1']);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $approved));
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.amend', $approved->refresh()))->assertRedirect();
+        $this->actingAs($this->da)->post(route('pre-dpc.amend', $approved->refresh()))->assertRedirect();
 
         $draft = PreDpcProposal::query()->latest('id')->firstOrFail();
 
@@ -868,18 +872,83 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertSame([], array_values(array_filter(app(PreDpcProposalService::class)->submitBlockers($draft->fresh()), fn (string $b): bool => str_contains($b, 'seniority'))));
     }
 
-    public function test_an_ah_cannot_author_and_an_ao_cannot_approve(): void
+    /**
+     * 2026-12-08: the Department Admin builds and sends the Pre-DPC; the AO only
+     * accepts it or sends it back; the AH no longer acts on a Pre-DPC at all.
+     */
+    public function test_only_the_department_admin_authors_and_only_the_ao_accepts_or_sends_back(): void
     {
         $proposal = $this->draft();
 
-        $this->actingAs($this->ah)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
-
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
+            $this->actingAs($officer)->put(route('pre-dpc.update', $proposal), $this->payload())->assertForbidden();
+        }
         $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
-        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))
-            ->assertRedirect(route('pre-dpc.show', $proposal))
-            ->assertSessionHasErrors('workflow');
+        $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status, 'The AO does not send.');
 
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+
+        foreach ([$this->da, $this->ah] as $officer) {
+            $this->actingAs($officer)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+            $this->actingAs($officer)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'No.'])->assertSessionHasErrors('workflow');
+        }
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
+            ->assertSee(__('predpc.workflow.accept'))->assertSee(__('predpc.workflow.send_back'));
+    }
+
+    /**
+     * A Pre-DPC the AO prepared and sent before 2026-12-08 is not accepted by the
+     * AO who made it: it goes back to the Department Admin, who builds it now.
+     */
+    public function test_a_pre_dpc_the_ao_prepared_before_can_only_be_sent_back(): void
+    {
+        $proposal = $this->draft();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $proposal->forceFill(['prepared_by' => $this->ao->id])->save();
+
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
+            ->assertDontSee(__('predpc.workflow.accept'))->assertSee(__('predpc.workflow.send_back'));
+
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'The Department Admin prepares it now.'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk();
+    }
+
+    /**
+     * How many CRs this DPC takes, and their qualifying total, are asked beside the
+     * minimum experience (2026-12-08), once per feeder, and both are required.
+     */
+    public function test_the_cr_count_and_qualifying_total_are_asked_for_each_feeder_and_are_required(): void
+    {
+        $proposal = $this->draft();
+        $this->assertSame([5, 25], [$proposal->promotionSources()->sole()->cr_years, $proposal->promotionSources()->sole()->qualifying_total]);
+
+        $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk()
+            ->assertSee(__('predpc.form.cr_years'))->assertSee('name="promotion_sources[0][cr_years]"', false)
+            ->assertSee(__('predpc.form.qualifying_total'))->assertSee('name="promotion_sources[0][qualifying_total]"', false);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))->assertOk()
+            ->assertSee(__('predpc.form.cr_years'))->assertSee(__('predpc.form.qualifying_total'));
+
+        foreach (['cr_years' => ['', '0', '11', 'x'], 'qualifying_total' => ['', '0', '1001', 'x']] as $field => $bad) {
+            foreach ($bad as $value) {
+                $payload = $this->payload();
+                $payload['promotion_sources'][0][$field] = $value;
+                $this->put(route('pre-dpc.update', $proposal), $payload)->assertSessionHasErrors('promotion_sources.0.'.$field);
+            }
+        }
+
+        $payload = $this->payload();
+        $payload['promotion_sources'][0]['cr_years'] = '3';
+        $payload['promotion_sources'][0]['qualifying_total'] = '18';
+        $this->put(route('pre-dpc.update', $proposal), $payload)->assertSessionHasNoErrors();
+        $this->assertSame([3, 18], [$proposal->promotionSources()->sole()->cr_years, $proposal->promotionSources()->sole()->qualifying_total]);
     }
 
     public function test_another_departments_officer_cannot_see_the_proposal(): void
@@ -896,7 +965,7 @@ class PreDpcWorkflowTest extends TestCase
     {
         $proposal = $this->draft(['government_order_number' => null, 'effective_from' => null]);
 
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])
             ->assertSessionHasErrors('workflow');
 
         $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
@@ -911,7 +980,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
 
         foreach (['', '   '] as $blank) {
-            $this->actingAs($this->ao)->put(route('pre-dpc.update', $proposal), $this->payload(['government_order_number' => $blank]))
+            $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload(['government_order_number' => $blank]))
                 ->assertSessionHasErrors('government_order_number');
         }
 

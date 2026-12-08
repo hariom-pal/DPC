@@ -1,4 +1,4 @@
-{{-- One rule, as it reads: counts, marks, and the year-wise table for a DPC of $dpcYear. --}}
+{{-- One rule, as it reads: counts, marks, and its one line (or, for a rule recorded before, the year-wise table for a DPC of $dpcYear). --}}
 <dl class="row small mb-2">
     {{-- The band of minimum experience, and "appointed in this year" (2026-11-18). --}}
     <dt class="col-sm-5">{{ __('admin.promotion_rules.max_experience_years') }}</dt>
@@ -8,9 +8,9 @@
         <dd class="col-sm-7" data-appointed-fit>{{ __('admin.promotion_rules.appointed_fit') }}</dd>
     @endif
     <dt class="col-sm-5">{{ __('admin.promotion_rules.counts') }}</dt>
-    <dd class="col-sm-7">{{ __('admin.promotion_rules.counts_value', ['cr' => $rule->cr_years, 'loyalty' => $rule->loyalty_years, 'property' => $rule->property_years]) }}</dd>
+    <dd class="col-sm-7" data-counts>{{ $rule->isOneLine() ? __('admin.promotion_rules.counts_per_dpc') : __('admin.promotion_rules.counts_value', ['cr' => $rule->cr_years, 'loyalty' => $rule->loyalty_years, 'property' => $rule->property_years]) }}</dd>
     <dt class="col-sm-5">{{ __('admin.promotion_rules.qualifying_total') }}</dt>
-    <dd class="col-sm-7" data-qualifying-total>{{ $rule->qualifying_total ?? '—' }} <span class="text-muted">({{ __('admin.promotion_rules.qualifying_average') }}: {{ rtrim(rtrim((string) $rule->qualifying_average, '0'), '.') }})</span></dd>
+    <dd class="col-sm-7" data-qualifying-total>{{ $rule->qualifying_total ?? __('admin.promotion_rules.counts_per_dpc') }}@if ($rule->qualifying_average !== null) <span class="text-muted">({{ __('admin.promotion_rules.qualifying_average') }}: {{ rtrim(rtrim((string) $rule->qualifying_average, '0'), '.') }})</span>@endif</dd>
     <dt class="col-sm-5">{{ __('admin.promotion_rules.super_seat_grade') }}</dt>
     <dd class="col-sm-7">{{ $rule->super_seat_grade ?? __('admin.promotion_rules.none') }}</dd>
     <dt class="col-sm-5">{{ __('admin.promotion_rules.tribal_bonus') }}</dt>
@@ -32,7 +32,23 @@
             <th class="text-center">{{ __('admin.promotion_rules.property_mandatory') }}</th>
         </tr></thead>
         <tbody>
-            @foreach ($rule->years as $row)
+            {{-- A rule of one line (2026-12-08): the same line for every CR year. --}}
+            @if ($rule->isOneLine())
+                <tr data-one-line>
+                    <td>{{ __('admin.promotion_rules.every_cr_year') }}</td>
+                    <td class="text-center">{{ $rule->cr_min_marks ?? '—' }}</td>
+                    @foreach (['cr_mandatory', 'loyalty_mandatory', 'property_mandatory'] as $field)
+                        <td class="text-center">
+                            @if ($rule->{$field})
+                                <span class="badge text-bg-primary">{{ __('admin.promotion_rules.mandatory') }}</span>
+                            @else
+                                <span class="badge text-bg-light border">{{ __('admin.promotion_rules.may_be_missing') }}</span>
+                            @endif
+                        </td>
+                    @endforeach
+                </tr>
+            @endif
+            @foreach ($rule->isOneLine() ? [] : $rule->years as $row)
                 <tr>
                     <td>{{ __('admin.promotion_rules.year_label', ['n' => $row->years_before, 'year' => $dpcYear - $row->years_before]) }}</td>
                     <td class="text-center">{{ $row->cr_min_marks ?? '—' }}</td>

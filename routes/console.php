@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Console\Commands\CandidateVerificationDeadlinesCommand;
 use App\Console\Commands\DpcStageDeadlinesCommand;
-use App\Console\Commands\ProcessAssignmentRequestsCommand;
 use App\Console\Commands\ReturnExpiredAllotmentsCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -66,11 +65,3 @@ Schedule::command(CandidateVerificationDeadlinesCommand::class)
     ->withoutOverlapping()
     ->onOneServer()
     ->description('Close candidate verifications past their deadline and route each DPC on');
-
-// Transfers and additional charges take effect on their date, and additional
-// charges end on theirs (Phases 7–8, 2026-10-27). Idempotent.
-Schedule::command(ProcessAssignmentRequestsCommand::class)
-    ->dailyAt('00:05')
-    ->withoutOverlapping()
-    ->onOneServer()
-    ->description('Apply approved transfers and additional charges, end expired additional charges');

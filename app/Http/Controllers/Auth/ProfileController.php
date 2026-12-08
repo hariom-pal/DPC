@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Auth;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
-use App\Domain\UserManagement\Services\OfficerPool;
+use App\Domain\Department\Models\Department;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
@@ -14,9 +15,9 @@ use Illuminate\Http\Request;
 
 /**
  * The AO's and AH's profile, shown at every sign-in (2026-10-28): their details,
- * read only, and a declaration that they are correct. Since 2026-10-29 the
- * department is read only too: a transfer is the Department Admin's release and
- * the new department's choice ({@see OfficerPool}).
+ * read only, and a declaration that they are correct. Since 2026-12-08 an officer
+ * belongs to no department: the departments shown are those the officer is
+ * allotted in now.
  */
 class ProfileController extends Controller
 {
@@ -35,7 +36,12 @@ class ProfileController extends Controller
         $user = $this->officer($request);
 
         return view('auth.profile', [
-            'user' => $user->loadMissing(['designation', 'activeAssignment.department']),
+            'user' => $user->loadMissing('designation'),
+            'departments' => Department::query()
+                ->whereKey(app(ProposalAllotmentService::class)->departmentIdsOf($user))
+                ->orderBy('name')
+                ->pluck('name')
+                ->all(),
         ]);
     }
 

@@ -6,7 +6,7 @@
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h1 class="h4 mb-0">{{ __('admin.department_posts.index.department_posts') }}</h1>
         @if ($canWrite)
-            <a href="{{ route($routePrefix.'.create') }}" class="btn btn-success btn-sm">{{ $needsApproval ? __('admin.department_posts.changes.request_new') : __('admin.department_posts.index.new_department_post') }}</a>
+            <a href="{{ route($routePrefix.'.create', $departmentFilter !== null ? ['department_id' => $departmentFilter] : []) }}" class="btn btn-success btn-sm">{{ $needsApproval ? __('admin.department_posts.changes.request_new') : __('admin.department_posts.index.new_department_post') }}</a>
         @endif
     </div>
     @unless ($canWrite)

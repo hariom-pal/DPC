@@ -39,6 +39,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Testing\TestResponse;
@@ -213,13 +214,11 @@ class FreshInstallToPromotionOrderTest extends TestCase
         });
 
         $this->step('1.5 Promotion CR rule II -> I 2026', function () use ($admin): void {
-            $years = [];
-            foreach (range(1, 5) as $before) {
-                $years[$before] = ['cr_min_marks' => 5, 'cr_mandatory' => '1', 'loyalty_mandatory' => '0', 'property_mandatory' => '1'];
-            }
+            // One line for every CR year; the Pre-DPC states how many (2026-12-08).
             $this->ok($this->actingAs($admin)->post(route('admin.service-classes.promotion-rules.store', ClassMaster::query()->where('code', 'I')->value('id')), [
-                'from_class' => 'II', 'effective_from_year' => 2026, 'cr_years' => 5, 'loyalty_years' => 0, 'property_years' => 5,
-                'years' => $years, 'qualifying_total' => 25, 'super_seat_grade' => 9, 'tribal_bonus' => 0, 'tribal_bonus_skips_extremes' => '1',
+                'from_class' => 'II', 'effective_from_year' => 2026,
+                'cr_min_marks' => 5, 'cr_mandatory' => '1', 'loyalty_mandatory' => '0', 'property_mandatory' => '1',
+                'qualifying_total' => 25, 'super_seat_grade' => 9, 'tribal_bonus' => 0, 'tribal_bonus_skips_extremes' => '1',
             ]));
         });
 
@@ -264,33 +263,42 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->passSignInChallenge()->assertRedirect(route('dashboard'));
             auth()->logout();
 
-            // The department's officers, created by the CGPSC Administrator. No
-            // DigiLocker for an AO/AH.
+            // The officers who will be the AO and AH, created by the Department Admin
+            // with personal details only — no role and no department (2026-12-08);
+            // the CGPSC Administrator can no longer give an AO/AH role. No DigiLocker
+            // for an AO/AH.
+            // The invitation's OTP and identity steps above used up the minute's
+            // anonymous otp-verify attempts from this address; a real Department
+            // Admin adds officers minutes later.
+            RateLimiter::clear(md5('otp-verify'.'otp-verify|anonymous|127.0.0.1'));
             $officers = [];
-            foreach ([['ah.phe@cg.gov.in', 'Shri P. K. Head', '9000000302', 'Secretary', Role::AdministrativeHead, 'ah'], ['ao.phe@cg.gov.in', 'Shri S. K. Officer', '9000000303', 'Deputy Secretary', Role::AuthorizedOfficer, 'ao']] as [$email, $name, $mobile, $des, $role, $key]) {
-                $page = $this->actingAs($admin)->post(route('admin.users.store'), [
-                    'name' => $name, 'designation_id' => $designation($des), 'role' => $role->value, 'department_id' => $department->id,
-                    'email' => $email, 'mobile' => $mobile,
-                ]);
-                $officers[$key] = $this->shownPassword($page);
+            foreach ([['ah.phe@cg.gov.in', 'Shri P. K. Head', '9000000302', 'Secretary', '3021', 'ah'], ['ao.phe@cg.gov.in', 'Shri S. K. Officer', '9000000303', 'Deputy Secretary', '3031', 'ao']] as [$email, $name, $mobile, $des, $code, $key]) {
+                $this->actingAs($deptAdmin->fresh())->postJson(route('department.officers.otp'), ['email' => $email, 'mobile' => $mobile])->assertOk();
+                $added = $this->postJson(route('department.officers.store'), [
+                    'employee_number' => $code, 'name' => $name, 'gender' => 'M', 'date_of_birth' => '1975-04-01',
+                    'designation_id' => (string) $designation($des), 'email' => $email, 'mobile' => $mobile,
+                    'email_code' => '123456', 'mobile_code' => '123456',
+                ])->assertOk();
+                $officers[$key] = (string) $added->json('password');
+                $this->assertNotSame('', $officers[$key]);
             }
             $ao = User::query()->where('email', 'ao.phe@cg.gov.in')->sole();
             $ah = User::query()->where('email', 'ah.phe@cg.gov.in')->sole();
             $aoReady = $this->firstLogin('ao.phe@cg.gov.in', $officers['ao']);
             $ahReady = $this->firstLogin('ah.phe@cg.gov.in', $officers['ah']);
 
-            // The AO requests the posts and the Department Admin approves them
-            // (2026-11-03), before the Pre-DPC.
+            // The Department Admin maps the posts before the Pre-DPC. An AO allotted
+            // nowhere yet has no department's screens (2026-12-08), so the mapping is
+            // the Department Admin's own, with no approval step.
+            $this->actingAs($aoReady)->get(route('post-mapping.index'))->assertForbidden();
             foreach ([['Assistant Engineer', 'II', 'L12', 5], ['Executive Engineer', 'I', 'L13', null]] as [$name, $class, $scale, $duration]) {
-                $this->ok($this->actingAs($aoReady)->post(route('post-mapping.store'), [
+                $this->ok($this->actingAs($deptAdmin->fresh())->post(route('department.posts.store'), [
                     'department_id' => $department->id, 'designation_id' => Designation::query()->where('name', $name)->value('id'),
                     'class_level' => $class, 'pay_scale_id' => PayScale::query()->where('code', $scale)->value('id'),
                     'promotion_duration_years' => $duration, 'retirement_age' => 62, 'status' => 'active', 'effective_from' => '2026-01-01',
                 ]));
             }
-            foreach (DepartmentPostChange::query()->pending()->orderBy('id')->get() as $change) {
-                $this->ok($this->actingAs($deptAdmin->fresh())->post(route('department.posts.changes.approve', $change)));
-            }
+            $this->assertSame(0, DepartmentPostChange::query()->pending()->count());
             $from = DepartmentPost::query()->where('department_id', $department->id)->where('name', 'Assistant Engineer')->sole();
             $to = DepartmentPost::query()->where('department_id', $department->id)->where('name', 'Executive Engineer')->sole();
             // The Department Admin opens the Pre-DPC, fills all of it in, and
@@ -304,7 +312,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 'declaration' => '1',
                 'dpc_year' => 2026, 'promotion_to_post_id' => $to->id,
                 'promotion_sources' => [['promotion_from_post_id' => $from->id, 'promotion_percentage' => 100, 'min_experience_years' => 5,
-                    'experience_unit' => 'years', 'qualification_ids' => [Qualification::query()->where('name_en', 'B.E.')->value('id')]]],
+                    'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => [Qualification::query()->where('name_en', 'B.E.')->value('id')]]],
                 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
                 'government_order_number' => 'F-1/2026/PHE/RR', 'effective_from' => '2026-01-01',
             ]));
@@ -319,7 +327,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 'dpc_year' => 2026, 'promotion_to_post_id' => $to->id,
                 'seniority_to' => UploadedFile::fake()->create('seniority-to-post.pdf', 40, 'application/pdf'),
                 'promotion_sources' => [['promotion_from_post_id' => $from->id, 'promotion_percentage' => 100, 'min_experience_years' => 5,
-                    'experience_unit' => 'years', 'qualification_ids' => [Qualification::query()->where('name_en', 'B.E.')->value('id')],
+                    'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => [Qualification::query()->where('name_en', 'B.E.')->value('id')],
                     'seniority_list' => UploadedFile::fake()->create('seniority-from-post.pdf', 40, 'application/pdf')]],
                 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
                 'government_order_number' => 'F-1/2026/PHE/RR', 'effective_from' => '2026-01-01',
@@ -331,13 +339,16 @@ class FreshInstallToPromotionOrderTest extends TestCase
             return [$aoReady, $ahReady, $deptAdmin, $preDpc, $from, $to];
         });
 
-        $this->step('3 Vacancy Management prepared with the Pre-DPC: 8 sanctioned, 5 + 1 working, total 3', function () use ($ao, $department, $to, $preDpc): void {
+        $this->step('3 Vacancy Management prepared with the Pre-DPC by the Department Admin: 8 sanctioned, 5 + 1 working, total 3', function () use ($ao, $deptAdmin, $department, $to, $preDpc): void {
+            // The AO reads it; the Department Admin keeps it (2026-12-08).
+            $this->actingAs($ao)->post(route('vacancy-records.open', [$department, 2026, $to]))->assertForbidden();
+            $keeper = $deptAdmin->fresh();
             // The button on the Pre-DPC opens the record for its post and year, while it is a draft.
-            $this->ok($this->actingAs($ao)->post(route('vacancy-management.pre-dpc', $preDpc)));
+            $this->ok($this->actingAs($keeper)->post(route('vacancy-management.pre-dpc', $preDpc)));
             $params = [$department, 2026, $to];
 
             // Step 1: both figures and the one sanctioning order.
-            $this->ok($this->actingAs($ao)->post(route('vacancy-records.strength', $params), [
+            $this->ok($this->actingAs($keeper)->post(route('vacancy-records.strength', $params), [
                 // Our 5 working officers, one of them away on deputation (B2), and the
                 // one here on deputation (B1): all 6 are the working strength (2026-11-04).
                 'sanctioned_total' => 8, 'working_total' => 6,
@@ -347,21 +358,24 @@ class FreshInstallToPromotionOrderTest extends TestCase
             // Step 2: B1 — an officer of another department here on deputation ending
             // in 2026 (among the 6 working); B2 — one of ours away since March 2026, under a
             // year by 31 December, so not counted; C — none.
-            $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), [
+            $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), [
                 'kind' => 'deputation_in', 'officer_name' => 'Shri D. Deputationist', 'employee_number' => '506', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0',
             ]));
-            $this->ok($this->actingAs($ao)->post(route('vacancy-records.entries.store', $params), [
+            $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), [
                 'kind' => 'deputation', 'officer_name' => 'Smt. E. Away', 'employee_number' => '505', 'deputation_from' => '2026-03-01', 'promotion_made' => '0',
             ]));
 
-            $this->assertSame('draft', VacancyPosition::query()->sole()->status->value, 'Prepared, not finalized: it goes to the AH with the Pre-DPC (2026-11-19).');
+            $this->assertSame('draft', VacancyPosition::query()->sole()->status->value, 'Prepared, not finalized: it goes to the AO with the Pre-DPC (2026-11-19; the AH until 2026-12-08).');
         });
 
-        $preDpc = $this->step('4 AO submits the Pre-DPC and its Vacancy record with one eSign, AH approves both with one eSign; Recruitment Rule created', function () use ($ao, $ah, $preDpc, $to): PreDpcProposal {
-            $this->actingAs($ao)->get(route('pre-dpc.edit', $preDpc))->assertOk();
-            $this->ok($this->actingAs($ao)->post(route('pre-dpc.submit', $preDpc), ['declaration' => '1']));
+        $preDpc = $this->step('4 Department Admin sends the Pre-DPC and its Vacancy record with one eSign, the AO accepts both with one eSign; Recruitment Rule created', function () use ($ao, $ah, $deptAdmin, $preDpc, $to): PreDpcProposal {
+            $this->actingAs($ao)->get(route('pre-dpc.edit', $preDpc))->assertForbidden();
+            $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk();
+            $this->ok($this->actingAs($deptAdmin->fresh())->post(route('pre-dpc.submit', $preDpc), ['declaration' => '1']));
             $this->assertSame('pending_approval', VacancyPosition::query()->sole()->status->value);
-            $this->ok($this->actingAs($ah)->post(route('pre-dpc.approve', $preDpc)));
+            // The AH no longer approves a Pre-DPC (2026-12-08); the AO accepts it.
+            $this->actingAs($ah)->post(route('pre-dpc.approve', $preDpc))->assertSessionHasErrors('workflow');
+            $this->ok($this->actingAs($ao)->post(route('pre-dpc.approve', $preDpc)));
             $this->assertSame('approved', $preDpc->fresh()->status->value);
             $this->assertSame(100.0, (float) RecruitmentRule::query()->where('post_id', $to->id)->sole()->promotion_recruitment_pct);
 

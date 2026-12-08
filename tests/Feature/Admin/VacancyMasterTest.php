@@ -51,7 +51,11 @@ class VacancyMasterTest extends TestCase
 
     private User $admin;
 
+    /** Reads the records (2026-12-08); the Department Admin keeps them. */
     private User $ao;
+
+    /** The Department Admin, who keeps the department's vacancy records (2026-12-08). */
+    private User $da;
 
     private User $ah;
 
@@ -71,6 +75,7 @@ class VacancyMasterTest extends TestCase
 
         $this->department = Department::query()->create(['code' => 'SE', 'name' => 'School Education', 'status' => 'active']);
         $this->ao = User::factory()->assignedTo($this->department->id, Role::AuthorizedOfficer)->create();
+        $this->da = User::factory()->assignedTo($this->department->id, Role::DepartmentAdmin)->create();
         $this->ah = User::factory()->assignedTo($this->department->id, Role::AdministrativeHead)->create();
 
         $this->principal = $this->makePost($this->department, 'Principal', 100);
@@ -143,7 +148,7 @@ class VacancyMasterTest extends TestCase
      */
     private function openDraft(?int $sanctioned = 100): VacancyPosition
     {
-        $this->actingAs($this->ao)->post($this->url('open'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('open'))->assertSessionHasNoErrors();
 
         if ($sanctioned !== null) {
             $this->saveSanctioned(['sanctioned_total' => (string) $sanctioned])->assertSessionHasNoErrors();
@@ -157,7 +162,7 @@ class VacancyMasterTest extends TestCase
      */
     private function saveSanctioned(array $overrides = []): TestResponse
     {
-        return $this->actingAs($this->ao)->post($this->url('sanctioned-strength'), array_replace([
+        return $this->actingAs($this->da)->post($this->url('sanctioned-strength'), array_replace([
             'sanctioned_total' => '100',
             'order_number' => 'SE/SANC/2026/01',
             'order_date' => '2026-01-02',
@@ -172,7 +177,7 @@ class VacancyMasterTest extends TestCase
      */
     private function saveWorking(array $overrides = []): TestResponse
     {
-        return $this->actingAs($this->ao)->post($this->url('working-strength'), array_replace([
+        return $this->actingAs($this->da)->post($this->url('working-strength'), array_replace([
             'working_total' => '75',
             'order_number' => 'SE/EST/2026/01',
             'order_date' => '2026-01-05',
@@ -206,7 +211,7 @@ class VacancyMasterTest extends TestCase
             $data['deputation_only_post'] ??= '0';
         }
 
-        return $this->actingAs($this->ao)->post($this->url('entries.store'), $data);
+        return $this->actingAs($this->da)->post($this->url('entries.store'), $data);
     }
 
     /**
@@ -225,7 +230,7 @@ class VacancyMasterTest extends TestCase
             $errors->getBags(),
         );
 
-        return $this->actingAs($this->ao)->withSession([
+        return $this->actingAs($this->da)->withSession([
             'errors' => $stored,
             '_old_input' => session('_old_input', []),
         ])->get($url);
@@ -263,18 +268,18 @@ class VacancyMasterTest extends TestCase
         }
 
         // The department's own officer reaches them.
-        $this->actingAs($this->ao)->get(route('vacancy-records.index', [$this->department, 'year' => self::YEAR]))
+        $this->actingAs($this->da)->get(route('vacancy-records.index', [$this->department, 'year' => self::YEAR]))
             ->assertOk()
             ->assertSee('Principal')
             ->assertDontSee('Professor');
     }
 
     /**
-     * Since 2026-10-19 the department's Authorized Officer keeps and finalizes the
-     * records; the Administrative Head and the CGPSC Administrator read them; another
-     * department's officer does neither.
+     * Since 2026-12-08 the department's Department Admin keeps the records (the
+     * Authorized Officer from 2026-10-19); the Authorized Officer and the
+     * Administrative Head read them; another department's officer does neither.
      */
-    public function test_only_the_departments_authorized_officer_may_open_or_write(): void
+    public function test_only_the_departments_department_admin_may_open_or_write(): void
     {
         $other = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education', 'status' => 'active']);
         $outsider = User::factory()->assignedTo($other->id, Role::AuthorizedOfficer)->create();
@@ -283,6 +288,7 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($outsider)->get($this->url('show'))->assertForbidden();
         $this->actingAs($outsider)->post($this->url('open'))->assertForbidden();
         $this->actingAs($this->ah)->post($this->url('open'))->assertForbidden();
+        $this->actingAs($this->ao)->post($this->url('open'))->assertForbidden();
         $this->actingAs($this->admin)->post($this->url('open'))->assertForbidden();
         $this->actingAs($outsider)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertForbidden();
 
@@ -290,7 +296,7 @@ class VacancyMasterTest extends TestCase
 
         $this->openDraft();
 
-        foreach ([$this->ah, $outsider] as $user) {
+        foreach ([$this->ah, $this->ao, $outsider] as $user) {
             $this->actingAs($user)->post($this->url('working-strength'), ['working_total' => '75'])->assertForbidden();
             $this->actingAs($user)->post($this->url('entries.store'), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'X', 'employee_number' => '1001', 'effective_date' => '2026-05-01'])->assertForbidden();
             $this->actingAs($user)->post($this->url('finalize'))->assertForbidden();
@@ -299,13 +305,15 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->admin)->post($this->url('finalize'))->assertForbidden();
         $this->assertNull(VacancyPosition::query()->sole()->working_strength_id);
 
-        // Reading: the Administrative Head only — without forms. Not the Administrator.
-        $this->actingAs($this->ah)->get($this->url('show', ['section' => 'sanctioned']))
-            ->assertOk()
-            ->assertSee('id="vacancy-read-only"', false)
-            ->assertDontSee('name="sanctioned_total"', false);
+        // Reading: the Authorized Officer and the Administrative Head — without forms. Not the Administrator.
+        foreach ([$this->ao, $this->ah] as $user) {
+            $this->actingAs($user)->get($this->url('show', ['section' => 'sanctioned']))
+                ->assertOk()
+                ->assertSee('id="vacancy-read-only"', false)
+                ->assertDontSee('name="sanctioned_total"', false);
+        }
         $this->actingAs($this->admin)->get($this->url('show'))->assertForbidden();
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'sanctioned']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))
             ->assertOk()
             ->assertSee('name="sanctioned_total"', false);
     }
@@ -315,8 +323,8 @@ class VacancyMasterTest extends TestCase
         $other = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education', 'status' => 'active']);
         $professor = $this->makePost($other, 'Professor', 40);
 
-        $this->actingAs($this->ao)->get($this->url('show', post: $professor))->assertNotFound();
-        $this->actingAs($this->ao)->post($this->url('open', post: $professor))->assertNotFound();
+        $this->actingAs($this->da)->get($this->url('show', post: $professor))->assertNotFound();
+        $this->actingAs($this->da)->post($this->url('open', post: $professor))->assertNotFound();
     }
 
     public function test_vacancy_years_are_isolated(): void
@@ -327,7 +335,7 @@ class VacancyMasterTest extends TestCase
         $rows = app(VacancyMasterService::class)->postsFor($this->department, 2025);
         $this->assertNull(collect($rows)->firstWhere('name', 'Principal')['position']);
 
-        $this->actingAs($this->ao)->get(route('vacancy-records.index', [$this->department, 'year' => 2025]))
+        $this->actingAs($this->da)->get(route('vacancy-records.index', [$this->department, 'year' => 2025]))
             ->assertOk()
             ->assertSee(__('vacancymaster.list_status.not_started'));
     }
@@ -340,17 +348,20 @@ class VacancyMasterTest extends TestCase
      */
     public function test_a_record_opens_only_from_an_approved_pre_dpc_of_the_post_and_year(): void
     {
-        $this->actingAs($this->ao)->post($this->url('open', post: $this->feeder))->assertSessionHasErrors('workflow');
+        $this->actingAs($this->da)->post($this->url('open', post: $this->feeder))->assertSessionHasErrors('workflow');
         $this->assertSame(0, VacancyPosition::query()->count());
 
         // The button on the approved Pre-DPC, and on the listing.
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $this->preDpc))
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))
             ->assertOk()
             ->assertSee('id="pre-dpc-vacancy"', false)
             ->assertSee(__('vacancymaster.pm.proceed', ['post' => 'Principal']));
+        // The AO reads it from the list; the Department Admin works it from the Pre-DPC's own tab (2026-12-08).
         $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()->assertSee('data-pre-dpc-vacancy', false);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()
+            ->assertSee('id="pre-dpc-tabs"', false)->assertSee(__('predpc.tabs.vacancy'));
 
-        $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))
+        $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))
             ->assertRedirect($this->url('show', ['section' => 'sanctioned']));
 
         $position = VacancyPosition::query()->sole();
@@ -359,13 +370,14 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(self::YEAR, $position->vacancy_year);
 
         // Again: the same record, not a second one.
-        $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
+        $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
         $this->assertSame(1, VacancyPosition::query()->count());
 
-        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('id="vacancy-pre-dpc"', false)->assertSee($this->preDpc->pre_dpc_number);
+        $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('id="vacancy-pre-dpc"', false)->assertSee($this->preDpc->pre_dpc_number);
 
-        // The Administrative Head reads it; the button does not open one for them.
+        // The Authorized Officer and the Administrative Head read it; the button does not open one for them.
         $this->actingAs($this->ah)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
+        $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
         $this->assertSame(1, VacancyPosition::query()->count());
     }
 
@@ -378,8 +390,8 @@ class VacancyMasterTest extends TestCase
     {
         $this->preDpc->forceFill(['status' => 'submitted', 'active_flag' => null])->save();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertSee('id="pre-dpc-vacancy"', false);
-        $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertSee('id="pre-dpc-vacancy"', false);
+        $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
         $position = VacancyPosition::query()->sole();
         $this->assertSame($this->preDpc->id, $position->pre_dpc_proposal_id);
         $this->assertContains('pre_dpc_not_approved', array_column(app(VacancyMasterService::class)->breakdown($position)['issues'], 'key'));
@@ -388,8 +400,8 @@ class VacancyMasterTest extends TestCase
         $this->assertNotContains('pre_dpc_not_approved', array_column(app(VacancyMasterService::class)->breakdown($position->fresh())['issues'], 'key'));
 
         $this->preDpc->forceFill(['status' => 'cancelled', 'active_flag' => null])->save();
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
-        $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertForbidden();
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
+        $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertForbidden();
     }
 
     // ------------------------------------------- step 1: sanctioned strength
@@ -422,7 +434,7 @@ class VacancyMasterTest extends TestCase
         $this->approvedPreDpc($this->principal, self::YEAR + 1);
 
         // 2027 starts with nothing, whatever 2026 or the mapping say.
-        $next = app(VacancyMasterService::class)->openDraft($this->department, $this->principal, self::YEAR + 1, $this->ao);
+        $next = app(VacancyMasterService::class)->openDraft($this->department, $this->principal, self::YEAR + 1, $this->da);
         $b = app(VacancyMasterService::class)->breakdown($next->fresh());
 
         $this->assertNull($b['sanctioned']);
@@ -440,7 +452,7 @@ class VacancyMasterTest extends TestCase
         $this->assertNull($b['total_vacancy']);
         $this->assertContains('sanctioned_not_entered', array_column($b['issues'], 'key'));
 
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasErrors('workflow');
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasErrors('workflow');
         $this->assertSame(VacancyPositionStatus::Draft, $position->fresh()->status);
     }
 
@@ -462,7 +474,7 @@ class VacancyMasterTest extends TestCase
 
     public function test_the_sanctioning_order_is_mandatory_and_downloadable(): void
     {
-        $this->actingAs($this->ao)->post($this->url('open'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('open'))->assertSessionHasNoErrors();
 
         $this->saveSanctioned(['document' => null])->assertSessionHasErrors('document');
         $this->saveSanctioned(['document' => UploadedFile::fake()->create('sanction.docx', 10)])->assertSessionHasErrors('document');
@@ -472,7 +484,7 @@ class VacancyMasterTest extends TestCase
         Storage::disk($record->disk)->assertExists($record->path);
         $this->assertSame(64, strlen($record->sha256));
 
-        $this->actingAs($this->ao)
+        $this->actingAs($this->da)
             ->get($this->url('sanctioned-strength.document', [$record]))
             ->assertOk();
     }
@@ -493,7 +505,7 @@ class VacancyMasterTest extends TestCase
         $first = $this->openDraft(100);
         $this->saveWorking()->assertSessionHasNoErrors();
         // The pop-up says the matter is now with the AH (MoM of 12 November 2026).
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors()
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors()
             ->assertSessionHas('next_step', __('ui.next_step.after.vacancy_finalized'));
 
         // The AH's Edit on the section opens the revision (2026-11-13).
@@ -512,7 +524,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft(null);
 
-        $screen = fn (string $section) => $this->actingAs($this->ao)->get($this->url('show', ['section' => $section]))->assertOk();
+        $screen = fn (string $section) => $this->actingAs($this->da)->get($this->url('show', ['section' => $section]))->assertOk();
 
         // Sanctioned and working strength on one screen, with one order (2026-10-31).
         $screen('sanctioned')->assertSee(__('vacancymaster.pm.strength_heading', ['year' => self::YEAR]))
@@ -548,7 +560,7 @@ class VacancyMasterTest extends TestCase
 
     private function saveStrength(array $data): TestResponse
     {
-        return $this->actingAs($this->ao)->from($this->url('show', ['section' => 'sanctioned']))->post($this->url('strength'), $data);
+        return $this->actingAs($this->da)->from($this->url('show', ['section' => 'sanctioned']))->post($this->url('strength'), $data);
     }
 
     private function position(): VacancyPosition
@@ -621,7 +633,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
             ->assertOk()
             ->assertSee('name="sanctioned_total"', false)
             ->assertSee('id="vacancy-save-first"', false)
@@ -630,7 +642,7 @@ class VacancyMasterTest extends TestCase
 
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
             ->assertOk()
             ->assertSee('name="officer_name"', false)
             ->assertDontSee('id="vacancy-save-first"', false);
@@ -646,7 +658,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
             ->assertOk()
             ->assertSeeInOrder(['name="employee_number"', 'name="officer_name"'], false)
             ->assertSee('data-employee-lookup', false)
@@ -659,13 +671,13 @@ class VacancyMasterTest extends TestCase
         $other = Department::query()->create(['code' => 'HE', 'name' => 'Higher Education', 'status' => 'active']);
         Employee::query()->create(['employee_number' => 'HE/1', 'name' => 'Someone Else', 'department_id' => $other->id, 'source' => Employee::SOURCE_WORKING_LIST]);
 
-        $this->actingAs($this->ao)->getJson(route('vacancy-management.employee', ['employee_number' => ' se/42 ']))
+        $this->actingAs($this->da)->getJson(route('vacancy-management.employee', ['employee_number' => ' se/42 ']))
             ->assertOk()->assertExactJson([
                 'found' => true, 'employee_number' => 'SE/42', 'name' => 'Shri R. Sharma', 'mobile' => '9876543210',
                 'date_of_birth' => '1975-04-01', 'qualification' => 'M.Sc.', 'date_of_joining_service' => null, 'date_of_retirement' => null,
             ]);
         $this->actingAs($this->ah)->getJson(route('vacancy-management.employee', ['employee_number' => 'SE/42']))->assertJson(['found' => true]);
-        $this->actingAs($this->ao)->getJson(route('vacancy-management.employee', ['employee_number' => 'HE/1']))->assertExactJson(['found' => false]);
+        $this->actingAs($this->da)->getJson(route('vacancy-management.employee', ['employee_number' => 'HE/1']))->assertExactJson(['found' => false]);
         $this->actingAs($this->admin)->getJson(route('vacancy-management.employee', ['employee_number' => 'SE/42']))->assertForbidden();
     }
 
@@ -677,11 +689,11 @@ class VacancyMasterTest extends TestCase
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf(),
         ])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => '1003', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
+        $this->actingAs($this->da)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'C. Patel', 'employee_number' => '1003', 'deputation_from' => '2025-03-01', 'promotion_made' => '0'])
             ->assertSessionHasNoErrors()
             ->assertRedirect($this->url('show', ['section' => 'vacancies', 'part' => 'b2']));
 
-        $html = $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies', 'part' => 'b2']))->assertOk()->getContent();
+        $html = $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies', 'part' => 'b2']))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/class="tab-pane show active" id="pane-b2"/', $html);
         $this->assertMatchesRegularExpression('/class="tab-pane" id="pane-b1"/', $html);
         $this->assertStringContainsString('aria-selected="true"', substr($html, (int) strpos($html, 'id="tab-b2"'), 400));
@@ -691,13 +703,13 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft(null);
 
-        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('name="sanctioned_total"', false);
+        $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('name="sanctioned_total"', false);
 
         $this->saveSanctioned()->assertRedirect($this->url('show', ['section' => 'working']));
-        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('name="working_total"', false);
+        $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('name="working_total"', false);
 
         $this->saveWorking()->assertRedirect($this->url('show', ['section' => 'vacancies']));
-        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('id="add-b1"', false)->assertSee('id="add-c"', false);
+        $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('id="add-b1"', false)->assertSee('id="add-c"', false);
 
         // A refused save stays on its own step.
         $this->saveWorking(['working_total' => '70', 'correction_reason' => ''])->assertRedirect($this->url('show', ['section' => 'working']));
@@ -735,7 +747,7 @@ class VacancyMasterTest extends TestCase
         $entry = VacancyPositionEntry::query()->latest('id')->firstOrFail();
         $here = $this->url('show', ['section' => 'vacancies']);
 
-        $this->actingAs($this->ao)->from($here)
+        $this->actingAs($this->da)->from($here)
             ->post($this->url('entries.withdraw', [$entry]), ['_entry' => (string) $entry->id, 'withdrawal_reason' => ''])
             ->assertRedirect($here)
             ->assertSessionHasErrors('withdrawal_reason', null, 'entry_'.$entry->id);
@@ -750,7 +762,7 @@ class VacancyMasterTest extends TestCase
 
         // A refused B2 row marks the B2 form only.
         // Without the date there is nothing yet to ask the declaration of (2026-11-05).
-        $this->actingAs($this->ao)->from($here)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'K. Verma', 'employee_number' => '10011'])
+        $this->actingAs($this->da)->from($here)->post($this->url('entries.store'), ['kind' => 'deputation', 'officer_name' => 'K. Verma', 'employee_number' => '10011'])
             ->assertSessionHasErrors('deputation_from')->assertSessionDoesntHaveErrors('promotion_made');
         $html = $this->revisit($here)->assertOk()->getContent();
         $b2 = substr($html, (int) strpos($html, 'id="add-b2"'), (int) strpos($html, 'id="vacancy-c"') - (int) strpos($html, 'id="add-b2"'));
@@ -783,7 +795,7 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(75, $working->working_total);
         $this->assertSame('SE/EST/2026/01', $working->order_number);
         Storage::disk($working->disk)->assertExists($working->path);
-        $this->actingAs($this->ao)->get($this->url('working-strength.document', [$working]))->assertOk();
+        $this->actingAs($this->da)->get($this->url('working-strength.document', [$working]))->assertOk();
 
         $this->assertSame(25, $this->breakdown()['clear_vacancy']);
 
@@ -881,18 +893,18 @@ class VacancyMasterTest extends TestCase
         $this->assertSame([], $b['issues']);
 
         // Each row says whether it counts, and why.
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
             ->assertOk()
             ->assertSee(__('vacancymaster.notes.deputation_in_continues', ['date' => '30-06-2028', 'year' => 2026]))
             ->assertSee(__('vacancymaster.notes.deputation_out_within_a_year', ['date' => '31-12-2026']))
             ->assertSee(__('vacancymaster.notes.deputation_out_promotion_made'));
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'summary']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'summary']))
             ->assertOk()
             ->assertSee('data-figure="total">7<', false)
             ->assertSee('data-figure="promotion">', false);
 
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
         $position = VacancyPosition::query()->sole();
         $this->assertSame(4, $position->promotion_vacancy);
         $this->assertSame(3, $position->direct_vacancy);
@@ -964,7 +976,7 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(1, VacancyPositionEntry::query()->count());
 
         $entry = VacancyPositionEntry::query()->sole();
-        $this->actingAs($this->ao)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Entered under the wrong section.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Entered under the wrong section.'])->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'C. Patel', 'employee_number' => '1009', 'effective_date' => '2026-06-30'])->assertSessionHasNoErrors();
     }
 
@@ -1041,7 +1053,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
             ->assertOk()
             ->assertSee('<option value="'.$higher->id.'"', false)
             ->assertDontSee('<option value="'.$lower->id.'"', false)
@@ -1099,7 +1111,7 @@ class VacancyMasterTest extends TestCase
             array_intersect_key($b['working'], array_flip(['total', 'own', 'deputation_in', 'deputation_out', 'anticipated'])));
         $this->assertSame([3, 6], [$b['clear_vacancy'], $b['total_vacancy']]);
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'summary']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'summary']))->assertOk()
             ->assertSee(__('vacancymaster.pm.working_total_calc', ['own' => 4, 'incoming' => 1, 'outgoing' => 1, 'anticipated' => 1]));
     }
 
@@ -1122,11 +1134,11 @@ class VacancyMasterTest extends TestCase
     {
         $position = $this->openDraft();
 
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasErrors('workflow');
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasErrors('workflow');
         $this->assertSame(VacancyPositionStatus::Draft, $position->fresh()->status);
 
         $this->saveWorking()->assertSessionHasNoErrors();
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
 
         $position->refresh();
         $this->assertSame(VacancyPositionStatus::Finalized, $position->status);
@@ -1148,7 +1160,7 @@ class VacancyMasterTest extends TestCase
     {
         $position = $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
 
         $this->principal->forceFill(['sanctioned_strength' => 120])->save();
         $this->preDpc->forceFill(['promotion_recruitment_pct' => '70.00'])->save();
@@ -1165,7 +1177,7 @@ class VacancyMasterTest extends TestCase
         $this->saveWorking()->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'A'])->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'B'])->assertSessionHasNoErrors();
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
 
         $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), [])->assertSessionHasErrors('revision_reason');
         $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
@@ -1180,9 +1192,9 @@ class VacancyMasterTest extends TestCase
         $this->assertSame($first->id, app(VacancyMasterService::class)->finalized($this->department->id, 'Principal', self::YEAR)->id);
 
         $entry = $second->entries()->where('officer_name', 'B')->sole();
-        $this->actingAs($this->ao)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Order cancelled.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Order cancelled.'])->assertSessionHasNoErrors();
         // A section revision is finalized by the AH's approval, not by the AO.
-        $this->actingAs($this->ao)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
         $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
 
         $this->assertSame(VacancyPositionStatus::Superseded, $first->fresh()->status);
@@ -1195,7 +1207,7 @@ class VacancyMasterTest extends TestCase
         $this->assertSame($second->id, app(VacancyMasterService::class)->finalized($this->department->id, 'Principal', self::YEAR)->id);
         $this->assertSame(VacancyPositionEntry::STATUS_WITHDRAWN, $entry->fresh()->status);
 
-        $this->actingAs($this->ao)->get($this->url('show'))
+        $this->actingAs($this->da)->get($this->url('show'))
             ->assertOk()
             ->assertSee('Retirement order corrected.');
     }
@@ -1215,13 +1227,13 @@ class VacancyMasterTest extends TestCase
 
         $issues = array_column($this->breakdown()['issues'], 'key');
         $this->assertContains('retirement_outside_year', $issues);
-        $this->actingAs($this->ao)->post($this->url('submit-revision'));
+        $this->actingAs($this->da)->post($this->url('submit-revision'));
         $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasErrors();
         $this->assertTrue($second->fresh()->isDraft());
 
         // Withdrawn with a reason, the revision goes through.
         $row = $second->entries()->where('officer_name', 'Retired Last Year End')->sole();
-        $this->actingAs($this->ao)->post($this->url('entries.withdraw', [$row]), ['withdrawal_reason' => 'Retired before 1 January: already in A.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('entries.withdraw', [$row]), ['withdrawal_reason' => 'Retired before 1 January: already in A.'])->assertSessionHasNoErrors();
         $this->assertNotContains('retirement_outside_year', array_column($this->breakdown()['issues'], 'key'));
 
         $this->assertSame($frozen, $first->fresh()->breakdown, 'The finalized record is untouched.');
@@ -1234,7 +1246,7 @@ class VacancyMasterTest extends TestCase
         $first = $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'A'])->assertSessionHasNoErrors();
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
 
         return $first->fresh();
     }
@@ -1243,8 +1255,8 @@ class VacancyMasterTest extends TestCase
     {
         $this->finalizedRecord();
 
-        $this->actingAs($this->ao)->post($this->url('revise'), ['revision_reason' => 'x'])->assertForbidden();
-        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'x'])->assertForbidden();
+        $this->actingAs($this->da)->post($this->url('revise'), ['revision_reason' => 'x'])->assertForbidden();
+        $this->actingAs($this->da)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'x'])->assertForbidden();
 
         $this->actingAs($this->ah)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()
             ->assertSee('data-section-unlock="strength"', false);
@@ -1252,7 +1264,7 @@ class VacancyMasterTest extends TestCase
             ->assertSee('data-section-unlock="deputation_in"', false)
             ->assertSee('data-section-unlock="deputation"', false)
             ->assertSee('data-section-unlock="anticipated"', false);
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
             ->assertDontSee('data-section-unlock=', false);
     }
 
@@ -1268,7 +1280,7 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(75, $this->position()->workingStrength->working_total);
 
         // The screen says so, and offers no form for a locked section.
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()
             ->assertSee('id="section-revision-banner"', false)
             ->assertSee('data-section-state="strength"', false)
             ->assertDontSee('name="working_total"', false);
@@ -1286,24 +1298,24 @@ class VacancyMasterTest extends TestCase
         $this->addEntry(['officer_name' => 'B'])->assertSessionHasNoErrors();
 
         // The AO's finalize is refused on a section revision; it is submitted instead.
-        $this->actingAs($this->ao)->post($this->url('finalize'))->assertSessionHasErrors();
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasErrors();
         $this->actingAs($this->ah)->post($this->url('submit-revision'))->assertForbidden();
-        $this->actingAs($this->ao)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
         $this->assertSame(VacancyPositionStatus::PendingApproval, $this->position()->status);
 
         // Nothing can be edited while it is pending; only the AH decides.
         $this->addEntry(['officer_name' => 'Late'])->assertSessionHasErrors();
-        $this->actingAs($this->ao)->post($this->url('approve-revision'))->assertForbidden();
+        $this->actingAs($this->da)->post($this->url('approve-revision'))->assertForbidden();
         $this->actingAs($this->ah)->get($this->url('show'))->assertOk()->assertSee('id="section-revision-decision"', false);
 
         // Returned with remarks: back to the AO, who sees them.
         $this->actingAs($this->ah)->post($this->url('return-revision'), [])->assertSessionHasErrors('return_remarks');
         $this->actingAs($this->ah)->post($this->url('return-revision'), ['return_remarks' => 'Attach the retirement order.'])->assertSessionHasNoErrors();
         $this->assertTrue($this->position()->isDraft());
-        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('Attach the retirement order.');
+        $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('Attach the retirement order.');
 
         // Resubmitted and approved: the revision is the record in force.
-        $this->actingAs($this->ao)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
         $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
 
         $second = $this->position();
@@ -1319,7 +1331,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->assertSame('2025-04-01', app(VacancyMasterService::class)->seniorityReferenceDate(2026)->toDateString());
 
-        $this->actingAs($this->ao)->get($this->url('show'))
+        $this->actingAs($this->da)->get($this->url('show'))
             ->assertOk()
             ->assertSee(__('vacancymaster.seniority_reference', ['date' => '01-04-2025']));
     }
@@ -1339,7 +1351,7 @@ class VacancyMasterTest extends TestCase
 
         $sums = app(VacancyCalculationService::class)->summary($proposal->fresh());
         $service = app(VacancyMasterService::class);
-        $position = $service->openDraft($this->department, $to->fresh(), self::YEAR, $this->ao);
+        $position = $service->openDraft($this->department, $to->fresh(), self::YEAR, $this->da);
 
         // A draft is never authoritative.
         $this->assertNotContains('vacancy_master', $keys());
@@ -1348,19 +1360,19 @@ class VacancyMasterTest extends TestCase
             'sanctioned_total' => $sums['sanctioned'], 'order_number' => 'S', 'order_date' => '2026-01-02',
             // The proposal's fixture recorded the department's figure first.
             'correction_reason' => 'Confirmed.',
-        ], $this->pdf(), $this->ao);
+        ], $this->pdf(), $this->da);
 
-        $service->saveWorkingStrength($position->fresh(), ['working_total' => $sums['working'] + 1], null, $this->ao);
-        $service->finalize($position->fresh(), $this->ao);
+        $service->saveWorkingStrength($position->fresh(), ['working_total' => $sums['working'] + 1], null, $this->da);
+        $service->finalize($position->fresh(), $this->da);
 
         $section = collect($completeness->checklist($proposal->fresh()))->firstWhere('key', 'vacancy_master');
         $this->assertFalse($section['complete']);
         $this->assertStringContainsString('Working officers differ', $section['detail']);
 
         // Corrected by revision to agree with the chart: the proposal may now go.
-        $draft = $service->revise($position->fresh(), 'Count corrected.', $this->ao);
-        $service->saveWorkingStrength($draft, ['working_total' => $sums['working'], 'correction_reason' => 'One officer fewer.'], null, $this->ao);
-        $service->finalize($draft->fresh(), $this->ao);
+        $draft = $service->revise($position->fresh(), 'Count corrected.', $this->da);
+        $service->saveWorkingStrength($draft, ['working_total' => $sums['working'], 'correction_reason' => 'One officer fewer.'], null, $this->da);
+        $service->finalize($draft->fresh(), $this->da);
 
         $this->assertTrue(collect($completeness->checklist($proposal->fresh()))->firstWhere('key', 'vacancy_master')['complete']);
 
@@ -1398,9 +1410,9 @@ class VacancyMasterTest extends TestCase
 
         // The old draft carries its figures and a row, which go with it.
         $service = app(VacancyMasterService::class);
-        $service->saveSanctionedStrength($old, ['sanctioned_total' => 10, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $this->pdf(), $this->ao);
-        $service->saveWorkingStrength($old->fresh(), ['working_total' => 8], null, $this->ao);
-        $service->addEntry($old->fresh(), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'R. Sharma', 'date_of_birth' => '1966-06-15'], null, $this->ao);
+        $service->saveSanctionedStrength($old, ['sanctioned_total' => 10, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
+        $service->saveWorkingStrength($old->fresh(), ['working_total' => 8], null, $this->da);
+        $service->addEntry($old->fresh(), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'R. Sharma', 'date_of_birth' => '1966-06-15'], null, $this->da);
         $this->assertSame(1, VacancyPositionEntry::query()->where('vacancy_position_id', $old->id)->count());
 
         $this->artisan('dpc:purge-old-vacancy-drafts')->expectsOutputToContain('Dry run')->assertSuccessful();
@@ -1492,7 +1504,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft(10);
         $this->saveWorking(['working_total' => '6'])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->assertOk()
             ->assertSee('name="date_of_birth"', false)
             ->assertSee(__('vacancymaster.pm.retirement_date_calculated'))
             ->assertSee('id="c_retirement_date"', false)
@@ -1501,7 +1513,7 @@ class VacancyMasterTest extends TestCase
             ->assertDontSee('id="c_retirement_age_missing"', false);
 
         // The calculated date is read-only and carries no name: nothing to post.
-        $page = $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->getContent();
+        $page = $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->getContent();
         $this->assertMatchesRegularExpression('/<input type="text"[^>]*id="c_retirement_date"[^>]*readonly/s', (string) $page);
         $this->assertDoesNotMatchRegularExpression('/<input[^>]*name="[^"]*retirement[^"]*"/', (string) $page);
 
@@ -1552,7 +1564,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft(10);
         $this->saveWorking(['working_total' => '6'])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies', 'part' => 'c']))->assertOk()
             ->assertSee('id="c_retirement_age_missing"', false)
             ->assertSee(__('vacancymaster.pm.retirement_manual'))
             ->assertDontSee('data-retirement-age=', false);
@@ -1570,7 +1582,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft(10);
 
-        $page = $this->actingAs($this->ao)->get($this->url('show', ['section' => 'sanctioned']))->assertOk();
+        $page = $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))->assertOk();
         $page->assertSee('data-effective-on>01-01-'.self::YEAR.'<', false)
             ->assertSee('id="vm_effective_on" value="01-01-'.self::YEAR.'" readonly disabled', false)
             ->assertDontSee('name="effective_from"', false);
@@ -1586,7 +1598,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft(10);
         $this->saveWorking(['working_total' => '6'])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies', 'part' => 'b2']))->assertOk()
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies', 'part' => 'b2']))->assertOk()
             ->assertSee('data-b2-promotion', false)
             ->assertSee('data-year-end="'.self::YEAR.'-12-31"', false);
 

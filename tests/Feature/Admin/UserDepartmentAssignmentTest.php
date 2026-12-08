@@ -236,69 +236,60 @@ class UserDepartmentAssignmentTest extends TestCase
         $this->assertSame(1, $this->higherEducation->assignments()->count());
     }
 
-    public function test_the_admin_screen_records_a_transfer_and_shows_the_history(): void
+    /**
+     * The Role Assignments screen shows the postings recorded before, read only
+     * (2026-12-08): an officer is posted to no department and transferred by nobody.
+     */
+    public function test_the_admin_screen_shows_the_history_and_posts_nobody(): void
     {
         $officer = User::factory()->assignedTo($this->higherEducation)->create(['name' => 'Hariom Pal']);
 
         $this->actingAs($this->admin)
-            ->post(route('admin.users.assignments.store', $officer), [
-                'department_id' => $this->forest->id,
-                'role' => Role::AuthorizedOfficer->value,
-                'effective_from' => '2026-09-01',
-                'remarks' => 'Transfer order 1234/2026',
-            ])
-            ->assertRedirect(route('admin.users.assignments.index', $officer));
-
-        $this->actingAs($this->admin)
             ->get(route('admin.users.assignments.index', $officer))
             ->assertOk()
-            ->assertSee('Forest Department')
             ->assertSee('Higher Education Department')
-            ->assertSee('Transfer order 1234/2026');
-    }
+            ->assertDontSee('name="department_id"', false)
+            ->assertDontSee('name="role"', false);
 
-    public function test_a_transfer_dated_before_the_current_posting_is_refused(): void
-    {
-        $officer = User::factory()->assignedTo($this->higherEducation)->create();
+        $this->post('/admin/users/'.$officer->getRouteKey().'/assignments', [
+            'department_id' => $this->forest->id,
+            'role' => Role::AuthorizedOfficer->value,
+        ])->assertStatus(405);
+        $this->delete('/admin/users/'.$officer->getRouteKey().'/assignments')->assertStatus(405);
 
-        $this->actingAs($this->admin)
-            ->post(route('admin.users.assignments.store', $officer), [
-                'department_id' => $this->forest->id,
-                'role' => Role::AuthorizedOfficer->value,
-                'effective_from' => Carbon::today()->subYear()->toDateString(),
-            ])
-            ->assertSessionHasErrors('effective_from');
-
+        $this->assertSame(1, $officer->assignments()->count());
         $this->assertSame($this->higherEducation->id, $officer->refresh()->department_id);
     }
 
-    public function test_re_posting_to_the_same_department_and_role_is_refused(): void
+    /**
+     * The Administrator gives the Commission's roles only, with no department
+     * (2026-12-08): an officer is added by a Department Admin, with no role, and a
+     * Department Admin is invited on the department's official e-mail.
+     */
+    public function test_provisioning_refuses_a_department_role_and_a_department(): void
     {
-        $officer = User::factory()->assignedTo($this->higherEducation)->create();
-
-        $this->actingAs($this->admin)
-            ->post(route('admin.users.assignments.store', $officer), [
-                'department_id' => $this->higherEducation->id,
-                'role' => Role::AuthorizedOfficer->value,
-            ])
-            ->assertSessionHasErrors('department_id');
-
-        $this->assertSame(1, $officer->assignments()->count());
-    }
-
-    public function test_provisioning_a_department_role_requires_a_department(): void
-    {
-        $this->actingAs($this->admin)
-            ->post(route('admin.users.store'), [
-                'date_of_birth' => '1979-09-09', 'gender' => 'M', // checked against DigiLocker (2026-10-27)
-                'name' => 'Shri A. Officer',
-                'email' => 'a.officer@cg.gov.in',
-                'mobile' => '9800000001',
-                'role' => Role::AuthorizedOfficer->value,
-            ])
-            ->assertSessionHasErrors('department_id');
+        foreach ([Role::AuthorizedOfficer, Role::AdministrativeHead, Role::DepartmentAdmin] as $role) {
+            $this->actingAs($this->admin)
+                ->post(route('admin.users.store'), [
+                    'date_of_birth' => '1979-09-09', 'gender' => 'M',
+                    'name' => 'Shri A. Officer',
+                    'email' => 'a.officer@cg.gov.in',
+                    'mobile' => '9800000001',
+                    'role' => $role->value,
+                    'department_id' => (string) $this->forest->id,
+                    'designation_id' => (string) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id,
+                ])
+                ->assertSessionHasErrors(['role', 'department_id']);
+        }
 
         $this->assertDatabaseMissing('users', ['email' => 'a.officer@cg.gov.in']);
+
+        // The form offers neither.
+        $this->get(route('admin.users.create'))->assertOk()
+            ->assertDontSee('name="department_id"', false)
+            ->assertDontSee('value="'.Role::AuthorizedOfficer->value.'"', false)
+            ->assertDontSee('value="'.Role::DepartmentAdmin->value.'"', false)
+            ->assertSee('value="'.Role::Secretary->value.'"', false);
     }
 
     public function test_provisioning_a_commission_role_refuses_a_department(): void
@@ -316,92 +307,54 @@ class UserDepartmentAssignmentTest extends TestCase
     }
 
     /**
-     * An AO's, AH's or Department Admin's designation comes from the Designation
-     * master only, and is required (2026-11-04): none, an unknown id or a
-     * withdrawn designation is refused.
+     * A designation comes from the Designation master only (2026-11-04): an
+     * unknown id or a withdrawn designation is refused. An officer's account needs
+     * one when it is edited here.
      */
-    public function test_an_officer_designation_comes_from_the_master_only(): void
+    public function test_a_designation_comes_from_the_master_only(): void
     {
         $withdrawn = Designation::query()->create(['name' => 'Retired Rank', 'status' => MasterStatus::Inactive->value]);
         $post = fn (mixed $designation): array => [
-            'date_of_birth' => '1979-09-09', 'gender' => 'M', 'name' => 'Shri A. Officer', 'email' => 'a.officer@cg.gov.in',
-            'mobile' => '9800000003', 'role' => Role::AuthorizedOfficer->value, 'department_id' => (string) $this->forest->id,
-            'designation_id' => $designation,
+            'date_of_birth' => '1979-09-09', 'gender' => 'M', 'name' => 'Shri A. Staff', 'email' => 'a.staff@cg.gov.in',
+            'mobile' => '9800000003', 'role' => Role::CgpscStaff->value, 'designation_id' => $designation,
         ];
 
-        foreach (['', '999999', (string) $withdrawn->id] as $designation) {
+        foreach (['999999', (string) $withdrawn->id] as $designation) {
             $this->actingAs($this->admin)->post(route('admin.users.store'), $post($designation))->assertSessionHasErrors('designation_id');
         }
 
-        $this->assertFalse(User::query()->where('email', 'a.officer@cg.gov.in')->exists());
+        $this->assertFalse(User::query()->where('email', 'a.staff@cg.gov.in')->exists());
+
+        $officer = User::factory()->create(['designation_id' => null]);
+        $this->put(route('admin.users.update', $officer), [
+            'name' => $officer->name, 'email' => $officer->email, 'mobile' => $officer->mobile, 'designation_id' => '',
+        ])->assertSessionHasErrors('designation_id');
     }
 
-    public function test_provisioning_a_department_role_posts_the_officer(): void
-    {
-        $this->actingAs($this->admin)
-            ->post(route('admin.users.store'), [
-                'date_of_birth' => '1979-09-09', 'gender' => 'M', // checked against DigiLocker (2026-10-27)
-                'name' => 'Shri A. Officer',
-                'email' => 'a.officer@cg.gov.in',
-                'mobile' => '9800000003',
-                'role' => Role::AdministrativeHead->value,
-                // From the Designation master, required for an AO/AH (2026-11-04).
-                'designation_id' => (string) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id,
-                // As a browser posts it: a string (2026-10-29, a TypeError in grant()).
-                'department_id' => (string) $this->forest->id,
-            ])
-            // The temporary password is shown on the page that answers the POST (2026-10-26).
-            ->assertOk()
-            ->assertSee('id="issued-password"', false);
-
-        $officer = User::query()->where('email', 'a.officer@cg.gov.in')->sole();
-
-        $this->assertSame($this->forest->id, $officer->department_id);
-        $this->assertTrue($officer->hasRole(Role::AdministrativeHead->value));
-        $this->assertSame(Role::AdministrativeHead, $officer->assigned_role);
-    }
-
-    public function test_moving_an_officer_to_a_commission_role_releases_the_posting(): void
+    /**
+     * An officer's account is edited for its details only (2026-12-08): its roles
+     * follow its allotments, so a role or a department sent with it is refused and
+     * the posting recorded before stays as it is.
+     */
+    public function test_an_officers_account_keeps_its_roles_when_its_details_are_edited(): void
     {
         $officer = User::factory()->assignedTo($this->higherEducation)->create(['email' => 'x@cg.gov.in']);
+        $designation = (string) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id;
+        $details = ['name' => $officer->name, 'email' => 'x@cg.gov.in', 'mobile' => $officer->mobile, 'designation_id' => $designation];
 
-        $this->actingAs($this->admin)
-            ->put(route('admin.users.update', $officer), [
-                'name' => $officer->name,
-                'email' => 'x@cg.gov.in',
-                'mobile' => $officer->mobile,
-                'role' => Role::Chairman->value,
-            ])
-            ->assertRedirect(route('admin.users.index'));
+        $this->actingAs($this->admin)->get(route('admin.users.edit', $officer))->assertOk()->assertDontSee('name="role"', false);
+
+        $this->put(route('admin.users.update', $officer), $details + ['role' => Role::Chairman->value])->assertSessionHasErrors('role');
+        $this->put(route('admin.users.update', $officer), $details + ['department_id' => (string) $this->forest->id])->assertSessionHasErrors('department_id');
+
+        $this->put(route('admin.users.update', $officer), array_merge($details, ['mobile' => '9800000099']))->assertRedirect(route('admin.users.index'));
 
         $officer->refresh()->unsetRelation('activeAssignment');
         $officer->unsetRelation('roles');
-
-        $this->assertNull($officer->department_id);
-        $this->assertTrue($officer->hasRole(Role::Chairman->value));
-        $this->assertFalse($officer->hasRole(Role::AuthorizedOfficer->value));
-
-        // The posting is closed, not erased.
-        $this->assertSame(1, $officer->assignments()->count());
-    }
-
-    public function test_editing_an_officer_with_the_department_as_a_browser_posts_it(): void
-    {
-        $officer = User::factory()->assignedTo($this->higherEducation)->create(['email' => 'y@cg.gov.in']);
-
-        // A browser posts the department as a string; grant() takes an int (2026-10-29).
-        $this->actingAs($this->admin)
-            ->put(route('admin.users.update', $officer), [
-                'name' => $officer->name,
-                'email' => 'y@cg.gov.in',
-                'mobile' => $officer->mobile,
-                'role' => Role::AuthorizedOfficer->value,
-                'designation_id' => (string) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id,
-                'department_id' => (string) $this->forest->id,
-            ])
-            ->assertRedirect(route('admin.users.index'));
-
-        $this->assertSame($this->forest->id, $officer->refresh()->department_id);
+        $this->assertSame('9800000099', $officer->mobile);
+        $this->assertSame($this->higherEducation->id, $officer->department_id);
+        $this->assertTrue($officer->hasRole(Role::AuthorizedOfficer->value));
+        $this->assertFalse($officer->hasRole(Role::Chairman->value));
     }
 
     public function test_only_the_administrator_reaches_role_assignments(): void

@@ -92,6 +92,8 @@ return [
         'hint_to_post' => 'The post officers are promoted <strong>into</strong>.',
         'its_pay_scale_and_class' => 'Its Pay Scale & Class',
         'min_experience' => 'Minimum experience',
+        'cr_years' => 'CRs for this DPC',
+        'qualifying_total' => 'Qualifying total (CR marks)',
         'min_experience_label' => '<label class="form-label" for="min_experience_years">Min. Experience <span class="text-danger">*</span></label>',
         'min_qualification' => 'Min. Qualification',
         'qualifications_hint' => 'Select every qualification this feeder accepts. Leave empty if none is prescribed.',
@@ -164,9 +166,26 @@ return [
         'title' => 'Pre-DPC and Vacancy Management — pending with you',
         'lead' => 'The Pre-DPC and its Vacancy Management record go to the Administrative Head together, under one eSign, and are approved or returned together.',
         'ao_prepare' => 'Prepare the Pre-DPC and its Vacancy Management record, then submit both with one eSign.',
-        'ao_returned' => 'Returned with its Vacancy Management record: correct and submit both again. Remarks: :remarks',
-        'ah_decide' => 'Approve or return the Pre-DPC and its Vacancy Management record together (one eSign).',
+        // Business decision of 2026-12-08.
+        'da_prepare' => 'Prepare the Pre-DPC (with the CRs each DPC takes) and its Vacancy Management record, then send them to the AO with one eSign.',
+        'da_returned' => 'Sent back by the AO with its Vacancy Management record: correct and send both again. Remarks: :remarks',
+        'ao_accept' => 'Accept the Pre-DPC and its Vacancy Management record together (one eSign), or send them back to the Department Admin.',
+        'ao_send_back_only' => 'Submitted under the earlier flow: send it back to the Department Admin, who now prepares Pre-DPCs.',
         'vacancy' => 'Vacancy record',
         'vacancy_none' => 'Not prepared',
+    ],
+
+    // The Pre-DPC in tabs (business decision, 2026-12-08).
+    'tabs' => [
+        'details' => 'Pre-DPC details',
+        'vacancy' => 'Vacancy Management',
+    ],
+
+    'workflow' => [
+        'no_ao' => 'Allot the Authorized Officer before sending the Pre-DPC.',
+        'send_back_only' => 'This Pre-DPC was submitted by the Authorized Officer before the Department Admin prepared Pre-DPCs. It can only be sent back to the Department Admin.',
+        'send' => 'Send to Authorized Officer',
+        'accept' => 'Accept',
+        'send_back' => 'Send back to Department Admin',
     ],
 ];

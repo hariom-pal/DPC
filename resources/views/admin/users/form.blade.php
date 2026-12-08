@@ -29,37 +29,23 @@
                             @include('partials.identity-fields', ['dob' => null, 'gender' => null, 'required' => false])
                         </div>
                     @endunless
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="role">{{ __('ui.role') }}</label>
-                        <select class="form-select @error('role') is-invalid @enderror" id="role" name="role" required>
-                            <option value="">{{ __('ui.select') }}</option>
-                            @foreach ($roles as $role)
-                                <option value="{{ $role->value }}" @selected(old('role', $currentRole) === $role->value)>{{ $role->label() }}</option>
-                            @endforeach
-                        </select>
-                        @error('role')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                    </div>
-                    {{-- Department (change items 1 and 2). Shown for the departmental
-                         roles only: a Commission role holds no department, and the
-                         Form Request refuses one outright rather than ignoring it.
-                         The control is disabled rather than hidden so the reason is
-                         visible, and `public/js/forms/user-role.js` keeps it in step
-                         with the Role select. --}}
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label" for="department_id">{{ __('ui.department') }}</label>
-                        <select class="form-select @error('department_id') is-invalid @enderror"
-                                id="department_id" name="department_id"
-                                data-departmental-roles="{{ implode(',', $departmentalRoles) }}">
-                            <option value="">{{ __('admin.users.form.none_commission_role') }}</option>
-                            @foreach ($departments as $department)
-                                <option value="{{ $department->id }}" @selected(old('department_id', $currentDepartmentId) == $department->id)>{{ $department->name }}</option>
-                            @endforeach
-                        </select>
-                        @error('department_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                        <div class="form-text" id="department_hint">
-                            {{ __('admin.users.form.hint_department_role') }}
+                    {{-- The Commission's roles only, and no department (2026-12-08): an officer
+                         belongs to no department and is added by a Department Admin with
+                         personal details and post; the AO or AH role comes with an
+                         allotment. An officer's account shows no role here. --}}
+                    @if ($givesRole)
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label" for="role">{{ __('ui.role') }}</label>
+                            <select class="form-select @error('role') is-invalid @enderror" id="role" name="role" required>
+                                <option value="">{{ __('ui.select') }}</option>
+                                @foreach ($roles as $role)
+                                    <option value="{{ $role->value }}" @selected(old('role', $currentRole) === $role->value)>{{ $role->label() }}</option>
+                                @endforeach
+                            </select>
+                            @error('role')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <div class="form-text">{{ __('admin.users.form.officers_by_department_admin') }}</div>
                         </div>
-                    </div>
+                    @endif
                     <div class="col-md-5 mb-3">
                         <label class="form-label" for="email">{{ __('admin.users.form.email_gov_in') }}</label>
                         <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" value="{{ old('email', $user->email) }}" required>
@@ -85,16 +71,7 @@
 
                 <button type="submit" class="btn btn-success">{{ $user->exists ? __('ui.save') : __('ui.screen.provision') }}</button>
                 <a href="{{ route('admin.users.index') }}" class="btn btn-outline-secondary">{{ __('ui.cancel') }}</a>
-                @if ($user->exists)
-                    <a href="{{ route('admin.users.assignments.index', $user) }}" class="btn btn-outline-primary float-end">
-                        {{ __('admin.users.form.role_assignments_amp_transfers') }}
-                    </a>
-                @endif
             </form>
         </div>
     </div>
-
-    @push('scripts')
-        <script src="@versioned('js/forms/user-role.js')" defer></script>
-    @endpush
 @endsection

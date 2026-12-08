@@ -91,50 +91,62 @@ class PreDpcProposalPolicy
     }
 
     /**
-     * Filling the Pre-DPC in (2026-10-28): the Department Admin builds the whole of
-     * it; the allotted AO reads it and may change it before signing.
+     * Filling the Pre-DPC in: the Department Admin prepares the whole of it, its CR
+     * Rule and Vacancy Management included (business decision, 2026-12-08). The
+     * allotted AO reads it, and accepts it or sends it back; the AO no longer edits.
      */
     public function update(User $user, PreDpcProposal $proposal): bool
     {
-        return $proposal->status->isEditable()
-            && ($this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer) || $this->isItsDepartmentAdmin($user, $proposal));
+        return $proposal->status->isEditable() && $this->isItsDepartmentAdmin($user, $proposal);
     }
 
     /**
-     * Only the allotted AO signs and submits; the Department Admin never does.
+     * The Department Admin signs and sends it to the allotted AO (2026-12-08).
      */
     public function submit(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
-            && $proposal->status->isEditable();
+        return $this->update($user, $proposal);
     }
 
     public function cancel(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->submit($user, $proposal);
+        return $this->update($user, $proposal);
     }
 
     public function delete(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
+        return $this->isItsDepartmentAdmin($user, $proposal)
             && $proposal->status === PreDpcStatus::Draft;
     }
 
+    /** A new version of an approved Pre-DPC is the Department Admin's to prepare too. */
     public function amend(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
+        return $this->isItsDepartmentAdmin($user, $proposal)
             && $proposal->status->value === 'approved';
     }
 
+    /**
+     * The allotted AO accepts what the Department Admin sent (2026-12-08). A Pre-DPC
+     * the AO itself submitted before the change is not the AO's to accept: it can
+     * only be sent back to the Department Admin.
+     */
     public function approve(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->allotments->isAllotted($user, $proposal, Role::AdministrativeHead)
-            && $proposal->status->value === 'submitted';
+        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
+            && $proposal->status->value === 'submitted'
+            && $proposal->wasSentByDepartmentAdmin();
     }
 
+    /**
+     * The allotted AO sends back to the Department Admin what was sent (2026-12-08).
+     */
     public function return(User $user, PreDpcProposal $proposal): bool
     {
-        return $this->approve($user, $proposal);
+        // Only what was sent (2026-12-08): a draft is the Department Admin's to finish,
+        // including one an AO had started before.
+        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
+            && $proposal->status->value === 'submitted';
     }
 
     public function downloadSignature(User $user, PreDpcProposal $proposal): bool

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Domain\Department\Models\Department;
 use App\Domain\Report\Services\DpcReportService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class ReportController extends Controller
 
         return view('reports.index', [
             'scopedToDepartment' => $scope !== null,
-            'departmentName' => $scope === null ? null : $request->user()->department?->name,
+            'departmentName' => $scope === null ? null : Department::query()->whereKey($scope)->orderBy('name')->pluck('name')->implode(', '),
             'pipeline' => $this->reports->pipeline($scope),
             'byYear' => $this->reports->byYear($scope),
             'outcomes' => $this->reports->outcomes($scope),

@@ -13,6 +13,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\PayScale;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\Signature\Models\Signature;
+use App\Enums\Role;
 use App\Enums\ServiceClass;
 use App\Support\Concerns\Blameable;
 use Illuminate\Database\Eloquent\Builder;
@@ -289,6 +290,17 @@ class PreDpcProposal extends Model implements Auditable
     public function dpcProposals(): HasMany
     {
         return $this->hasMany(DpcProposal::class);
+    }
+
+    /**
+     * Whether the Department Admin sent this Pre-DPC (2026-12-08), rather than an AO
+     * under the flow before: only that one is the AO's to accept.
+     */
+    public function wasSentByDepartmentAdmin(): bool
+    {
+        $by = $this->prepared_by === null ? null : User::query()->find($this->prepared_by);
+
+        return $by !== null && $by->hasRole(Role::DepartmentAdmin->value) && (int) $by->department_id === (int) $this->department_id;
     }
 
     /**

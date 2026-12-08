@@ -18,7 +18,7 @@
                         <dt class="col-sm-4">{{ __('identity.field.date_of_birth') }}</dt><dd class="col-sm-8">{{ $user->date_of_birth?->format('d-m-Y') ?? '—' }}</dd>
                         <dt class="col-sm-4">{{ __('identity.field.gender') }}</dt><dd class="col-sm-8">{{ $user->gender ? __('identity.gender.'.$user->gender) : '—' }}</dd>
                         <dt class="col-sm-4">{{ __('department.users.designation') }}</dt><dd class="col-sm-8">{{ $user->designation?->name ?? '—' }}</dd>
-                        <dt class="col-sm-4">{{ __('ui.department') }}</dt><dd class="col-sm-8">{{ $user->department?->name ?? '—' }}</dd>
+                        <dt class="col-sm-4">{{ __('ui.department') }}</dt><dd class="col-sm-8" data-profile-departments>{{ $departments === [] ? '—' : implode(', ', $departments) }}</dd>
                     </dl>
                     <p class="small text-muted">{{ __('profile.department_help') }}</p>
 

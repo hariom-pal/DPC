@@ -23,6 +23,7 @@ use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Exceptions\SignatureVerificationFailed;
 use App\Domain\Signature\Services\SignatureAttemptLog;
 use App\Domain\Signature\Services\SignatureService;
+use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Enums\Feature;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
@@ -189,7 +190,11 @@ class PreDpcProposalService
                 $locked = $this->lock($proposal);
                 $from = $locked->status->value;
                 $def = $this->engine->assertAllowed('pre_dpc', 'submit', $from, $actor);
-                $this->assertCurrentOfficer($actor, $locked, Role::AuthorizedOfficer);
+                // The Department Admin sends it (2026-12-08), to an allotted AO.
+                $this->assertDepartmentAdmin($actor, $locked);
+                if ($locked->currentAllotment()->first()?->ao_user_id === null) {
+                    throw new WorkflowException((string) __('predpc.workflow.no_ao'));
+                }
 
                 // The Vacancy Management record goes with it, its figures in the same
                 // signed document (2026-11-19).
@@ -227,7 +232,11 @@ class PreDpcProposalService
             $locked = $this->lock($proposal);
             $from = $locked->status->value;
             $def = $this->engine->assertAllowed('pre_dpc', 'approve', $from, $actor);
-            $this->assertCurrentOfficer($actor, $locked, Role::AdministrativeHead);
+            // The allotted AO accepts what the Department Admin sent (2026-12-08).
+            $this->assertCurrentOfficer($actor, $locked, Role::AuthorizedOfficer);
+            if (! $locked->wasSentByDepartmentAdmin()) {
+                throw new WorkflowException((string) __('predpc.workflow.send_back_only'));
+            }
 
             // The record the AO sent with it, as signed — refused if it changed since (2026-11-19).
             $vacancy = $this->vacancies()->verifiedSubmission($locked);
@@ -259,16 +268,18 @@ class PreDpcProposalService
 
     public function return(PreDpcProposal $proposal, User $actor, string $remarks, Request $request): void
     {
-        // The AH signs a return for correction too (2026-11-04), as an approval:
-        // a failed or mismatched eSign leaves the proposal submitted.
+        // The AO signs a send-back (2026-11-04; the AH's until 2026-12-08), as an
+        // acceptance: a failed or mismatched eSign leaves the proposal submitted.
         $this->assertSignatureAvailable();
 
         $this->signed($actor, $proposal, 'return', fn () => DB::transaction(function () use ($proposal, $actor, $remarks, $request): void {
             $locked = $this->lock($proposal);
             $from = $locked->status->value;
             $def = $this->engine->assertAllowed('pre_dpc', 'return', $from, $actor);
-            $this->assertCurrentOfficer($actor, $locked, Role::AdministrativeHead);
+            // The allotted AO sends it back to the Department Admin (2026-12-08).
+            $this->assertCurrentOfficer($actor, $locked, Role::AuthorizedOfficer);
 
+            // Only a sent Pre-DPC goes back (2026-12-08), with its record.
             $pending = $this->vacancies()->pendingWithPreDpc($locked);
             $vacancy = $pending === null ? null : $this->vacancies()->submissionFigures($pending);
 
@@ -441,6 +452,8 @@ class PreDpcProposalService
                     'promotion_percentage',
                     'min_experience_years',
                     'experience_unit',
+                    'cr_years',
+                    'qualifying_total',
                     // No Promotion Duration on a new order (CGPSC, 2026-12-06).
                     'sort_order',
                 ]));
@@ -546,7 +559,12 @@ class PreDpcProposalService
                 'promotion_from_post_id' => $attributes->post->id,
                 'promotion_percentage' => $source['promotion_percentage'] ?? 0,
                 'min_experience_years' => $source['min_experience_years'] ?? 0,
-                'experience_unit' => $source['experience_unit'] ?? ExperienceUnit::Years->value,
+                // How many CRs the DPC from this feeder takes (2026-12-08).
+                'cr_years' => isset($source['cr_years']) && $source['cr_years'] !== '' ? (int) $source['cr_years'] : null,
+                'qualifying_total' => isset($source['qualifying_total']) && $source['qualifying_total'] !== '' ? (int) $source['qualifying_total'] : null,
+                // Always years (business decision, 2026-12-08). A unit sent anyway is
+                // ignored; rows saved before keep what they were saved with.
+                'experience_unit' => ExperienceUnit::Years->value,
 
                 // No Promotion Duration (CGPSC, 2026-12-06); an older order keeps its own.
 
@@ -736,6 +754,15 @@ class PreDpcProposalService
             app(SignatureAttemptLog::class)->record($actor, $proposal, $action, $e->reason, $e->assertedName);
 
             throw new WorkflowException($e->getMessage());
+        }
+    }
+
+    /** The Pre-DPC's own department's Department Admin (2026-12-08). */
+    private function assertDepartmentAdmin(User $actor, PreDpcProposal $proposal): void
+    {
+        if (! app(DepartmentUserAuthority::class)->isDepartmentAdmin($actor)
+            || (int) $actor->department_id !== (int) $proposal->department_id) {
+            throw new WorkflowException((string) __('esign.errors.not_current_officer'));
         }
     }
 

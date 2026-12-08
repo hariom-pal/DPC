@@ -2,70 +2,11 @@
 
 declare(strict_types=1);
 
-// Department assignments, transfers and additional charge (2026-10-27).
+// Department assignments (2026-10-27). Transfers and the additional-charge requests
+// were removed on 2026-12-08 — an officer belongs to no department; the department
+// switcher still lists the postings recorded before.
 return [
     'switch' => 'Department',
     'additional_charge' => 'additional charge',
-    'title' => 'Transfers and additional charge',
-    'lead' => 'Request that an existing officer joins :department — by transfer (they leave their department) or as an additional charge (they keep it). The CGPSC approves every request.',
-    'charge_title' => 'Additional charge (AO / AH of another department)',
-    'charge_lead' => 'An officer who is an Authorized Officer or Administrative Head in another department may also hold that role here, as additional charge, on the order of the competent authority. Send the request with the order; the CGPSC approves it. The officer keeps their own department and chooses which department they work in from the Department switch.',
-    'charge_new' => 'Ask for additional charge',
-    'charge_officer' => 'Officer\'s official e-mail or mobile',
-    'admin_title' => 'Additional-charge requests',
-    'new' => 'New request',
-    'type' => [
-        'transfer' => 'Transfer',
-        'additional_charge' => 'Additional charge',
-    ],
-    'status' => [
-        'submitted' => 'Awaiting CGPSC',
-        'approved' => 'Approved — takes effect on the effective date',
-        'rejected' => 'Rejected',
-        'cancelled' => 'Cancelled',
-        'effective' => 'In effect',
-        'failed' => 'Could not take effect',
-        'ended' => 'Ended',
-    ],
-    'field' => [
-        'officer' => 'Officer (official e-mail, mobile or Employee ID)',
-        'officer_name' => 'Officer',
-        'from' => 'From',
-        'to' => 'To',
-        'role' => 'Role in this department',
-        'order_number' => 'Order number',
-        'order_date' => 'Order date',
-        'order' => 'Order (PDF)',
-        'effective_from' => 'Effective from',
-        'effective_to' => 'Until (optional)',
-        'reason' => 'Reason',
-        'requested_by' => 'Requested by',
-        'decided' => 'Decision',
-    ],
-    'submit' => 'Send to CGPSC',
-    'approve' => 'Approve',
-    'reject' => 'Reject',
-    'cancel' => 'Cancel request',
-    'end_via_release' => 'End by Release in User Management',
-    'submitted' => 'Request sent to the CGPSC.',
-    'decided' => 'Decision recorded.',
-    'cancelled' => 'Request cancelled.',
-    'none' => 'No requests.',
     'held_badge' => 'On hold — reassign',
-    'charges_title' => 'Officers holding additional charge here',
-    'requests_title' => 'Requests',
-    'until_further_orders' => 'until further orders',
-    'held_title' => 'Work waiting for reassignment',
-    'held_lead' => 'These proposals were allotted to an officer who has left the department. Reassign them to an eligible officer.',
-    'errors' => [
-        'officer_not_found' => 'No active Authorized Officer or Administrative Head with a current posting matches this e-mail or mobile. A new officer is created in User Management instead.',
-        'own_department' => 'This officer already belongs to this department.',
-        'already_in_department' => 'The officer already holds an assignment in this department (never both AO and AH in one department).',
-        'role' => 'Only an Authorized Officer or an Administrative Head can be transferred or given additional charge.',
-        'pending' => 'A request for this officer is already awaiting a decision.',
-        'not_pending' => 'This request has already been decided or cancelled.',
-        'reason_required' => 'Give the reason.',
-        'no_primary' => 'This account has no current posting as an Authorized Officer or Administrative Head.',
-        'not_identity_ready' => 'The officer has not completed identity verification.',
-    ],
 ];

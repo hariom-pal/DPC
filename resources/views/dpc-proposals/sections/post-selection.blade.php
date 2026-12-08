@@ -41,7 +41,8 @@
                         @endif
                         @if ($proposal->promotionCrRule)
                             @php
-                                $crRule = $proposal->promotionCrRule;
+                                // The rule as this DPC follows it: its CR count and qualifying total are the DPC's (2026-12-08).
+                                $crRule = $proposal->promotionCrRule->forDpc($proposal->cr_years, $proposal->qualifying_total);
                             @endphp
                             <dt class="col-sm-3">{{ __('dpc.calculation_rules.fixed_rule_label') }}</dt>
                             <dd class="col-sm-9" id="fixed-promotion-rule" data-rule-id="{{ $crRule->id }}">

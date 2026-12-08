@@ -119,35 +119,17 @@ enum Role: string
      * officer, never typed in by hand — see
      * `App\Domain\UserManagement\Services\PromotionCandidateProvisioner`.
      *
-     * The two department roles *are* present: item 1 puts Users and Role
-     * Assignments under the Administrator, so the Administrator can post an
-     * officer to a department directly rather than only via S6 registration.
+     * The Commission's roles only (business decision, 2026-12-08). An officer
+     * belongs to no department and is created by a Department Admin with personal
+     * details and post alone; the AO or AH role comes with an allotment, and a
+     * Department Admin is invited on the department's official e-mail. Until then
+     * the Administrator could post a Department Admin, AO or AH here too.
      *
      * @return list<self>
      */
     public static function provisionable(): array
     {
-        return [self::Admin, self::Chairman, self::Secretary, self::Member, self::CgpscStaff, self::DepartmentAdmin, self::AuthorizedOfficer, self::AdministrativeHead];
-    }
-
-    /**
-     * The roles a Department Admin may give (business decision, 2026-10-26): its
-     * department's officers, and nothing that carries Commission or administrative
-     * authority.
-     *
-     * @return list<self>
-     */
-    public static function departmentManageable(): array
-    {
-        return [self::AuthorizedOfficer, self::AdministrativeHead];
-    }
-
-    /**
-     * @return list<string>
-     */
-    public static function departmentManageableValues(): array
-    {
-        return array_map(static fn (self $role): string => $role->value, self::departmentManageable());
+        return [self::Admin, self::Chairman, self::Secretary, self::Member, self::CgpscStaff];
     }
 
     /**

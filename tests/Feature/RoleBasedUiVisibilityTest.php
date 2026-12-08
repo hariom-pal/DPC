@@ -143,7 +143,7 @@ class RoleBasedUiVisibilityTest extends TestCase
      * right and the backend was wider than it, which is the drift a Policy
      * exists to prevent: one rule, asked by both.
      */
-    public function test_the_ah_cannot_author_a_pre_dpc_through_any_entry_point(): void
+    public function test_neither_the_ah_nor_the_ao_authors_a_pre_dpc_through_any_entry_point(): void
     {
         $this->storePreDpc($this->ao, [
             'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
@@ -157,7 +157,7 @@ class RoleBasedUiVisibilityTest extends TestCase
                     'promotion_from_post_id' => $this->postFrom->id,
                     'promotion_percentage' => 100,
                     'min_experience_years' => 5,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],
@@ -167,6 +167,8 @@ class RoleBasedUiVisibilityTest extends TestCase
 
         $draft = PreDpcProposal::query()->latest('id')->firstOrFail();
 
+        // Since 2026-12-08 the Department Admin builds it; the AO accepts or sends it back.
+        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $draft))->assertForbidden();
         $this->actingAs($this->ah)->get(route('pre-dpc.edit', $draft))->assertForbidden();
         $this->actingAs($this->ah)->put(route('pre-dpc.update', $draft), [
             'cr_channel_count' => '3', // officers in the CR channel (2026-11-30)
@@ -180,7 +182,7 @@ class RoleBasedUiVisibilityTest extends TestCase
                     'promotion_from_post_id' => $this->postFrom->id,
                     'promotion_percentage' => 100,
                     'min_experience_years' => 9,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],
@@ -188,11 +190,11 @@ class RoleBasedUiVisibilityTest extends TestCase
 
         // The draft is untouched — the refusal is not merely cosmetic.
         // The AH's attempted edit changed nothing: the draft still carries the
-        // minimum experience the AO saved, not the 9 the AH tried to write.
+        // minimum experience the Department Admin saved, not the 9 the AH tried to write.
         $this->assertSame(5, $draft->promotionSources()->sole()->min_experience_years);
 
-        // The AO, whose draft it is, still can.
-        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $draft))->assertOk();
+        // The Department Admin, whose draft it is, still can.
+        $this->actingAs($this->departmentAdminOf((int) $draft->department_id))->get(route('pre-dpc.edit', $draft))->assertOk();
     }
 
     /** The Pre-DPC show screen offers each role only what the Policy allows it. */
@@ -210,7 +212,7 @@ class RoleBasedUiVisibilityTest extends TestCase
                     'promotion_from_post_id' => $this->postFrom->id,
                     'promotion_percentage' => 100,
                     'min_experience_years' => 5,
-                    'experience_unit' => 'years',
+                    'cr_years' => 5, 'qualifying_total' => 25,
                     'qualification_ids' => $this->qualificationIds(),
                 ],
             ],
@@ -220,31 +222,43 @@ class RoleBasedUiVisibilityTest extends TestCase
 
         $draft = PreDpcProposal::query()->latest('id')->firstOrFail();
 
-        // DRAFT: the AO may edit, submit and cancel; the AH may do nothing yet.
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $draft))
+        $admin = $this->departmentAdminOf((int) $draft->department_id);
+        $accept = route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $draft->uuid]);
+        $sendBack = route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $draft->uuid]);
+
+        // DRAFT (2026-12-08): the Department Admin may edit, send and cancel; the AO
+        // and the AH may do nothing yet.
+        $this->actingAs($admin)->get(route('pre-dpc.show', $draft))
             ->assertOk()
             ->assertSee(route('pre-dpc.edit', $draft), escape: false)
             ->assertSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $draft->uuid]), escape: false);
 
-        $this->actingAs($this->ah)->get(route('pre-dpc.show', $draft))
-            ->assertOk()
-            ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
-            ->assertDontSee(route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $draft->uuid]), escape: false);
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.show', $draft))
+                ->assertOk()
+                ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
+                ->assertDontSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $draft->uuid]), escape: false)
+                ->assertDontSee($accept, escape: false)
+                ->assertDontSee($sendBack, escape: false);
+        }
 
-        // SUBMITTED: it flips — approval and return appear for the AH, and the
-        // AO's authoring actions go away.
-        $this->actingAs($this->ao)->post(route('pre-dpc.submit', $draft), ['declaration' => '1']);
-
-        $this->actingAs($this->ah)->get(route('pre-dpc.show', $draft->fresh()))
-            ->assertOk()
-            ->assertSee(route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $draft->uuid]), escape: false)
-            // Signed since 2026-11-04: the return goes through the eSign step.
-            ->assertSee(route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $draft->uuid]), escape: false);
+        // SENT: it flips — Accept and Send Back appear for the AO, and the
+        // Department Admin's authoring actions go away. The AH has none.
+        $this->actingAs($admin)->post(route('pre-dpc.submit', $draft), ['declaration' => '1']);
 
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $draft->fresh()))
             ->assertOk()
-            ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
-            ->assertDontSee(route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $draft->uuid]), escape: false);
+            ->assertSee($accept, escape: false)
+            // Signed since 2026-11-04: the send-back goes through the eSign step.
+            ->assertSee($sendBack, escape: false);
+
+        foreach ([$admin, $this->ah] as $other) {
+            $this->actingAs($other)->get(route('pre-dpc.show', $draft->fresh()))
+                ->assertOk()
+                ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
+                ->assertDontSee($accept, escape: false)
+                ->assertDontSee($sendBack, escape: false);
+        }
     }
 
     // ------------------------------------------------------------------

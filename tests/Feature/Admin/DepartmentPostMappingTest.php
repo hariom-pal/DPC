@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use LogicException;
 use RuntimeException;
+use Tests\Concerns\AllotsProposals;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,7 @@ use Tests\TestCase;
  */
 class DepartmentPostMappingTest extends TestCase
 {
+    use AllotsProposals;
     use RefreshDatabase;
 
     private User $admin;
@@ -903,13 +905,21 @@ class DepartmentPostMappingTest extends TestCase
     }
 
     /**
-     * @return array{0: User, 1: User, 2: User} the department's AO, AH and Department Admin
+     * The department's AO and AH — allotted in it, as an officer is posted to no
+     * department since 2026-12-08 — and its Department Admin.
+     *
+     * @return array{0: User, 1: User, 2: User}
      */
     private function officers(): array
     {
+        $ao = User::factory()->create();
+        $ah = User::factory()->create();
+        $this->allotInDepartment($ao, $this->department);
+        $this->allotInDepartment($ah, $this->department, Role::AdministrativeHead);
+
         return [
-            User::factory()->assignedTo($this->department->id, Role::AuthorizedOfficer)->create(),
-            User::factory()->assignedTo($this->department->id, Role::AdministrativeHead)->create(),
+            $ao->fresh(),
+            $ah->fresh(),
             User::factory()->assignedTo($this->department, Role::DepartmentAdmin)->create(),
         ];
     }

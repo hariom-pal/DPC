@@ -16,6 +16,7 @@ use Illuminate\Validation\Validator;
  */
 class RecordPromotionCrRuleRequest extends FormRequest
 {
+    /** The most CRs a DPC may take, as the Department Admin states them on a Pre-DPC. */
     public const MAX_YEARS = 10;
 
     public function authorize(): bool
@@ -42,9 +43,12 @@ class RecordPromotionCrRuleRequest extends FormRequest
             'max_experience_years' => ['nullable', 'integer', 'min:1', 'max:40'],
             // "Appointed in this year" ends the years asked for and is not Unfit (2026-11-18).
             'appointed_year_is_fit' => ['nullable', 'boolean'],
-            'cr_years' => ['required', 'integer', 'min:1', 'max:'.self::MAX_YEARS],
-            // Not asked (2026-11-18): IPR and Integrity years are the CR years.
-            'qualifying_total' => ['required', 'integer', 'min:1', 'max:1000'],
+            // No count (2026-12-08): the Department Admin states the CRs on each Pre-DPC.
+            // One line of requirements for every one of those CR years.
+            'cr_min_marks' => ['required', 'integer', Rule::in($grades)],
+            'cr_mandatory' => ['required', 'boolean'],
+            'loyalty_mandatory' => ['required', 'boolean'],
+            'property_mandatory' => ['required', 'boolean'],
             // Super seat (2026-11-02): Yes needs the grade; No records none.
             'super_seat_applicable' => ['nullable', 'boolean'],
             'super_seat_grade' => [$this->input('super_seat_applicable') === '1' ? 'required' : 'nullable', 'integer', Rule::in($grades)],
@@ -62,11 +66,6 @@ class RecordPromotionCrRuleRequest extends FormRequest
             'tribal_bonus_grades' => $this->boolean('tribal_bonus_applicable') ? ['required', 'array', 'min:1'] : ['nullable', 'array'],
             'tribal_bonus_grades.*' => ['integer', 'distinct', Rule::in($grades)],
             'remarks' => ['nullable', 'string', 'max:2000'],
-            'years' => ['nullable', 'array'],
-            'years.*.cr_min_marks' => ['nullable', 'integer', Rule::in($grades)],
-            'years.*.cr_mandatory' => ['nullable', 'boolean'],
-            'years.*.loyalty_mandatory' => ['nullable', 'boolean'],
-            'years.*.property_mandatory' => ['nullable', 'boolean'],
         ];
     }
 
@@ -80,15 +79,6 @@ class RecordPromotionCrRuleRequest extends FormRequest
 
             if (! $validator->errors()->has('effective_from_year') && app(PromotionCrRules::class)->gradesForYear($year) === []) {
                 $validator->errors()->add('effective_from_year', __('admin.promotion_rules.errors.no_grades', ['year' => $year]));
-
-                return;
-            }
-
-            // Every CR year needs its passing marks.
-            for ($before = 1; $before <= min((int) $this->input('cr_years'), self::MAX_YEARS); $before++) {
-                if ((string) $this->input("years.{$before}.cr_min_marks", '') === '' && ! $validator->errors()->has("years.{$before}.cr_min_marks")) {
-                    $validator->errors()->add("years.{$before}.cr_min_marks", __('admin.promotion_rules.errors.marks_required', ['year' => $year - $before]));
-                }
             }
         }];
     }
@@ -101,8 +91,7 @@ class RecordPromotionCrRuleRequest extends FormRequest
         $attributes = [
             'from_class' => __('admin.promotion_rules.from_class'),
             'effective_from_year' => __('admin.promotion_rules.effective_from_year'),
-            'cr_years' => __('admin.promotion_rules.cr_years'),
-            'qualifying_total' => __('admin.promotion_rules.qualifying_total'),
+            'cr_min_marks' => __('admin.promotion_rules.cr_min_marks'),
             'super_seat_applicable' => __('admin.promotion_rules.super_seat_applicable'),
             'super_seat_grade' => __('admin.promotion_rules.super_seat_grade'),
             'tribal_bonus' => __('admin.promotion_rules.tribal_bonus'),
@@ -111,27 +100,17 @@ class RecordPromotionCrRuleRequest extends FormRequest
             'tribal_bonus_grades.*' => __('admin.promotion_rules.tribal_grades'),
         ];
 
-        for ($before = 1; $before <= self::MAX_YEARS; $before++) {
-            $attributes["years.{$before}.cr_min_marks"] = __('admin.promotion_rules.cr_min_marks');
-        }
-
         return $attributes;
     }
 
     protected function prepareForValidation(): void
     {
-        $years = [];
+        $line = [];
 
-        foreach ((array) $this->input('years', []) as $before => $row) {
-            $row = (array) $row;
-            $years[$before] = [
-                'cr_min_marks' => $row['cr_min_marks'] ?? '',
-                'cr_mandatory' => filter_var($row['cr_mandatory'] ?? false, FILTER_VALIDATE_BOOL),
-                'loyalty_mandatory' => filter_var($row['loyalty_mandatory'] ?? false, FILTER_VALIDATE_BOOL),
-                'property_mandatory' => filter_var($row['property_mandatory'] ?? false, FILTER_VALIDATE_BOOL),
-            ];
+        foreach (['cr_mandatory', 'loyalty_mandatory', 'property_mandatory'] as $field) {
+            $line[$field] = filter_var($this->input($field, false), FILTER_VALIDATE_BOOL);
         }
 
-        $this->merge(['years' => $years, 'tribal_bonus' => in_array($this->input('tribal_bonus'), ['', null], true) && ! $this->boolean('tribal_bonus_applicable') ? 0 : $this->input('tribal_bonus')]);
+        $this->merge([...$line, 'tribal_bonus' => in_array($this->input('tribal_bonus'), ['', null], true) && ! $this->boolean('tribal_bonus_applicable') ? 0 : $this->input('tribal_bonus')]);
     }
 }

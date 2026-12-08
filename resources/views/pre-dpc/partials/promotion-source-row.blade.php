@@ -79,14 +79,38 @@
                    id="source-{{ $index }}-experience"
                    name="promotion_sources[{{ $index }}][min_experience_years]"
                    value="{{ $row['min_experience_years'] ?? 5 }}" required>
-            <select class="form-select" name="promotion_sources[{{ $index }}][experience_unit]"
-                    aria-label="{{ __('predpc.form.experience_unit') }}" required>
-                @foreach ($experienceUnits as $unit)
-                    <option value="{{ $unit->value }}" @selected(($row['experience_unit'] ?? 'years') === $unit->value)>{{ $unit->label() }}</option>
-                @endforeach
-            </select>
+            {{-- Always years (business decision, 2026-12-08): no Years / Months choice. --}}
+            <span class="input-group-text">{{ \App\Domain\Master\Enums\ExperienceUnit::Years->label() }}</span>
         </div>
         @error("promotion_sources.{$index}.min_experience_years")
+            <div class="invalid-feedback d-block">{{ $message }}</div>
+        @enderror
+    </td>
+
+    {{-- How many CRs this DPC takes (business decision, 2026-12-08): the CGPSC
+         Admin's promotion rule gives one line of requirements for each of them. --}}
+    <td>
+        <label class="visually-hidden" for="source-{{ $index }}-cr-years">{{ __('predpc.form.cr_years') }}</label>
+        <input type="number" min="1" max="{{ \App\Domain\Master\Requests\RecordPromotionCrRuleRequest::MAX_YEARS }}" step="1" inputmode="numeric" data-whole-number
+               class="form-control form-control-sm @error("promotion_sources.{$index}.cr_years") is-invalid @enderror"
+               id="source-{{ $index }}-cr-years"
+               name="promotion_sources[{{ $index }}][cr_years]"
+               value="{{ $row['cr_years'] ?? '' }}" required>
+        @error("promotion_sources.{$index}.cr_years")
+            <div class="invalid-feedback d-block">{{ $message }}</div>
+        @enderror
+    </td>
+
+    {{-- The qualifying total of those CRs' marks (business decision, 2026-12-08):
+         the Department Admin's, beside the count it is a total of. --}}
+    <td>
+        <label class="visually-hidden" for="source-{{ $index }}-qualifying-total">{{ __('predpc.form.qualifying_total') }}</label>
+        <input type="number" min="1" max="1000" step="1" inputmode="numeric" data-whole-number
+               class="form-control form-control-sm @error("promotion_sources.{$index}.qualifying_total") is-invalid @enderror"
+               id="source-{{ $index }}-qualifying-total"
+               name="promotion_sources[{{ $index }}][qualifying_total]"
+               value="{{ $row['qualifying_total'] ?? '' }}" required>
+        @error("promotion_sources.{$index}.qualifying_total")
             <div class="invalid-feedback d-block">{{ $message }}</div>
         @enderror
     </td>

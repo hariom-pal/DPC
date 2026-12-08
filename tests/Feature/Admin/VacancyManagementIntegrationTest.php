@@ -72,7 +72,10 @@ class VacancyManagementIntegrationTest extends TestCase
         $this->admin->assignRole(Role::Admin->value);
 
         $this->department = Department::query()->create(['code' => 'SE', 'name' => 'School Education', 'status' => 'active']);
-        $this->ao = User::factory()->assignedTo($this->department->id, Role::AuthorizedOfficer)->create();
+        // Allotted in the department (2026-12-08: an officer is posted to none).
+        $this->ao = User::factory()->create();
+        $this->allotInDepartment($this->ao, $this->department);
+        $this->ao = $this->ao->fresh();
 
         $this->from = $this->makePost('Lecturer');
         $this->to = $this->makePost('Deputy Director');
@@ -263,10 +266,11 @@ class VacancyManagementIntegrationTest extends TestCase
 
     /**
      * 2026-11-02: Vacancy Management is in neither the top menu nor the
-     * Administrator's area. The department's Authorized Officer keeps the records
-     * (own department only); the Administrator has no access.
+     * Administrator's area. The department's Department Admin keeps the records
+     * (2026-12-08; the Authorized Officer until then), own department only; the
+     * Authorized Officer reads them; the Administrator has no access.
      */
-    public function test_the_ao_keeps_own_department_records_and_the_admin_has_no_vacancy_management(): void
+    public function test_the_department_admin_keeps_own_department_records_and_the_admin_has_no_vacancy_management(): void
     {
         $this->assertFalse(Route::has('admin.vacancy-management.index'));
         $this->actingAs($this->admin)->get(route('admin.dashboard'))
@@ -278,12 +282,15 @@ class VacancyManagementIntegrationTest extends TestCase
         $this->actingAs($this->ao)->get(route('dashboard'))->assertOk()->assertDontSee('href="'.route('vacancy-management.index').'"', false);
 
         $this->sanctioningPreDpc($this->from, $this->to, self::YEAR);
-        $this->actingAs($this->ao)->post(route('vacancy-records.open', [$this->department, self::YEAR, $this->to]))->assertRedirect();
+        $this->actingAs($this->ao)->post(route('vacancy-records.open', [$this->department, self::YEAR, $this->to]))->assertForbidden();
+        $this->assertSame(0, VacancyPosition::query()->count(), 'The AO reads, and does not open.');
+        $departmentAdmin = User::factory()->assignedTo($this->department, Role::DepartmentAdmin)->create();
+        $this->actingAs($departmentAdmin)->post(route('vacancy-records.open', [$this->department, self::YEAR, $this->to]))->assertRedirect();
         $this->assertSame(1, VacancyPosition::query()->where('department_id', $this->department->id)->count());
 
         // Another department is neither listed nor reachable.
         $other = Department::query()->create(['code' => 'PW', 'name' => 'Public Works', 'status' => 'active']);
-        $this->actingAs($this->ao)
+        $this->actingAs($departmentAdmin)
             ->get(route('vacancy-management.go', ['department_id' => $other->id, 'post' => 'Deputy Director', 'year' => self::YEAR]))
             ->assertForbidden();
     }

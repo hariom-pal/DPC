@@ -13,26 +13,27 @@ use App\Domain\Master\Models\Designation;
 use App\Domain\Master\Models\DpcType;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
-use App\Domain\Signature\Models\Signature;
 use App\Domain\UserManagement\Models\UserDepartmentAssignment;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
 use Database\Seeders\LookupMasterSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AllotsProposals;
 use Tests\Concerns\PrescribesQualifications;
 use Tests\Concerns\SignsAsDepartmentAdmin;
 use Tests\TestCase;
 
 /**
- * The Department Admin's DPC screens (2026-10-28, reworked 2026-10-29): the AO /
- * AH picker suggests the department's own officers and released officers, finds
- * one by e-mail, or adds one with both OTPs in the Department Admin's department;
- * the DPCs are listed as running or signed; User Management views the officers
- * and releases a transferred one.
+ * The Department Admin's DPC screens (2026-10-28, reworked 2026-10-29 and
+ * 2026-12-08): the AO / AH picker suggests every officer on the portal — an
+ * officer belongs to no department — finds one by e-mail, or adds one with both
+ * OTPs, with personal details and post only; the DPCs are listed as running or
+ * signed. User Management, Release and the additional charge are gone.
  */
 class DepartmentOfficerPickerTest extends TestCase
 {
+    use AllotsProposals;
     use PrescribesQualifications;
     use RefreshDatabase;
     use SignsAsDepartmentAdmin;
@@ -69,45 +70,120 @@ class DepartmentOfficerPickerTest extends TestCase
         return $overrides + [
             'employee_number' => '2101', 'name' => 'Shri New Officer', 'email' => 'new.officer@cg.gov.in', 'mobile' => '9123456780',
             'gender' => 'M', 'date_of_birth' => '1980-05-01',
-            'role' => Role::AuthorizedOfficer->value, 'email_code' => '123456', 'mobile_code' => '123456',
+            'email_code' => '123456', 'mobile_code' => '123456',
             'designation_id' => (string) $this->designation->id,
         ];
     }
 
-    public function test_own_and_released_officers_are_found_but_another_departments_are_not(): void
+    public function test_every_officer_on_the_portal_is_found_but_no_commission_department_admin_or_candidate_account(): void
     {
         $own = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['email' => 'phe.officer@cg.gov.in', 'name' => 'PHE Officer']);
-        User::factory()->assignedTo($this->other, Role::AuthorizedOfficer)->create(['email' => 'he.officer@cg.gov.in', 'name' => 'HE Officer']);
-        $released = User::factory()->create(['email' => 'free.officer@cg.gov.in', 'name' => 'Released Officer', 'released_at' => now(), 'released_from_department_id' => $this->other->id]);
+        $otherDepartments = User::factory()->assignedTo($this->other, Role::AuthorizedOfficer)->create(['email' => 'he.officer@cg.gov.in', 'name' => 'HE Officer']);
+        $free = User::factory()->create(['email' => 'free.officer@cg.gov.in', 'name' => 'Free Officer']);
 
         $this->actingAs($this->admin)->getJson(route('department.officers.lookup', ['email' => 'PHE.Officer@cg.gov.in']))
-            ->assertOk()->assertJson(['found' => true, 'id' => $own->id, 'name' => 'PHE Officer', 'department' => 'Public Health Engineering', 'released' => false]);
-        $this->getJson(route('department.officers.lookup', ['email' => 'free.officer@cg.gov.in']))
-            ->assertOk()->assertJson(['found' => true, 'id' => $released->id, 'released' => true, 'released_from' => 'Higher Education']);
+            ->assertOk()->assertJson(['found' => true, 'id' => $own->id, 'name' => 'PHE Officer'])->assertJsonMissing(['released' => false]);
         $this->getJson(route('department.officers.lookup', ['email' => 'he.officer@cg.gov.in']))
-            ->assertOk()->assertJson(['found' => false, 'blocked' => true, 'message' => __('allotments.picker.other_department', ['department' => 'Higher Education'])]);
+            ->assertOk()->assertJson(['found' => true, 'id' => $otherDepartments->id]);
+        $this->getJson(route('department.officers.lookup', ['email' => 'free.officer@cg.gov.in']))
+            ->assertOk()->assertJson(['found' => true, 'id' => $free->id]);
         $this->getJson(route('department.officers.lookup', ['email' => 'nobody@cg.gov.in']))->assertOk()->assertJson(['found' => false]);
 
         $member = User::factory()->create(['email' => 'member@cgpsc.gov.in']);
         $member->assignRole(Role::Member->value);
         $this->getJson(route('department.officers.lookup', ['email' => 'member@cgpsc.gov.in']))->assertOk()->assertJson(['found' => false, 'blocked' => true]);
+        // A department's own Department Admin account — this one's or another's — is not an officer to allot.
+        $otherAdmin = User::factory()->assignedTo($this->other, Role::DepartmentAdmin)->create(['email' => 'he.admin@cg.gov.in']);
+        $this->getJson(route('department.officers.lookup', ['email' => $otherAdmin->email]))->assertOk()->assertJson(['found' => false, 'blocked' => true]);
+        User::factory()->create(['email' => 'inactive.officer@cg.gov.in', 'is_active' => false]);
+        $this->getJson(route('department.officers.lookup', ['email' => 'inactive.officer@cg.gov.in']))->assertOk()->assertJson(['found' => false, 'blocked' => true]);
+        // A Promotion Candidate's login is never an AO or AH (security review, 2026-12-08).
+        $candidate = User::factory()->create(['email' => 'candidate.officer@cg.gov.in', 'name' => 'Candidate Officer']);
+        $candidate->assignRole(Role::PromotionCandidate->value);
+        $this->getJson(route('department.officers.lookup', ['email' => 'candidate.officer@cg.gov.in']))->assertOk()->assertJson(['found' => false, 'blocked' => true]);
 
-        // Suggestions as the e-mail is typed: own and released only, never the Department Admin.
+        // Suggestions as the e-mail is typed: every officer, never a Department Admin.
         $emails = collect($this->getJson(route('department.officers.search', ['q' => 'officer']))->assertOk()->json('officers'))->pluck('email')->all();
-        $this->assertEqualsCanonicalizing(['phe.officer@cg.gov.in', 'free.officer@cg.gov.in'], $emails);
+        $this->assertEqualsCanonicalizing(['phe.officer@cg.gov.in', 'he.officer@cg.gov.in', 'free.officer@cg.gov.in'], $emails);
         $this->assertSame([], $this->getJson(route('department.officers.search', ['q' => $this->admin->email]))->json('officers'));
+        $this->assertSame([], $this->getJson(route('department.officers.search', ['q' => 'he.admin']))->json('officers'));
 
-        // From the first character typed (2026-10-30), still own and released only.
+        // From the first character typed (2026-10-30).
         $emails = collect($this->getJson(route('department.officers.search', ['q' => 'f']))->assertOk()->json('officers'))->pluck('email')->all();
         $this->assertContains('free.officer@cg.gov.in', $emails);
         $this->assertNotContains($this->admin->email, $emails);
         $this->assertSame([], $this->getJson(route('department.officers.search', ['q' => ' ']))->json('officers'));
+
+        // A suggestion names the officer and nothing more: no mobile, date of birth,
+        // Employee ID or key (security review, 2026-12-08).
+        foreach ($this->getJson(route('department.officers.search', ['q' => 'officer']))->json('officers') as $suggestion) {
+            $this->assertSame(['designation', 'email', 'name'], collect($suggestion)->keys()->sort()->values()->all());
+        }
+    }
+
+    /**
+     * Another department's officer, or one in no department's work, is shown with
+     * the mobile masked and cannot be changed (security review, 2026-12-08): the
+     * mobile is the sign-in OTP number.
+     */
+    public function test_an_officer_in_no_departments_work_is_shown_masked_and_changed_by_no_department_admin(): void
+    {
+        $free = User::factory()->create(['email' => 'free.officer@cg.gov.in', 'mobile' => '9876543210', 'employee_number' => '4401']);
+        $posted = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['email' => 'posted.officer@cg.gov.in', 'mobile' => '9876500000']);
+
+        $this->actingAs($this->admin);
+        foreach ([$free, $posted] as $officer) {
+            $this->getJson(route('department.officers.lookup', ['email' => $officer->email]))->assertOk()
+                ->assertJson(['found' => true, 'editable' => false, 'mobile' => substr((string) $officer->mobile, 0, 2).'xxxxxx'.substr((string) $officer->mobile, -2)]);
+            $this->postJson(route('department.officers.mobile.otp', $officer), ['mobile' => '9000000077'])->assertForbidden();
+            $this->putJson(route('department.officers.mobile', $officer), ['mobile' => '9000000077', 'mobile_code' => '123456'])->assertForbidden();
+            $this->putJson(route('department.officers.designation', $officer), ['designation_id' => (string) $this->designation->id])->assertForbidden();
+        }
+        $this->assertSame(['9876543210', '9876500000'], [$free->fresh()?->mobile, $posted->fresh()?->mobile]);
+
+        // Allotted here, the officer is this Department Admin's to correct, in full.
+        $this->allotInDepartment($free, $this->department);
+        $this->getJson(route('department.officers.lookup', ['email' => $free->email]))->assertOk()
+            ->assertJson(['found' => true, 'editable' => true, 'mobile' => '9876543210', 'employee_number' => '4401']);
+        $this->putJson(route('department.officers.designation', $free), ['designation_id' => (string) $this->designation->id])->assertOk();
+
+        // The CGPSC Administrator edits an officer with no role from the user list.
+        $portalAdmin = User::factory()->create();
+        $portalAdmin->assignRole(Role::Admin->value);
+        $roleless = User::factory()->create(['name' => 'Roleless Officer']);
+        $this->actingAs($portalAdmin)->get(route('admin.users.index'))->assertOk()->assertSee(route('admin.users.edit', $roleless), false);
+    }
+
+    /**
+     * Whose account a Department Admin changes (2026-12-08): one allotted in this
+     * department's proposals in progress — never one who is now in another
+     * department only, nor one in no department's work (security review).
+     */
+    public function test_an_officer_now_in_another_department_is_changed_only_by_that_departments_admin(): void
+    {
+        $elsewhere = User::factory()->create(['mobile' => '9000000011']);
+        $this->allotInDepartment($elsewhere, $this->other);
+        $here = User::factory()->create();
+        $this->allotInDepartment($here, $this->department);
+        $this->allotInDepartment($here, $this->other, Role::AdministrativeHead);
+
+        $this->actingAs($this->admin);
+        $this->postJson(route('department.officers.mobile.otp', $elsewhere), ['mobile' => '9000000012'])->assertForbidden();
+        $this->getJson(route('department.officers.lookup', ['email' => $elsewhere->email]))->assertOk()->assertJson(['editable' => false, 'mobile' => '90xxxxxx11']);
+        $this->putJson(route('department.officers.designation', $elsewhere), ['designation_id' => (string) $this->designation->id])->assertForbidden();
+        // In both departments: either Department Admin.
+        $this->putJson(route('department.officers.designation', $here), ['designation_id' => (string) $this->designation->id])->assertOk();
+        $otherAdmin = User::factory()->assignedTo($this->other, Role::DepartmentAdmin)->create();
+        $this->actingAs($otherAdmin)->postJson(route('department.officers.mobile.otp', $elsewhere), ['mobile' => '9000000012'])->assertOk();
     }
 
     public function test_a_chosen_officers_mobile_changes_only_with_an_otp_to_the_new_number(): void
     {
         $own = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['mobile' => '9000000001']);
-        $foreign = User::factory()->assignedTo($this->other, Role::AuthorizedOfficer)->create();
+        $this->allotInDepartment($own, $this->department); // the AO of this department's work (2026-12-08)
+        // Now the AO of another department's Pre-DPC, and of none here (2026-12-08).
+        $foreign = User::factory()->create();
+        $this->allotInDepartment($foreign, $this->other);
 
         // The picker builds these URLs from the key the lookup returns.
         $key = $this->actingAs($this->admin)->getJson(route('department.officers.lookup', ['email' => $own->email]))->json('key');
@@ -128,7 +204,10 @@ class DepartmentOfficerPickerTest extends TestCase
     public function test_a_chosen_officers_post_is_changed_from_the_post_master(): void
     {
         $own = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['email' => 'phe.post@cg.gov.in']);
-        $foreign = User::factory()->assignedTo($this->other, Role::AuthorizedOfficer)->create();
+        $this->allotInDepartment($own, $this->department); // the AO of this department's work (2026-12-08)
+        // Now the AO of another department's Pre-DPC, and of none here (2026-12-08).
+        $foreign = User::factory()->create();
+        $this->allotInDepartment($foreign, $this->other);
         $this->actingAs($this->admin);
 
         $key = (string) $this->getJson(route('department.officers.lookup', ['email' => 'phe.post@cg.gov.in']))->json('key');
@@ -155,7 +234,8 @@ class DepartmentOfficerPickerTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/picker-department/', (string) file_get_contents(resource_path('views/department/allotments/_officers.blade.php')));
         $this->assertFalse(User::query()->where('email', 'new.officer@cg.gov.in')->exists());
 
-        $response = $this->postJson(route('department.officers.store'), $this->newOfficer(['department_id' => $this->other->id]))->assertOk()->assertHeader('Cache-Control');
+        // A role or a department sent by the browser is not taken (2026-12-08).
+        $response = $this->postJson(route('department.officers.store'), $this->newOfficer(['department_id' => $this->other->id, 'role' => Role::AuthorizedOfficer->value]))->assertOk()->assertHeader('Cache-Control');
         $officer = User::query()->where('email', 'new.officer@cg.gov.in')->sole();
         $this->assertSame($officer->id, $response->json('id'));
         $this->assertNotEmpty($response->json('password'));
@@ -166,8 +246,11 @@ class DepartmentOfficerPickerTest extends TestCase
         $this->assertNotNull($officer->email_verified_at);
         $this->assertNotNull($officer->mobile_verified_at);
         $this->assertTrue($officer->must_change_password);
-        // Always in the Department Admin's own department (2026-10-29); a department sent by the browser is ignored.
-        $this->assertTrue(UserDepartmentAssignment::query()->current()->where('user_id', $officer->id)->where('department_id', $this->department->id)->where('role', Role::AuthorizedOfficer->value)->exists());
+        // Personal details and post only (2026-12-08): no role, no department. The AO or
+        // AH role comes with an allotment, in whichever department makes it.
+        $this->assertSame(0, UserDepartmentAssignment::query()->where('user_id', $officer->id)->count());
+        $this->assertSame([], $officer->grantedRoleNames());
+        $this->assertNull($officer->department_id);
 
         // An e-mail that already has an account is chosen, never added twice.
         $this->travel(2)->minutes(); // past the OTP rate limit
@@ -184,15 +267,15 @@ class DepartmentOfficerPickerTest extends TestCase
             ->assertSessionHasErrors(['ao_user_id' => __('allotments.picker.choose_ao'), 'ah_user_id' => __('allotments.picker.choose_ah')]);
     }
 
-    public function test_a_complete_pre_dpc_is_allotted_to_own_or_released_officers_only(): void
+    public function test_a_complete_pre_dpc_is_allotted_to_any_officer_who_is_posted_nowhere_by_it(): void
     {
-        $ao = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
-        $released = User::factory()->create(['released_at' => now(), 'released_from_department_id' => $this->other->id]);
+        $ao = User::factory()->create();
         $foreign = User::factory()->assignedTo($this->other, Role::AdministrativeHead)->create();
+        $otherAdmin = User::factory()->assignedTo($this->other, Role::DepartmentAdmin)->create();
         $feeder = DepartmentPost::query()->create(['department_id' => $this->department->id, 'name' => 'Assistant Engineer', 'class_level' => 'II', 'status' => MasterStatus::Active->value]);
         $proposal = app(PreDpcProposalService::class)->createDraft($this->department, $this->admin, [
             'dpc_year' => 2026, 'promotion_to_post_id' => $this->post->id, 'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
-            'promotion_sources' => [['promotion_from_post_id' => $feeder->id, 'promotion_percentage' => 100, 'min_experience_years' => 5, 'experience_unit' => 'years', 'qualification_ids' => $this->qualificationIds()]],
+            'promotion_sources' => [['promotion_from_post_id' => $feeder->id, 'promotion_percentage' => 100, 'min_experience_years' => 5, 'experience_unit' => 'years', 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds()]],
             'government_order_number' => 'GO/2026/PHE/1', 'effective_from' => '2026-01-01',
         ]);
 
@@ -200,21 +283,22 @@ class DepartmentOfficerPickerTest extends TestCase
             ->assertSee('officer-picker', false)->assertSee('js/forms/officer-picker.js', false)
             ->assertSee(__('allotments.picker.hint'));
 
-        // Another department's officer, not released: refused.
-        $this->signedAllot($proposal, ['ao_user_id' => $ao->id, 'ah_user_id' => $foreign->id])
-            ->assertSessionHasErrors(['ao_user_id' => __('allotments.errors.not_in_pool', ['name' => $foreign->name])]);
+        // A department's Department Admin account is no officer to allot.
+        $this->signedAllot($proposal, ['ao_user_id' => $ao->id, 'ah_user_id' => $otherAdmin->id])
+            ->assertSessionHasErrors(['ao_user_id' => __('allotments.errors.not_in_pool', ['name' => $otherAdmin->name])]);
 
-        // A released officer: allotted, and posted to this department.
-        $this->signedAllot($proposal, ['ao_user_id' => $ao->id, 'ah_user_id' => $released->id])->assertSessionHasNoErrors()
+        // An officer of no department and one posted elsewhere before: both allotted, and posted nowhere.
+        $this->signedAllot($proposal, ['ao_user_id' => $ao->id, 'ah_user_id' => $foreign->id])->assertSessionHasNoErrors()
             // The pop-up's words (MoM of 12 November 2026).
             ->assertSessionHas('next_step', 'Allotment is Done. Now ask your AO to create DPC.');
         $this->get(route('department.allotments.index', ['view' => 'pre-dpc']))->assertSee('id="next-step-modal"', false)->assertSee('Allotment is Done. Now ask your AO to create DPC.');
 
         $allotments = app(ProposalAllotmentService::class);
         $this->assertTrue($allotments->isAllotted($ao->fresh(), $proposal, Role::AuthorizedOfficer));
-        $this->assertTrue($allotments->isAllotted($released->fresh(), $proposal, Role::AdministrativeHead));
-        $this->assertNull($released->fresh()?->released_at);
-        $this->assertSame($this->department->id, $released->fresh()?->department_id);
+        $this->assertTrue($allotments->isAllotted($foreign->fresh(), $proposal, Role::AdministrativeHead));
+        $this->assertSame(0, $ao->fresh()->assignments()->count());
+        $this->assertSame($this->other->id, $foreign->fresh()?->department_id, 'The posting recorded before is left as it is.');
+        $this->assertSame([Role::AuthorizedOfficer->value], $ao->fresh()->grantedRoleNames());
     }
 
     public function test_pre_dpcs_running_dpcs_and_closed_dpcs_are_listed_apart(): void
@@ -257,49 +341,20 @@ class DepartmentOfficerPickerTest extends TestCase
         $this->get(route('department.allotments.pre-dpc.edit', $draft))->assertOk()->assertSee(route('pre-dpc.edit', $draft), false);
     }
 
-    public function test_user_management_lists_the_department_and_releases_a_transferred_officer(): void
+    /** User Management, Release and the additional charge are gone (2026-12-08): an officer belongs to no department. */
+    public function test_there_is_no_user_management_release_or_additional_charge_any_more(): void
     {
-        $officer = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create(['name' => 'Transferred Officer']);
-        $ah = User::factory()->assignedTo($this->department, Role::AdministrativeHead)->create();
-        $outsider = User::factory()->assignedTo($this->other, Role::AuthorizedOfficer)->create(['name' => 'Outsider Officer']);
-
         $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()
-            ->assertSee(route('department.users.index'), false)
-            ->assertDontSee('/department/assignments', false);
-        $this->get('/department/assignments')->assertNotFound();
-        $this->get(route('department.users.index'))->assertOk()
-            ->assertSee('Transferred Officer')->assertDontSee('Outsider Officer');
+            ->assertDontSee('/department/users', false)
+            ->assertDontSee('/department/assignment-requests', false);
+        $this->get('/department/users')->assertNotFound();
+        $this->get('/department/assignment-requests')->assertNotFound();
+        $officer = User::factory()->create();
+        $this->post('/department/users/'.$officer->getRouteKey().'/release', [])->assertNotFound();
 
-        // Still the AO of a Pre-DPC in progress: not released until another is allotted.
-        $this->post(route('department.allotments.pre-dpc.store'), ['dpc_year' => 2026, 'promotion_to_post_id' => $this->post->id]);
-        $proposal = PreDpcProposal::query()->sole();
-        app(ProposalAllotmentService::class)->allot($proposal, $officer, $ah, $this->admin);
-        $this->signedRelease($officer)
-            ->assertSessionHasErrors(['release' => __('department.users.release.open_work', ['name' => $officer->name])]);
-
-        $replacement = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
-        app(ProposalAllotmentService::class)->allot($proposal, $replacement, $ah, $this->admin, 'transfer');
-
-        // A reason from the list, and the eSign (MoM of 2026-10-29).
-        $this->post(route('department.users.release', $officer), [])->assertSessionHasErrors(['reason', 'consent']);
-        $this->post(route('department.users.release', $officer), ['reason' => 'Transfer order 12/2026', 'consent' => '1'])->assertSessionHasErrors('reason');
-        $this->signedRelease($officer, 'retirement')->assertSessionHasNoErrors();
-        $this->assertTrue(Signature::query()->where('signable_type', $officer->getMorphClass())->where('signable_id', $officer->id)->exists(), 'The release is eSigned.');
-
-        $officer = $officer->fresh();
-        $this->assertNotNull($officer?->released_at);
-        $this->assertSame($this->department->id, $officer?->released_from_department_id);
-        $this->assertNull($officer?->department_id);
-        $this->assertTrue($officer?->is_active);
-
-        // Another department's officer cannot be released from here.
-        $this->signedRelease($outsider)
-            ->assertSessionHasErrors(['release' => __('department.users.release.not_member', ['name' => $outsider->name])]);
-
-        // The released officer is now offered to the other department.
-        $otherAdmin = User::factory()->assignedTo($this->other, Role::DepartmentAdmin)->create();
-        $this->actingAs($otherAdmin)->getJson(route('department.officers.lookup', ['email' => $officer?->email]))
-            ->assertOk()->assertJson(['found' => true, 'released' => true, 'released_from' => 'Public Health Engineering']);
+        $superAdmin = User::factory()->create();
+        $superAdmin->assignRole(Role::Admin->value);
+        $this->actingAs($superAdmin)->get('/admin/assignment-requests')->assertNotFound();
     }
 
     public function test_only_the_department_admin_uses_the_picker(): void

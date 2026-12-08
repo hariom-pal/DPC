@@ -9,6 +9,7 @@ use App\Domain\Department\Models\Department;
 use App\Enums\Role;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AllotsProposals;
 use Tests\TestCase;
 
 /**
@@ -18,6 +19,7 @@ use Tests\TestCase;
  */
 class OfficerProfileTest extends TestCase
 {
+    use AllotsProposals;
     use RefreshDatabase;
 
     private Department $alpha;
@@ -61,13 +63,15 @@ class OfficerProfileTest extends TestCase
     }
 
     /**
-     * The department is read only on the profile (2026-10-29): a transfer is the
-     * Department Admin's release and the new department's choice.
+     * The departments shown are those the officer is allotted in (2026-12-08: an
+     * officer belongs to no department), and nothing here changes them.
      */
-    public function test_the_department_is_shown_but_cannot_be_changed_here(): void
+    public function test_the_departments_allotted_in_are_shown_but_cannot_be_changed_here(): void
     {
+        $this->allotInDepartment($this->ao, $this->beta, Role::AdministrativeHead);
+
         $this->signIn($this->ao);
-        $this->get(route('profile.show'))->assertOk()->assertSee($this->alpha->name)
+        $this->get(route('profile.show'))->assertOk()->assertSee($this->beta->name)->assertDontSee($this->alpha->name)
             ->assertDontSee('name="department_id"', false)->assertSee(__('profile.department_help'));
 
         $this->post(route('profile.confirm'), ['department_id' => $this->beta->id, 'confirm' => '1'])->assertRedirect(route('dashboard'));

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Notification\Listeners;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Notification\Services\NotificationCentre;
 use App\Domain\Review\Events\DpcSupersededByReview;
-use App\Enums\Role;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -36,10 +36,12 @@ class RecordSupersessionNotification implements ShouldQueue
             $original = $event->originalDpcCode ?? 'the original DPC';
             $review = $event->reviewDpcCode ?? 'a Review DPC';
 
+            // The review's allotted AO and AH, as the SMS and e-mail are sent
+            // (2026-10-26; 2026-12-08: an officer is posted to no department).
             $this->centre->notify(
-                $event->departmentId,
-                [Role::AuthorizedOfficer->value, Role::AdministrativeHead->value],
+                null,
                 [],
+                app(ProposalAllotmentService::class)->officerIdsOfDpc($event->reviewProposalUuid),
                 [
                     'workflow' => 'dpc_review',
                     'event' => 'superseded',
