@@ -88,6 +88,8 @@ class PromotionCrRuleTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.service-classes.promotion-rules.create', [$this->classOne, 'from' => 'I', 'year' => 2026]))
             ->assertOk()
             ->assertSee('name="cr_min_marks"', false)
+            // Not inside a .table-responsive, whose overflow hid the marks dropdown list (2026-12-09).
+            ->assertSee('<div id="cr-line">', false)->assertDontSee('table-responsive', false)
             ->assertSee('name="cr_mandatory"', false)->assertSee('name="loyalty_mandatory"', false)->assertSee('name="property_mandatory"', false)
             ->assertDontSee('name="cr_years"', false)
             ->assertDontSee('name="qualifying_total"', false)

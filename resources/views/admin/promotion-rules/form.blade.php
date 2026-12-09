@@ -65,7 +65,9 @@
             <div class="card-body">
                 <p class="small text-muted">{{ __('admin.promotion_rules.one_line_help') }}
                     @if ($grades !== []) {{ __('admin.promotion_rules.grades_available', ['grades' => implode(', ', $grades)]) }} @endif</p>
-                <div class="table-responsive">
+                {{-- No .table-responsive (2026-12-09): its overflow clipped the searchable
+                     marks dropdown inside this one-row table; four columns need no scrolling. --}}
+                <div id="cr-line">
                     <table class="table table-sm align-middle">
                         <thead class="table-light"><tr>
                             <th>{{ __('admin.promotion_rules.cr_min_marks') }}</th>
