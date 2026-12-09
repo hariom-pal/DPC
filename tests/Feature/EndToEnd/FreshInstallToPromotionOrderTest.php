@@ -333,8 +333,17 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 'government_order_number' => 'F-1/2026/PHE/RR', 'effective_from' => '2026-01-01',
             ]));
             $this->assertSame(2, $preDpc->seniorityLists()->count());
+            // The allotment is a tab of the Pre-DPC, beside Vacancy Management (2026-12-09).
+            $tab = 'href="'.route('department.allotments.pre-dpc.edit', $preDpc).'" data-pre-dpc-tab="allotment"';
+            $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk()
+                ->assertSee($tab, false)->assertSeeInOrder([__('predpc.tabs.vacancy'), __('predpc.tabs.allotment'), __('predpc.tabs.not_allotted')]);
+            $allotPage = (string) $this->get(route('department.allotments.pre-dpc.edit', $preDpc))->assertOk()->assertSee('data-pre-dpc-tab="details"', false)->getContent();
+            $this->assertMatchesRegularExpression('/class="nav-link\s+active\s*"\s+aria-current="page"\s+href="[^"]+"\s+data-pre-dpc-tab="allotment"/', $allotPage);
             $this->ok($this->signedAllot($preDpc, ['ao_user_id' => $ao->id, 'ah_user_id' => $ah->id]));
             $this->assertSame([$ao->id, $ah->id], [$preDpc->fresh()->currentAllotment->ao_user_id, $preDpc->fresh()->currentAllotment->ah_user_id]);
+            $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk()->assertSeeInOrder([__('predpc.tabs.allotment'), __('predpc.tabs.allotted')]);
+            // Only the Department Admin allots: the AO is shown no such tab.
+            $this->actingAs($aoReady)->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('data-pre-dpc-tab="allotment"', false);
 
             return [$aoReady, $ahReady, $deptAdmin, $preDpc, $from, $to];
         });
@@ -366,6 +375,14 @@ class FreshInstallToPromotionOrderTest extends TestCase
             ]));
 
             $this->assertSame('draft', VacancyPosition::query()->sole()->status->value, 'Prepared, not finalized: it goes to the AO with the Pre-DPC (2026-11-19; the AH until 2026-12-08).');
+            // After the last step, the way on is the Pre-DPC's send (2026-12-09); only the
+            // Department Admin, who keeps the record, is shown it.
+            $summary = route('vacancy-records.show', [...$params, 'section' => 'summary']);
+            $this->actingAs($keeper)->get($summary)->assertOk()
+                ->assertSee('id="vacancy-next-pre-dpc" href="'.route('pre-dpc.show', $preDpc).'#pre-dpc-declaration"', false)
+                ->assertSee(__('vacancymaster.combined.finalize_with_pre_dpc', ['number' => $preDpc->pre_dpc_number]))
+                ->assertDontSee('id="vacancy-issues"', false); // the Pre-DPC not yet approved is not "missing": they go together
+            $this->actingAs($ao)->get($summary)->assertOk()->assertDontSee('id="vacancy-next-pre-dpc"', false);
         });
 
         $preDpc = $this->step('4 Department Admin sends the Pre-DPC and its Vacancy record with one eSign, the AO accepts both with one eSign; Recruitment Rule created', function () use ($ao, $ah, $deptAdmin, $preDpc, $to): PreDpcProposal {

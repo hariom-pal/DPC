@@ -222,6 +222,12 @@
                             <li>{{ $blocker }}</li>
                         @endforeach
                     </ul>
+                    {{-- Not sent before its AO and AH are allotted (2026-12-09): the way there. --}}
+                    @if (in_array(__('predpc.blockers.no_allotment'), $blockers, true) && $proposal->status->value !== 'cancelled'
+                        && app(\App\Domain\UserManagement\Services\DepartmentUserAuthority::class)->isDepartmentAdmin(auth()->user())
+                        && (int) auth()->user()->department_id === (int) $proposal->department_id)
+                        <a href="{{ route('department.allotments.pre-dpc.edit', $proposal) }}" class="btn btn-warning btn-sm mt-2" id="pre-dpc-go-to-allotment">{{ __('predpc.blockers.go_to_allotment') }} &rarr;</a>
+                    @endif
                 </div>
             @endif
 

@@ -9,6 +9,10 @@
         <p class="small mb-3"><span class="badge text-bg-warning">{{ __('allotments.pending') }}</span> {{ __('allotments.pending_lead') }}</p>
     @endif
 
+    @if ($proposal instanceof \App\Domain\PreDpc\Models\PreDpcProposal)
+        {{-- A tab of the Pre-DPC (2026-12-09). --}}
+        @include('pre-dpc.partials.tabs', ['active' => 'allotment'])
+    @endif
     @include('partials.alerts')
     @include('partials.esign-issue', ['proposal' => $proposal])
 
@@ -52,9 +56,6 @@
         </div>
         <div class="card-footer bg-transparent d-flex gap-2">
             <button type="submit" class="btn btn-primary">{{ $current ? __('allotments.reassign') : __('allotments.allot') }}</button>
-            @if ($proposal instanceof \App\Domain\PreDpc\Models\PreDpcProposal && $proposal->status->isEditable())
-                <a href="{{ route('pre-dpc.edit', $proposal) }}" class="btn btn-outline-primary">{{ __('allotments.edit_pre_dpc') }}</a>
-            @endif
             <a href="{{ route('department.allotments.index', $proposal instanceof \App\Domain\PreDpc\Models\PreDpcProposal ? ['view' => 'pre-dpc'] : []) }}" class="btn btn-outline-secondary">{{ __('ui.cancel') }}</a>
         </div>
     </form>

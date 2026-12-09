@@ -43,7 +43,14 @@
                 'summary' => ['n' => 4, 'state' => $summaryState],
             ];
         }
-        $stepLabel = fn (string $key): string => __('vacancymaster.steps.'.($perPreDpc && $key === 'sanctioned' ? 'strength' : $key));
+        // A record that goes with its Pre-DPC (2026-11-19) is decided with it, so it is
+        // sent with that Pre-DPC, not finalized here (2026-12-09).
+        $goesWithPreDpc = $position !== null && $position->preDpcProposal !== null && $position->preDpcProposal->status->value !== 'approved' && ! $position->isSectionRevision();
+        $stepLabel = fn (string $key): string => __('vacancymaster.steps.'.match (true) {
+            $perPreDpc && $key === 'sanctioned' => 'strength',
+            $goesWithPreDpc && $key === 'summary' => 'summary_send',
+            default => $key,
+        });
         $order = array_keys($steps);
         // Without saving a step there is no going on to the next (UAT, 2026-11-02): a
         // step opens only once every step before it is saved (or has nothing to save).
@@ -60,6 +67,8 @@
         $previous = $index > 0 ? $order[$index - 1] : null;
         $next = $index < count($order) - 1 ? $order[$index + 1] : null;
         $stepUrl = fn (string $key): string => route($records.'.show', [$department, $year, $post, 'section' => $key]);
+        // Its Pre-DPC not being approved yet is not something missing here (2026-12-09).
+        $sendIssues = array_values(array_filter($b['issues'] ?? [], fn (array $issue): bool => $issue['key'] !== 'pre_dpc_not_approved'));
     @endphp
 
     <nav aria-label="{{ __('ui.screen.breadcrumb') }}">
@@ -208,6 +217,15 @@
                 @elseif ($next)
                     <span class="small text-muted me-2" id="vacancy-save-first">{{ __('vacancymaster.steps.save_first') }}</span>
                     <button type="button" class="btn btn-outline-primary btn-sm" disabled>{{ __('vacancymaster.steps.next', ['step' => $stepLabel($next)]) }} &rarr;</button>
+                @elseif ($editable && $goesWithPreDpc)
+                    {{-- After the last step, the way on (2026-12-09): the record goes with its
+                         Pre-DPC, so the next step is sending that Pre-DPC to the AO. --}}
+                    @if ($sendIssues === [])
+                        <a class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" href="{{ route('pre-dpc.show', $position->preDpcProposal) }}#pre-dpc-declaration">{{ __('vacancymaster.steps.next_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }} &rarr;</a>
+                    @else
+                        <span class="small text-muted me-2">{{ __('vacancymaster.finalize_blocked') }}</span>
+                        <button type="button" class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" disabled>{{ __('vacancymaster.steps.next_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }} &rarr;</button>
+                    @endif
                 @endif
             </div>
         </div>

@@ -1,5 +1,6 @@
 {{-- The Pre-DPC in tabs (business decision, 2026-12-08), so no one form grows long:
-     the exercise itself and its Vacancy Management, both the Department Admin's. --}}
+     the exercise itself, its Vacancy Management and its AO / AH allotment, all the
+     Department Admin's. --}}
 @php
     $detailsUrl = $proposal->status->isEditable() && auth()->user()->can('update', $proposal)
         ? route('pre-dpc.edit', $proposal)
@@ -16,6 +17,16 @@
         && (($proposal->status->value === 'approved' && $proposal->isActive()) || in_array($proposal->status->value, ['draft', 'returned', 'submitted'], true))
         // Its Department Admin, or its allotted AO or AH (2026-12-08: not a posting).
         && (auth()->user()?->can('view', $proposal) ?? false);
+    // Its AO and AH, allotted by its own Department Admin (2026-12-09: a tab beside
+    // Vacancy Management, so the allotment is found from the Pre-DPC itself).
+    $viewer = auth()->user();
+    $allotmentUrl = $viewer !== null
+        && $proposal->status->value !== 'cancelled'
+        && app(\App\Domain\UserManagement\Services\DepartmentUserAuthority::class)->isDepartmentAdmin($viewer)
+        && (int) $viewer->department_id === (int) $proposal->department_id
+        ? route('department.allotments.pre-dpc.edit', $proposal)
+        : null;
+    $allotted = $allotmentUrl !== null && app(\App\Domain\Allotment\Services\ProposalAllotmentService::class)->current($proposal) !== null;
 @endphp
 <ul class="nav nav-tabs mb-3" id="pre-dpc-tabs" role="tablist">
     @foreach ($tabs as $key => [$label, $url])
@@ -30,6 +41,13 @@
                 @csrf
                 <button class="nav-link @if ($active === 'vacancy') active @endif" data-pre-dpc-tab="vacancy">{{ __('predpc.tabs.vacancy') }}</button>
             </form>
+        </li>
+    @endif
+    @if ($allotmentUrl !== null)
+        <li class="nav-item">
+            <a class="nav-link @if ($active === 'allotment') active @endif" @if ($active === 'allotment') aria-current="page" @endif
+               href="{{ $allotmentUrl }}" data-pre-dpc-tab="allotment">{{ __('predpc.tabs.allotment') }}
+                <span class="badge {{ $allotted ? 'text-bg-success' : 'text-bg-warning' }} ms-1">{{ $allotted ? __('predpc.tabs.allotted') : __('predpc.tabs.not_allotted') }}</span></a>
         </li>
     @endif
 </ul>

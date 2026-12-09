@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PreDpc;
 
+use App\Domain\Allotment\Models\ProposalAllotment;
 use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
@@ -11,6 +12,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
+use App\Domain\Signature\Models\Signature;
 use App\Domain\Signature\Models\SignatureAttempt;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
@@ -118,6 +120,67 @@ class EsignStepTest extends TestCase
             ->assertSessionHasErrors(['workflow' => $missing]);
 
         $this->assertNull(session('esign.pending'));
+        $this->assertSame(0, SignatureAttempt::query()->count());
+        $this->assertSame(PreDpcStatus::Draft, $this->proposal->fresh()->status);
+    }
+
+    /**
+     * Sent only to an allotted AO (2026-12-08), and refused before the eSign starts,
+     * not after the Department Admin has signed (2026-12-09): Send is disabled, the
+     * page says to allot first and links to the allotment, and neither the eSign
+     * screen nor its start creates anything.
+     */
+    public function test_a_pre_dpc_with_no_allotted_ao_is_refused_before_the_esign_starts(): void
+    {
+        ProposalAllotment::query()->update(['ended_at' => now()]);
+        $this->assertNull($this->proposal->fresh()->currentAllotment);
+        $message = __('predpc.blockers.no_allotment');
+
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+            ->assertSee('id="pre-dpc-blockers"', false)
+            ->assertSee($message)
+            ->assertSee('href="'.route('department.allotments.pre-dpc.edit', $this->proposal).'" class="btn btn-warning btn-sm mt-2" id="pre-dpc-go-to-allotment"', false)
+            ->assertSee('data-esign disabled', false);
+
+        $this->get(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]))
+            ->assertRedirect(route('pre-dpc.show', $this->proposal))
+            ->assertSessionHasErrors(['workflow' => $message]);
+        $this->post(route('esign.start', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]), ['consent' => '1', 'declaration' => '1'])
+            ->assertRedirect(route('pre-dpc.show', $this->proposal))
+            ->assertSessionHasErrors(['workflow' => $message]);
+
+        // No eSign request and no signature attempt.
+        $this->assertNull(session('esign.pending'));
+        $this->assertSame(0, SignatureAttempt::query()->count());
+        $this->assertSame(0, Signature::query()->count());
+        $this->assertSame(PreDpcStatus::Draft, $this->proposal->fresh()->status);
+
+        // The allotment itself is not held up by it: its own check asks for the
+        // Pre-DPC's details only.
+        app(PreDpcProposalService::class)->assertComplete($this->proposal->fresh());
+
+        // Allotted, the same Pre-DPC is sent with the Department Admin's eSign.
+        app(ProposalAllotmentService::class)->allot($this->proposal->fresh(), $this->ao, $this->ah, $this->da);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+            ->assertDontSee($message)->assertDontSee('id="pre-dpc-go-to-allotment"', false)->assertDontSee('data-esign disabled', false);
+        $this->esign($this->da, 'pre-dpc-submit', 'Shri Ramesh Verma');
+        $this->assertSame(PreDpcStatus::Submitted, $this->proposal->fresh()->status);
+        $this->assertSame('verified', SignatureAttempt::query()->sole()->outcome);
+    }
+
+    /** Only the Department Admin sends; the AO, the AH and anyone else are refused the eSign. */
+    public function test_only_the_department_admin_starts_the_send_esign(): void
+    {
+        $outsider = User::factory()->create(['must_change_password' => false]);
+        foreach ([$this->ao, $this->ah, $outsider] as $user) {
+            $this->actingAs($user)->get(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]))->assertForbidden();
+            $this->post(route('esign.start', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]), ['consent' => '1', 'declaration' => '1'])->assertForbidden();
+        }
+        // The AO and AH read the Pre-DPC with no way to send it and no allotment link.
+        foreach ([$this->ao, $this->ah] as $user) {
+            $this->actingAs($user)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+                ->assertDontSee(__('predpc.workflow.send'))->assertDontSee('id="pre-dpc-go-to-allotment"', false)->assertDontSee('data-pre-dpc-tab="allotment"', false);
+        }
         $this->assertSame(0, SignatureAttempt::query()->count());
         $this->assertSame(PreDpcStatus::Draft, $this->proposal->fresh()->status);
     }

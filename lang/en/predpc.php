@@ -44,6 +44,8 @@ return [
         'to_post' => 'Choose the Promotion To Post before submitting.',
         'from_posts' => 'Name at least one Promotion From Post before submitting — the post or posts officers are promoted from.',
         'dpc_year' => 'The DPC Year is required before submitting.',
+        'no_allotment' => 'Allot the AO / AH first.',
+        'go_to_allotment' => 'Go to AO / AH Allotment',
         'rules' => 'The Adyatan Vibhagiy Bharti Niyam and its Publish Date are required before submitting.',
         'mapping_not_in_force' => 'The Department Post Mapping of :post is not in force on :date, the first day of Vacancy Year :year (it takes effect from :from). The Authorized Officer should edit the mapping under Department Posts and set its Effective From on or before :date.',
     ],
@@ -179,6 +181,9 @@ return [
     'tabs' => [
         'details' => 'Pre-DPC details',
         'vacancy' => 'Vacancy Management',
+        'allotment' => 'AO / AH Allotment',
+        'allotted' => 'Allotted',
+        'not_allotted' => 'Pending',
     ],
 
     'workflow' => [

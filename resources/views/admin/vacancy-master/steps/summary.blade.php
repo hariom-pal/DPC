@@ -11,14 +11,17 @@
     ];
 @endphp
 <div class="card border-0 shadow-sm mb-3">
-    <div class="card-header bg-white"><strong>{{ $steps['summary']['n'] }}. {{ __('vacancymaster.steps.summary') }}</strong></div>
+    <div class="card-header bg-white"><strong>{{ $steps['summary']['n'] }}. {{ $stepLabel('summary') }}</strong></div>
     <div class="card-body">
         @if ($isDraft)
-            @if ($b['issues'] !== [])
+            @php
+                $shownIssues = $goesWithPreDpc ? $sendIssues : $b['issues'];
+            @endphp
+            @if ($shownIssues !== [])
                 <div class="alert alert-warning small mb-0" id="vacancy-issues">
-                    <strong>{{ __('vacancymaster.steps.missing_heading') }}</strong>
+                    <strong>{{ __('vacancymaster.steps.'.($goesWithPreDpc ? 'missing_heading_send' : 'missing_heading')) }}</strong>
                     <ul class="mb-0">
-                        @foreach ($b['issues'] as $issue)
+                        @foreach ($shownIssues as $issue)
                             <li>
                                 {{ __('vacancymaster.issues.'.$issue['key'], $issue['params']) }}
                                 @if (isset($issueStep[$issue['key']]))
@@ -29,7 +32,7 @@
                     </ul>
                 </div>
             @else
-                <div class="alert alert-success small mb-0">{{ __('vacancymaster.steps.nothing_missing') }}</div>
+                <div class="alert alert-success small mb-0">{{ __('vacancymaster.steps.'.($goesWithPreDpc ? 'nothing_missing_send' : 'nothing_missing')) }}</div>
             @endif
         @endif
     </div>
@@ -81,8 +84,7 @@
             </form>
         @elseif ($editable && $position->preDpcProposal !== null && $position->preDpcProposal->status->value !== 'approved')
             {{-- Goes to the AH with its Pre-DPC, under one eSign (2026-11-19). --}}
-            <p class="small mb-0" id="finalize-with-pre-dpc">{{ __('vacancymaster.combined.finalize_with_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }}
-                <a href="{{ route('pre-dpc.show', $position->preDpcProposal) }}">{{ $position->preDpcProposal->pre_dpc_number }}</a></p>
+            <p class="small mb-0" id="finalize-with-pre-dpc">{{ __('vacancymaster.combined.finalize_with_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }}</p>
         @elseif ($editable)
             <form method="POST" action="{{ route($records.'.finalize', [$department, $year, $post]) }}" data-confirm="{{ __('vacancymaster.finalize_confirm') }}">
                 @csrf

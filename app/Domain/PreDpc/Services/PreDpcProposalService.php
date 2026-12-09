@@ -635,7 +635,7 @@ class PreDpcProposalService
     {
         // The order itself: the Vacancy Management record is the allotted AO's to
         // prepare, and goes with the submission (2026-11-19), not with the allotment.
-        $blockers = $this->submitBlockers($proposal, withVacancyRecord: false);
+        $blockers = $this->submitBlockers($proposal, withVacancyRecord: false, withAllotment: false);
 
         if ($blockers !== []) {
             throw new WorkflowException($blockers[0]);
@@ -667,7 +667,7 @@ class PreDpcProposalService
      *
      * @return list<string>
      */
-    public function submitBlockers(PreDpcProposal $proposal, bool $withVacancyRecord = true): array
+    public function submitBlockers(PreDpcProposal $proposal, bool $withVacancyRecord = true, bool $withAllotment = true): array
     {
         $blockers = [];
 
@@ -697,6 +697,14 @@ class PreDpcProposalService
             if ($required['list'] === null) {
                 $blockers[] = (string) __('predpc.seniority.missing_'.$required['kind'], ['post' => $required['post']->name]);
             }
+        }
+
+        // Sent only to an allotted AO (2026-12-08), and refused before the eSign
+        // starts, not after the Department Admin has signed (2026-12-09). The AO and
+        // AH are always allotted together, so this is the existing rule of submit(),
+        // asked earlier. Not asked by the allotment's own check (assertComplete).
+        if ($withAllotment && $proposal->currentAllotment()->first()?->ao_user_id === null) {
+            $blockers[] = (string) __('predpc.blockers.no_allotment');
         }
 
         // The Vacancy Management record goes to the AH with it (2026-11-19).
