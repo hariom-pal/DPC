@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature\PreDpc;
 
+use App\Domain\Allotment\Models\ProposalAllotment;
+use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\VacancyPositionStatus;
@@ -129,6 +131,30 @@ class CombinedPreDpcVacancyTest extends TestCase
         $this->assertNotNull($signature, 'Signed: '.$action);
 
         return (string) Storage::disk($signature->signed_disk)->get($signature->signed_path);
+    }
+
+    /**
+     * After the last step the way on follows the allotment (2026-12-09): the AO / AH
+     * Allotment while there is none, the send once there is. Only the Department
+     * Admin, who keeps the record, is shown it.
+     */
+    public function test_the_summary_leads_to_the_allotment_first_and_then_to_the_send(): void
+    {
+        $proposal = $this->draft();
+        $this->prepareVacancy();
+        $summary = route('vacancy-records.show', [$this->department, 2026, $this->toPost, 'section' => 'summary']);
+
+        ProposalAllotment::query()->update(['ended_at' => now()]);
+        $this->actingAs($this->da)->get($summary)->assertOk()
+            ->assertSee('id="vacancy-next-pre-dpc" data-next="allotment" href="'.route('department.allotments.pre-dpc.edit', $proposal).'"', false)
+            ->assertSee(__('vacancymaster.steps.next_allotment'))->assertDontSee(__('vacancymaster.steps.next_send'));
+
+        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $this->ao, $this->ah, $this->da);
+        $this->actingAs($this->da)->get($summary)->assertOk()
+            ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.show', $proposal).'#pre-dpc-declaration"', false)
+            ->assertSee(__('vacancymaster.steps.next_send'))->assertDontSee(__('vacancymaster.steps.next_allotment'));
+
+        $this->actingAs($this->ao)->get($summary)->assertOk()->assertDontSee('id="vacancy-next-pre-dpc"', false);
     }
 
     public function test_the_pre_dpc_is_not_submitted_without_a_complete_vacancy_record(): void

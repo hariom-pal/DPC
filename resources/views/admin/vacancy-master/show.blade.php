@@ -219,12 +219,21 @@
                     <button type="button" class="btn btn-outline-primary btn-sm" disabled>{{ __('vacancymaster.steps.next', ['step' => $stepLabel($next)]) }} &rarr;</button>
                 @elseif ($editable && $goesWithPreDpc)
                     {{-- After the last step, the way on (2026-12-09): the record goes with its
-                         Pre-DPC, so the next step is sending that Pre-DPC to the AO. --}}
+                         Pre-DPC, which is sent only to an allotted AO — so the next step is
+                         the AO / AH Allotment until there is one, then the send. --}}
+                    @php
+                        $nextPreDpc = $position->preDpcProposal;
+                        $nextAllotted = $nextPreDpc->currentAllotment()->first()?->ao_user_id !== null;
+                        $nextLabel = __('vacancymaster.steps.'.($nextAllotted ? 'next_send' : 'next_allotment'));
+                        $nextUrl = $nextAllotted
+                            ? route('pre-dpc.show', $nextPreDpc).'#pre-dpc-declaration'
+                            : route('department.allotments.pre-dpc.edit', $nextPreDpc);
+                    @endphp
                     @if ($sendIssues === [])
-                        <a class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" href="{{ route('pre-dpc.show', $position->preDpcProposal) }}#pre-dpc-declaration">{{ __('vacancymaster.steps.next_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }} &rarr;</a>
+                        <a class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" data-next="{{ $nextAllotted ? 'send' : 'allotment' }}" href="{{ $nextUrl }}">{{ $nextLabel }} &rarr;</a>
                     @else
                         <span class="small text-muted me-2">{{ __('vacancymaster.finalize_blocked') }}</span>
-                        <button type="button" class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" disabled>{{ __('vacancymaster.steps.next_pre_dpc', ['number' => $position->preDpcProposal->pre_dpc_number]) }} &rarr;</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="vacancy-next-pre-dpc" data-next="{{ $nextAllotted ? 'send' : 'allotment' }}" disabled>{{ $nextLabel }} &rarr;</button>
                     @endif
                 @endif
             </div>
