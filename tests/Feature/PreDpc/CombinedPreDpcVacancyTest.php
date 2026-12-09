@@ -157,6 +157,26 @@ class CombinedPreDpcVacancyTest extends TestCase
         $this->actingAs($this->ao)->get($summary)->assertOk()->assertDontSee('id="vacancy-next-pre-dpc"', false);
     }
 
+    /** The Pre-DPC's tabs stay on the Vacancy Management screen too (2026-12-09), with it active. */
+    public function test_the_vacancy_record_shows_the_pre_dpc_tabs(): void
+    {
+        $proposal = $this->draft();
+        $this->prepareVacancy();
+        $summary = route('vacancy-records.show', [$this->department, 2026, $this->toPost, 'section' => 'summary']);
+
+        $html = (string) $this->actingAs($this->da)->get($summary)->assertOk()
+            ->assertSee('id="pre-dpc-tabs"', false)
+            ->assertSee('data-pre-dpc-tab="details"', false)
+            ->assertSee('href="'.route('department.allotments.pre-dpc.edit', $proposal).'" data-pre-dpc-tab="allotment"', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('/class="nav-link\s+active\s*"\s+data-pre-dpc-tab="vacancy"/', $html);
+
+        // The AO reads the same tabs, without the Department Admin's allotment.
+        $this->actingAs($this->ao)->get($summary)->assertOk()
+            ->assertSee('data-pre-dpc-tab="details"', false)->assertSee('data-pre-dpc-tab="vacancy"', false)
+            ->assertDontSee('data-pre-dpc-tab="allotment"', false);
+    }
+
     public function test_the_pre_dpc_is_not_submitted_without_a_complete_vacancy_record(): void
     {
         $proposal = $this->draft();

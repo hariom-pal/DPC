@@ -79,6 +79,12 @@
         </ol>
     </nav>
 
+    {{-- A tab of its Pre-DPC (2026-12-09), so moving between the Pre-DPC's details,
+         this record and the AO / AH Allotment keeps the same tabs on every screen. --}}
+    @if ($preDpc !== null && $perPreDpc && (auth()->user()?->can('view', $preDpc) ?? false))
+        @include('pre-dpc.partials.tabs', ['proposal' => $preDpc, 'active' => 'vacancy'])
+    @endif
+
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
             <h1 class="h4 mb-1">{{ $post->name }}</h1>
