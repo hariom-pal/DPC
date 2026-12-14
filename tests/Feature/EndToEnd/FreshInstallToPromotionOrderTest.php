@@ -276,7 +276,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 $this->actingAs($deptAdmin->fresh())->postJson(route('department.officers.otp'), ['email' => $email, 'mobile' => $mobile])->assertOk();
                 $added = $this->postJson(route('department.officers.store'), [
                     'employee_number' => $code, 'name' => $name, 'gender' => 'M', 'date_of_birth' => '1975-04-01',
-                    'designation_id' => (string) $designation($des), 'email' => $email, 'mobile' => $mobile,
+                    'email' => $email, 'mobile' => $mobile,
                     'email_code' => '123456', 'mobile_code' => '123456',
                 ])->assertOk();
                 $officers[$key] = (string) $added->json('password');

@@ -17,6 +17,12 @@
         && (($proposal->status->value === 'approved' && $proposal->isActive()) || in_array($proposal->status->value, ['draft', 'returned', 'submitted'], true))
         // Its Department Admin, or its allotted AO or AH (2026-12-08: not a posting).
         && (auth()->user()?->can('view', $proposal) ?? false);
+    // Pending until the record is ready to go with the Pre-DPC, as the AO / AH tab
+    // shows its allotment (2026-12-14): the same check the send makes.
+    // Once the Pre-DPC has gone, a record that exists has gone with it.
+    $vacancies = app(\App\Domain\Dpc\Services\VacancyMasterService::class);
+    $vacancyPending = $vacancyOpenable && ($vacancies->recordForPreDpc($proposal) === null
+        || (in_array($proposal->status->value, ['draft', 'returned'], true) && $vacancies->submissionBlockers($proposal) !== []));
     // Its AO and AH, allotted by its own Department Admin (2026-12-09: a tab beside
     // Vacancy Management, so the allotment is found from the Pre-DPC itself).
     $viewer = auth()->user();
@@ -39,7 +45,8 @@
         <li class="nav-item">
             <form method="POST" action="{{ route('vacancy-management.pre-dpc', $proposal) }}" class="m-0">
                 @csrf
-                <button class="nav-link @if ($active === 'vacancy') active @endif" data-pre-dpc-tab="vacancy">{{ __('predpc.tabs.vacancy') }}</button>
+                <button class="nav-link @if ($active === 'vacancy') active @endif" data-pre-dpc-tab="vacancy">{{ __('predpc.tabs.vacancy') }}
+                    <span class="badge {{ $vacancyPending ? 'text-bg-warning' : 'text-bg-success' }} ms-1" data-vacancy-state="{{ $vacancyPending ? 'pending' : 'complete' }}">{{ $vacancyPending ? __('predpc.tabs.vacancy_pending') : __('predpc.tabs.vacancy_complete') }}</span></button>
             </form>
         </li>
     @endif

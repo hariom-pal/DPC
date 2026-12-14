@@ -4,7 +4,7 @@
      added with — name, date of birth, gender and e-mail read-only, the mobile
      changeable by OTP. An e-mail nobody has opens that form empty: the officer is
      added with personal details and post only, no role and no department.
-     Expects $current (the current allotment, or null) and $department. --}}
+     Expects $current (the current allotment, or null). --}}
 @foreach (['ao' => [$current?->ao, __('allotments.column.ao')], 'ah' => [$current?->ah, __('allotments.column.ah')]] as $slot => [$officer, $label])
     <div class="col-md-6">
         <div class="border rounded p-3 h-100 officer-picker" data-slot="{{ $slot }}"
@@ -14,7 +14,6 @@
              data-store-url="{{ route('department.officers.store') }}"
              data-mobile-otp-url="{{ route('department.officers.mobile.otp', ['officer' => '__ID__']) }}"
              data-mobile-url="{{ route('department.officers.mobile', ['officer' => '__ID__']) }}"
-             data-designation-url="{{ route('department.officers.designation', ['officer' => '__ID__']) }}"
              data-msg-not-found="{{ __('allotments.picker.not_found') }}"
              data-msg-no-match="{{ __('allotments.picker.no_match') }}"
              data-msg-searching="{{ __('allotments.picker.searching') }}"
@@ -64,20 +63,8 @@
                         </select></div>
                     <div class="col-6"><label class="form-label small">{{ __('identity.field.date_of_birth') }}</label>
                         <input type="date" class="form-control form-control-sm picker-dob"></div>
-                    <div class="col-6"><label class="form-label small">{{ __('ui.department') }}</label>
-                        <input type="text" class="form-control form-control-sm" value="{{ $department?->name }}" readonly></div>
-                    {{-- The post, from the Post (Designation) master (MoM of 2026-10-29):
-                         editable for a chosen officer too, like the mobile. --}}
-                    <div class="col-12"><label class="form-label small">{{ __('allotments.picker.post') }} <span class="text-danger">*</span></label>
-                        <div class="input-group input-group-sm">
-                            <select class="form-select form-select-sm picker-designation">
-                                <option value="">{{ __('ui.select') }}</option>
-                                @foreach ($designations as $designation)
-                                    <option value="{{ $designation->id }}">{{ $designation->name }}</option>
-                                @endforeach
-                            </select>
-                            <button type="button" class="btn btn-outline-success picker-designation-save d-none">{{ __('allotments.picker.save_post') }}</button>
-                        </div></div>
+                    {{-- No department and no post (2026-12-09): an AO or AH is a person,
+                         allotted in whichever department needs them. --}}
 
                     {{-- A new officer: both OTPs, then add. --}}
                     <div class="col-12 picker-new-actions">

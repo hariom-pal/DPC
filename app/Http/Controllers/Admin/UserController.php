@@ -76,7 +76,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
-        /** @var array{name:string,email:string,mobile:string,designation_id:?int,role?:string} $data */
+        /** @var array{name:string,email:string,mobile:string,designation_id?:?int,role?:string} $data */
         $data = $request->validated();
         $this->provisioning->update($user, $data, $request->user());
 
@@ -133,6 +133,9 @@ class UserController extends Controller
             // account shows no role to change: its roles follow its allotments.
             'roles' => Role::provisionable(),
             'givesRole' => ! $user->exists || UpdateUserRequest::isCommissionAccount($user),
+            // No post for an AO or AH (2026-12-14): asked of a Commission account and a
+            // Department Admin only.
+            'asksPost' => UpdateUserRequest::asksPost($user),
             'currentRole' => $user->exists ? $user->getRoleNames()->first() : null,
         ];
     }

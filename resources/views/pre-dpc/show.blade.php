@@ -277,16 +277,15 @@
                         <form method="POST" action="{{ route('pre-dpc.amend', $proposal) }}">@csrf<button class="btn btn-outline-secondary btn-sm">{{ __('predpc.show.amend_new_version') }}</button></form>
                     @endcan
 
-                    {{-- The post's Vacancy Management for this Pre-DPC's year (2026-10-30); from
-                         the draft on since 2026-11-04, finalized after approval. For its Department
-                         Admin, or its allotted AO or AH (2026-12-08: not a posting). --}}
-                    @if ((($proposal->status->value === 'approved' && $proposal->isActive()) || in_array($proposal->status->value, ['draft', 'returned', 'submitted'], true)) && $proposal->promotionToPost
-                        && auth()->user()?->can('view', $proposal))
-                        <form method="POST" action="{{ route('vacancy-management.pre-dpc', $proposal) }}" id="pre-dpc-vacancy">
-                            @csrf
-                            <button class="btn btn-primary btn-sm">{{ __('vacancymaster.pm.proceed', ['post' => $proposal->promotionToPost->name]) }}</button>
-                        </form>
+                    {{-- Its AO raises the DPC from it (2026-12-14). --}}
+                    @if ($proposal->status->value === 'approved' && $proposal->isActive())
+                        @can('raiseFrom', [\App\Domain\Dpc\Models\DpcProposal::class, $proposal])
+                            <a href="{{ route('dpc-proposals.create', ['pre_dpc' => $proposal->id]) }}" class="btn btn-success btn-sm" id="pre-dpc-raise-dpc">{{ __('ui.screen.raise_dpc') }}</a>
+                        @endcan
                     @endif
+
+                    {{-- No "Proceed with Vacancy Management" here (2026-12-14): the
+                         Vacancy Management tab above is the way to it. --}}
 
                     @if (! $proposal->status->isEditable() && $proposal->status->value !== 'submitted' && $proposal->status->value !== 'approved')
                         <span class="text-muted small align-self-center">{{ __('predpc.show.no_actions_available_in_this_state') }}</span>

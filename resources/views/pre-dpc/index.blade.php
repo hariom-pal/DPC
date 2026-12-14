@@ -3,10 +3,6 @@
 @section('title', __('ui.pre_dpc_proposals'))
 
 @section('content')
-    @php
-        // The post's Vacancy Management, from an approved Pre-DPC (2026-10-30).
-        $canVacancy = auth()->user()?->hasAnyRole([\App\Enums\Role::AuthorizedOfficer->value, \App\Enums\Role::AdministrativeHead->value, \App\Enums\Role::DepartmentAdmin->value]) ?? false;
-    @endphp
     <div class="row justify-content-center">
         <div class="col-12">
             @include('partials.alerts')
@@ -52,12 +48,12 @@
                                     <td class="text-end">
                                         <div class="d-inline-flex justify-content-end gap-1">
                                             <a href="{{ route('pre-dpc.show', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('ui.open') }}</a>
-                                            @if ($canVacancy && $proposal->status->value === 'approved' && $proposal->isActive() && $proposal->promotionToPost)
-                                                <form method="POST" action="{{ route('vacancy-management.pre-dpc', $proposal) }}" class="d-inline">
-                                                    @csrf
-                                                    <button class="btn btn-primary btn-sm text-nowrap" data-pre-dpc-vacancy
-                                                            title="{{ __('vacancymaster.pm.proceed', ['post' => $proposal->promotionToPost->name]) }}">{{ __('vacancymaster.pm.proceed_short') }}</button>
-                                                </form>
+                                            {{-- The Department Admin prepares the whole Pre-DPC; its AO raises
+                                                 the DPC from it, straight from here (2026-12-14). --}}
+                                            @if ($proposal->status->value === 'approved' && $proposal->isActive())
+                                                @can('raiseFrom', [\App\Domain\Dpc\Models\DpcProposal::class, $proposal])
+                                                    <a href="{{ route('dpc-proposals.create', ['pre_dpc' => $proposal->id]) }}" class="btn btn-success btn-sm text-nowrap" data-raise-dpc>{{ __('ui.screen.raise_dpc') }}</a>
+                                                @endcan
                                             @endif
                                         </div>
                                     </td>

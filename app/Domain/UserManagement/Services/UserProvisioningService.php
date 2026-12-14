@@ -88,7 +88,7 @@ class UserProvisioningService
     }
 
     /**
-     * @param  array{name:string,email:string,mobile:string,designation_id:?int,role?:string,department_id?:int|null}  $data  `role` absent: the role is not changed
+     * @param  array{name:string,email:string,mobile:string,designation_id?:?int,role?:string,department_id?:int|null}  $data  `designation_id` or `role` absent: the role is not changed
      */
     public function update(User $user, array $data, ?User $actor = null): User
     {
@@ -100,8 +100,12 @@ class UserProvisioningService
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'mobile' => $data['mobile'],
-                'designation_id' => $data['designation_id'] ?? null,
             ]);
+
+            // An AO's or AH's form shows no post (2026-12-14): one not sent is left as it is.
+            if (array_key_exists('designation_id', $data)) {
+                $user->designation_id = $data['designation_id'];
+            }
 
             // A changed address has not been proved: its verification goes with it
             // (2026-10-26), so a status never claims more than an OTP showed.

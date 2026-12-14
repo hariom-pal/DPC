@@ -351,15 +351,18 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->da)->post($this->url('open', post: $this->feeder))->assertSessionHasErrors('workflow');
         $this->assertSame(0, VacancyPosition::query()->count());
 
-        // The button on the approved Pre-DPC, and on the listing.
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))
-            ->assertOk()
-            ->assertSee('id="pre-dpc-vacancy"', false)
-            ->assertSee(__('vacancymaster.pm.proceed', ['post' => 'Principal']));
-        // The AO reads it from the list; the Department Admin works it from the Pre-DPC's own tab (2026-12-08).
-        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()->assertSee('data-pre-dpc-vacancy', false);
+        // Reached from the Pre-DPC's own tab only (2026-12-14): no "Proceed with Vacancy
+        // Management" button on the Pre-DPC, nor on the AO's or AH's list.
         $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()
-            ->assertSee('id="pre-dpc-tabs"', false)->assertSee(__('predpc.tabs.vacancy'));
+            ->assertSee('id="pre-dpc-tabs"', false)->assertSee('data-pre-dpc-tab="vacancy"', false)
+            ->assertDontSee('id="pre-dpc-vacancy"', false)
+            ->assertDontSee(__('vacancymaster.pm.proceed', ['post' => 'Principal']));
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()
+                ->assertSee($this->preDpc->pre_dpc_number)
+                ->assertDontSee('data-pre-dpc-vacancy', false);
+            $this->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
+        }
 
         $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))
             ->assertRedirect($this->url('show', ['section' => 'sanctioned']));
@@ -390,7 +393,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->preDpc->forceFill(['status' => 'submitted', 'active_flag' => null])->save();
 
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertSee('id="pre-dpc-vacancy"', false);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertSee('data-pre-dpc-tab="vacancy"', false);
         $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
         $position = VacancyPosition::query()->sole();
         $this->assertSame($this->preDpc->id, $position->pre_dpc_proposal_id);
@@ -400,7 +403,7 @@ class VacancyMasterTest extends TestCase
         $this->assertNotContains('pre_dpc_not_approved', array_column(app(VacancyMasterService::class)->breakdown($position->fresh())['issues'], 'key'));
 
         $this->preDpc->forceFill(['status' => 'cancelled', 'active_flag' => null])->save();
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('data-pre-dpc-tab="vacancy"', false);
         $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertForbidden();
     }
 

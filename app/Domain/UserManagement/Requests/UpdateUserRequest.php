@@ -41,9 +41,9 @@ class UpdateUserRequest extends FormRequest
             // whatever was being changed.
             'email' => ['required', 'email', 'max:255', ...($this->emailChanged($current) ? [OfficialEmail::RULE] : []), Rule::unique('users', 'email')->withoutTrashed()->ignore($id)],
             'mobile' => ['required', 'digits:10', Rule::unique('users', 'mobile')->withoutTrashed()->ignore($id)],
-            // Required for an officer's account — one that holds no Commission role
-            // (2026-11-04; 2026-12-08).
-            'designation_id' => [Rule::requiredIf(fn (): bool => ! self::isCommissionAccount($current)), 'nullable', 'integer', Designation::masterRule($current instanceof User ? $current->designation_id : null)],
+            // Required for a Department Admin's account (2026-11-04; 2026-12-08). An AO
+            // or AH carries no post (2026-12-09): the form shows none and one sent is refused.
+            'designation_id' => [Rule::requiredIf(fn (): bool => self::isDepartmentAdminAccount($current)), Rule::prohibitedIf(fn (): bool => ! self::asksPost($current)), 'nullable', 'integer', Designation::masterRule($current instanceof User ? $current->designation_id : null)],
             // A Commission account's role. An officer's account has none to give here
             // (2026-12-08): the AO or AH role comes with an allotment and a Department
             // Admin's with the department's invitation, so the form sends none and the
@@ -71,6 +71,18 @@ class UpdateUserRequest extends FormRequest
     {
         return $current instanceof User
             && array_intersect($current->grantedRoleNames(), Role::provisionableValues()) !== [];
+    }
+
+    /** Whether the account's form asks for a post: never an AO's or AH's (2026-12-14). */
+    public static function asksPost(mixed $current): bool
+    {
+        return ! $current instanceof User || ! $current->exists
+            || self::isCommissionAccount($current) || self::isDepartmentAdminAccount($current);
+    }
+
+    private static function isDepartmentAdminAccount(mixed $current): bool
+    {
+        return $current instanceof User && in_array(Role::DepartmentAdmin->value, $current->grantedRoleNames(), true);
     }
 
     private function emailChanged(mixed $current): bool

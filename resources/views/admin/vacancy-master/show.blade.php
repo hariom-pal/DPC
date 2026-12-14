@@ -211,7 +211,8 @@
 
         @include('admin.vacancy-master.steps.'.($perPreDpc && $section === 'sanctioned' ? 'strength' : $section.($perPreDpc || $section === 'sanctioned' ? '' : '-v1')))
 
-        <div class="d-flex justify-content-between mb-3">
+        {{-- Clear of the step's last table (2026-12-14). --}}
+        <div class="d-flex justify-content-between align-items-center mt-3 mb-3" id="vacancy-step-nav">
             <div>
                 @if ($previous)
                     <a class="btn btn-outline-secondary btn-sm" href="{{ $stepUrl($previous) }}">&larr; {{ __('vacancymaster.steps.back', ['step' => $stepLabel($previous)]) }}</a>

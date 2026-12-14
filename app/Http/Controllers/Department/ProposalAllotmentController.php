@@ -14,14 +14,12 @@ use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Identity\Services\SupportingDocumentStore;
 use App\Domain\Master\Models\DepartmentPost;
-use App\Domain\Master\Models\Designation;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Services\EsignGate;
 use App\Domain\Signature\Services\SignatureAttemptLog;
 use App\Domain\UserManagement\Services\DepartmentUserAuthority;
-use App\Enums\MasterStatus;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\SignedActions\AllotOfficers;
@@ -168,9 +166,6 @@ class ProposalAllotmentController extends Controller
             'action' => $action,
             'current' => $this->allotments->current($proposal)?->loadMissing(['ao', 'ah']),
             'department' => Department::query()->find($proposal->department_id),
-            // The whole active Designation master the Administrator keeps (2026-10-30,
-            // confirmed 2026-11-05 for the Department Admin, AO and AH alike).
-            'designations' => Designation::query()->where('status', MasterStatus::Active->value)->orderBy('name')->get(['id', 'name']),
             'proposal' => $proposal,
         ]);
     }

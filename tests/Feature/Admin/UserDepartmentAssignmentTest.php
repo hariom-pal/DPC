@@ -325,9 +325,25 @@ class UserDepartmentAssignmentTest extends TestCase
 
         $this->assertFalse(User::query()->where('email', 'a.staff@cg.gov.in')->exists());
 
-        $officer = User::factory()->create(['designation_id' => null]);
+        // A Department Admin's account needs a post; an AO's or AH's never does (2026-12-09).
+        $departmentAdmin = User::factory()->assignedTo($this->higherEducation, Role::DepartmentAdmin)->create(['designation_id' => null]);
+        $this->put(route('admin.users.update', $departmentAdmin), [
+            'name' => $departmentAdmin->name, 'email' => $departmentAdmin->email, 'mobile' => $departmentAdmin->mobile, 'designation_id' => '',
+        ])->assertSessionHasErrors('designation_id');
+
+        // An AO's form shows no post field (2026-12-14); saved without one, the post
+        // recorded before is left as it is, and a post sent anyway is refused.
+        $kept = (int) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id;
+        $officer = User::factory()->create(['designation_id' => $kept]);
+        $officer->assignRole(Role::AuthorizedOfficer->value);
+        $this->get(route('admin.users.edit', $officer))->assertOk()->assertDontSee('name="designation_id"', false);
+        $this->get(route('admin.users.edit', $departmentAdmin))->assertOk()->assertSee('name="designation_id"', false);
         $this->put(route('admin.users.update', $officer), [
-            'name' => $officer->name, 'email' => $officer->email, 'mobile' => $officer->mobile, 'designation_id' => '',
+            'name' => $officer->name, 'email' => $officer->email, 'mobile' => '9800000044',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['9800000044', $kept], [$officer->fresh()?->mobile, $officer->fresh()?->designation_id]);
+        $this->put(route('admin.users.update', $officer), [
+            'name' => $officer->name, 'email' => $officer->email, 'mobile' => '9800000044', 'designation_id' => (string) $kept,
         ])->assertSessionHasErrors('designation_id');
     }
 
@@ -339,8 +355,8 @@ class UserDepartmentAssignmentTest extends TestCase
     public function test_an_officers_account_keeps_its_roles_when_its_details_are_edited(): void
     {
         $officer = User::factory()->assignedTo($this->higherEducation)->create(['email' => 'x@cg.gov.in']);
-        $designation = (string) Designation::query()->firstOrCreate(['name' => 'Deputy Secretary'], ['status' => 'active'])->id;
-        $details = ['name' => $officer->name, 'email' => 'x@cg.gov.in', 'mobile' => $officer->mobile, 'designation_id' => $designation];
+        // What the form posts: an AO's shows no post (2026-12-14).
+        $details = ['name' => $officer->name, 'email' => 'x@cg.gov.in', 'mobile' => $officer->mobile];
 
         $this->actingAs($this->admin)->get(route('admin.users.edit', $officer))->assertOk()->assertDontSee('name="role"', false);
 

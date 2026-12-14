@@ -6,6 +6,7 @@ namespace App\Http\Controllers\PreDpc;
 
 use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
+use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Identity\Services\SupportingDocumentStore;
 use App\Domain\Master\Enums\ExperienceUnit;
 use App\Domain\Master\Models\DepartmentPost;
@@ -20,6 +21,7 @@ use App\Domain\PreDpc\Requests\SavePreDpcProposalRequest;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
+use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -111,8 +113,12 @@ class PreDpcProposalController extends Controller
             }
         }
 
-        // The Department Admin goes on to the last step — the AO and AH — while the
-        // Pre-DPC has none (2026-10-28).
+        // The Department Admin's way on (2026-12-14): its Vacancy Management first, up
+        // to the summary, then the AO and AH (2026-10-28), then the send.
+        if (($vacancy = $this->vacancyStep($request, $preDpc)) !== null) {
+            return $vacancy;
+        }
+
         if (! $this->allotments->isAllottedInAnyRole($request->user(), $preDpc) && $this->allotments->current($preDpc) === null) {
             return redirect()->route('department.allotments.pre-dpc.edit', $preDpc)->with('status', __('allotments.saved_assign_next'));
         }
@@ -152,6 +158,45 @@ class PreDpcProposalController extends Controller
         $this->storeSeniorityList($preDpc, (string) $data['kind'], (int) $data['department_post_id'], $request->file('seniority_list'), $request->user());
 
         return redirect()->to(route('pre-dpc.show', $preDpc).'#seniority-lists')->with('status', __('predpc.seniority.uploaded', ['post' => $required['post']->name]));
+    }
+
+    /**
+     * Where a saved Pre-DPC's Department Admin goes next while its Vacancy Management
+     * record is not ready to go with it (2026-12-14): the record, opened for them if
+     * it is not yet, at its summary — the record screen falls back to the first step
+     * still to do. Null when the record is ready, or is not this viewer's to keep.
+     */
+    private function vacancyStep(Request $request, PreDpcProposal $preDpc): ?RedirectResponse
+    {
+        $user = $request->user();
+        $preDpc->loadMissing('department', 'promotionToPost');
+        $department = $preDpc->department;
+        $post = $preDpc->promotionToPost;
+
+        if ($user === null || $department === null || $post === null || $preDpc->dpc_year === null
+            || ! $this->service->vacancyGoesWithSubmission()
+            || ! in_array($preDpc->status, [PreDpcStatus::Draft, PreDpcStatus::Returned], true)
+            || ! app(DepartmentUserAuthority::class)->isDepartmentAdmin($user)
+            || (int) $user->department_id !== (int) $preDpc->department_id) {
+            return null;
+        }
+
+        $vacancies = app(VacancyMasterService::class);
+        if ($vacancies->submissionBlockers($preDpc) === []) {
+            return null;
+        }
+
+        $year = (int) $preDpc->dpc_year;
+        if ($vacancies->current($department->id, $post->name, $year) === null) {
+            try {
+                $vacancies->openDraft($department, $post, $year, $user);
+            } catch (WorkflowException) {
+                return null;
+            }
+        }
+
+        return redirect()->route('vacancy-records.show', [$department, $year, $post, 'section' => 'summary'])
+            ->with('status', __('predpc.flow.saved_vacancy_next'));
     }
 
     /** Store one post's seniority list, replacing any earlier one of that post. */

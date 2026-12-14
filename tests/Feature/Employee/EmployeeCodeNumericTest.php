@@ -9,10 +9,8 @@ use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Validation\DpcRowRules;
 use App\Domain\Master\Models\DepartmentPost;
-use App\Domain\Master\Models\Designation;
 use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\PreviousDpc\Models\PreviousDpcRecord;
-use App\Enums\MasterStatus;
 use App\Enums\Role;
 use App\Support\Validation\EmployeeCode;
 use Database\Seeders\LookupMasterSeeder;
@@ -190,12 +188,10 @@ class EmployeeCodeNumericTest extends TestCase
     public function test_the_officer_api_applies_the_same_rule(): void
     {
         $admin = User::factory()->assignedTo($this->department, Role::DepartmentAdmin)->create();
-        $designation = Designation::query()->create(['name' => 'Executive Engineer', 'status' => MasterStatus::Active->value]);
         $payload = fn (mixed $code, string $email): array => [
             'employee_number' => $code, 'name' => 'Shri New Officer', 'email' => $email, 'mobile' => '9123456780',
             'gender' => 'M', 'date_of_birth' => '1980-05-01',
             'role' => Role::AuthorizedOfficer->value, 'email_code' => '123456', 'mobile_code' => '123456',
-            'designation_id' => (string) $designation->id,
         ];
         // Six refusals in a row: the store route's otp-verify throttle is not what is under test.
         $this->withoutMiddleware(ThrottleRequests::class);

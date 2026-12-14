@@ -54,7 +54,7 @@
                                     id="pre_dpc_proposal_id" name="pre_dpc_proposal_id" required>
                                 <option value="">{{ __('ui.select') }}</option>
                                 @foreach ($preDpcs as $preDpc)
-                                    <option value="{{ $preDpc->id }}" @selected((int) old('pre_dpc_proposal_id') === $preDpc->id)>
+                                    <option value="{{ $preDpc->id }}" @selected((int) old('pre_dpc_proposal_id', request()->query('pre_dpc')) === $preDpc->id)>
                                         {{ $preDpc->pre_dpc_number }} — {{ $preDpc->exerciseLabel() }}
                                     </option>
                                 @endforeach
@@ -87,7 +87,7 @@
                                         <option value="{{ $source->promotion_from_post_id }}"
                                                 data-pre-dpc="{{ $preDpc->id }}"
                                                 @selected((int) old('promotion_from_post_id') === $source->promotion_from_post_id
-                                                    && (int) old('pre_dpc_proposal_id') === $preDpc->id)>
+                                                    && (int) old('pre_dpc_proposal_id', request()->query('pre_dpc')) === $preDpc->id)>
                                             {{ $source->promotionFromPost?->name }}
                                             @if ($source->experienceLabel())
                                                 — {{ $source->experienceLabel() }}

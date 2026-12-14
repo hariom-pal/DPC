@@ -320,7 +320,7 @@ class ProposalAllotmentTest extends TestCase
         // Allotting it needs no reason: there is nothing to replace.
         $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
             'ao_user_id' => $this->ao->id, 'ah_user_id' => $this->ah->id,
-        ])->assertRedirect(route('department.allotments.index', ['view' => 'pre-dpc']));
+        ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration'); // on to its send (2026-12-14)
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
     }
 
@@ -337,7 +337,7 @@ class ProposalAllotmentTest extends TestCase
 
         $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
             'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->otherAh->id, 'reason' => 'transfer',
-        ])->assertRedirect(route('department.allotments.index', ['view' => 'pre-dpc']));
+        ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration');
 
         // The work moves at once.
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();

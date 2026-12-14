@@ -31,7 +31,7 @@
                     @endunless
                     {{-- The Commission's roles only, and no department (2026-12-08): an officer
                          belongs to no department and is added by a Department Admin with
-                         personal details and post; the AO or AH role comes with an
+                         personal details only; the AO or AH role comes with an
                          allotment. An officer's account shows no role here. --}}
                     @if ($givesRole)
                         <div class="col-md-6 mb-3">
@@ -56,6 +56,8 @@
                         <input type="text" maxlength="10" class="form-control @error('mobile') is-invalid @enderror" id="mobile" name="mobile" value="{{ old('mobile', $user->mobile) }}" required>
                         @error('mobile')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                    {{-- No post for an AO or AH (2026-12-14). --}}
+                    @if ($asksPost)
                     <div class="col-md-3 mb-3">
                         <label class="form-label" for="designation_id">{{ __('ui.designation') }}</label>
                         {{-- The Administrator's Designation master (2026-11-05). --}}
@@ -67,6 +69,7 @@
                         </select>
                         @error('designation_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     </div>
+                    @endif
                 </div>
 
                 <button type="submit" class="btn btn-success">{{ $user->exists ? __('ui.save') : __('ui.screen.provision') }}</button>

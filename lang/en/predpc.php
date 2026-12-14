@@ -177,6 +177,12 @@ return [
         'vacancy_none' => 'Not prepared',
     ],
 
+    // The Department Admin's way through a Pre-DPC (2026-12-14).
+    'flow' => [
+        'saved_vacancy_next' => 'Pre-DPC saved. Next: its Vacancy Management — then the AO / AH allotment.',
+        'allotted_send_next' => 'AO / AH allotted. Last step: send the Pre-DPC with your eSign.',
+    ],
+
     // The Pre-DPC in tabs (business decision, 2026-12-08).
     'tabs' => [
         'details' => 'Pre-DPC details',
@@ -184,6 +190,8 @@ return [
         'allotment' => 'AO / AH Allotment',
         'allotted' => 'Allotted',
         'not_allotted' => 'Pending',
+        'vacancy_complete' => 'Complete',
+        'vacancy_pending' => 'Pending',
     ],
 
     'workflow' => [

@@ -177,13 +177,77 @@ class CombinedPreDpcVacancyTest extends TestCase
             ->assertDontSee('data-pre-dpc-tab="allotment"', false);
     }
 
+    /**
+     * The Department Admin's way through a Pre-DPC (2026-12-14): its details saved,
+     * on to its Vacancy Management (opened for them) and its summary; the record
+     * ready, on to the AO / AH allotment while there is none; allotted, on to the
+     * send. The AO is never sent into the record.
+     */
+    public function test_the_department_admin_goes_from_the_details_to_vacancy_management_then_the_allotment(): void
+    {
+        $vacancyUrl = route('vacancy-records.show', [$this->department, 2026, $this->toPost, 'section' => 'summary']);
+
+        $this->draft();
+        $proposal = PreDpcProposal::query()->latest('id')->firstOrFail();
+        $save = fn () => $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), [
+            'declaration' => '1', 'dpc_year' => 2026, 'promotion_to_post_id' => $this->toPost->id, 'cr_channel_count' => '3',
+            'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
+            'promotion_sources' => [[
+                'promotion_from_post_id' => $this->fromPost->id, 'promotion_percentage' => 100,
+                'min_experience_years' => 5, 'cr_years' => 5, 'qualifying_total' => 25, 'qualification_ids' => $this->qualificationIds(),
+            ]],
+            'government_order_number' => 'GO/2026/HE/1', 'effective_from' => '2026-01-01',
+        ]);
+
+        // Saved with the record not ready: to the record, opened, with the way on said.
+        $save()->assertRedirect($vacancyUrl)->assertSessionHas('status', __('predpc.flow.saved_vacancy_next'));
+        $this->assertSame(1, VacancyPosition::query()->count());
+        $this->actingAs($this->da)->get($vacancyUrl)->assertOk()->assertSee('id="vacancy-step-nav"', false);
+
+        // The record ready, no AO / AH: to the allotment.
+        $position = VacancyPosition::query()->sole();
+        $this->vacancies()->saveSanctionedStrength($position, ['sanctioned_total' => 8, 'order_number' => 'SANC/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
+        $this->vacancies()->saveWorkingStrength($position->fresh(), ['working_total' => 6, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
+        ProposalAllotment::query()->update(['ended_at' => now()]);
+        $save()->assertRedirect(route('department.allotments.pre-dpc.edit', $proposal))->assertSessionHas('status', __('allotments.saved_assign_next'));
+
+        // Allotted: to the Pre-DPC and its send.
+        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $this->ao, $this->ah, $this->da);
+        $save()->assertRedirect(route('pre-dpc.show', $proposal));
+        $this->assertSame(1, VacancyPosition::query()->count());
+    }
+
+    /**
+     * The Vacancy Management tab says Pending, as the AO / AH tab does, until the
+     * record is ready to go with the Pre-DPC (2026-12-14).
+     */
+    public function test_the_vacancy_tab_shows_pending_until_the_record_is_complete(): void
+    {
+        $proposal = $this->draft();
+        $show = route('pre-dpc.show', $proposal);
+
+        // Not opened yet.
+        $this->actingAs($this->da)->get($show)->assertOk()->assertSee('data-vacancy-state="pending"', false);
+
+        // Opened, without the working strength.
+        $position = $this->prepareVacancy(complete: false);
+        $this->actingAs($this->da)->get($show)->assertOk()->assertSee('data-vacancy-state="pending"', false);
+
+        $this->vacancies()->saveWorkingStrength($position, ['working_total' => 6, 'order_number' => 'EST/2026', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
+        $this->actingAs($this->da)->get($show)->assertOk()
+            ->assertSee('data-vacancy-state="complete"', false)->assertDontSee('data-vacancy-state="pending"', false);
+    }
+
     public function test_the_pre_dpc_is_not_submitted_without_a_complete_vacancy_record(): void
     {
         $proposal = $this->draft();
 
         $this->submit($proposal)->assertSessionHasErrors();
         $this->assertSame(PreDpcStatus::Draft, $proposal->fresh()->status);
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertSee(__('vacancymaster.combined.not_prepared', ['year' => 2026]));
+        // Saving the Pre-DPC opened its record, still empty (2026-12-14).
+        $blockers = $this->vacancies()->submissionBlockers($proposal);
+        $this->assertNotSame([], $blockers);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertSee($blockers[0]);
 
         // Incomplete (no working strength): still refused.
         $this->prepareVacancy(complete: false);

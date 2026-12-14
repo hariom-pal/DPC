@@ -75,6 +75,28 @@ class DpcProposalClosureTest extends TestCase
      * Fresh is the only kind raised here, so a new DPC has it chosen, and one posted
      * without a type is a Fresh DPC (2026-11-05).
      */
+    /**
+     * The Department Admin prepares the whole Pre-DPC; its AO sees it in the Pre-DPC
+     * list and raises the DPC straight from it, the order already chosen (2026-12-14).
+     * The AH sees the list but raises nothing.
+     */
+    public function test_the_ao_raises_the_dpc_straight_from_the_pre_dpc_list(): void
+    {
+        $preDpc = $this->proposal->preDpcProposal;
+        $this->assertNotNull($preDpc);
+        $raise = route('dpc-proposals.create', ['pre_dpc' => $preDpc->id]);
+
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()
+            ->assertSee($preDpc->pre_dpc_number)->assertSee('data-raise-dpc', false)->assertSee($raise, false)
+            ->assertSee(__('ui.screen.raise_dpc'))->assertDontSee('ui.screen.raise_dpc');
+        $this->get(route('pre-dpc.show', $preDpc))->assertOk()->assertSee('id="pre-dpc-raise-dpc"', false);
+        $this->get($raise)->assertOk()->assertSee('<option value="'.$preDpc->id.'" selected', false);
+
+        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertOk()
+            ->assertSee($preDpc->pre_dpc_number)->assertDontSee('data-raise-dpc', false);
+        $this->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('id="pre-dpc-raise-dpc"', false);
+    }
+
     public function test_a_new_dpc_is_a_fresh_dpc_by_default(): void
     {
         $fresh = DpcType::query()->where('code', 'fresh')->value('id');

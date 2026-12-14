@@ -250,7 +250,6 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::get('/officers/lookup', [DepartmentOfficerController::class, 'lookup'])->middleware('throttle:30,1')->name('officers.lookup');
                 Route::post('/officers/{officer}/mobile/otp', [DepartmentOfficerController::class, 'sendMobileOtp'])->middleware('throttle:registration')->name('officers.mobile.otp');
                 Route::put('/officers/{officer}/mobile', [DepartmentOfficerController::class, 'updateMobile'])->middleware('throttle:otp-verify')->name('officers.mobile');
-                Route::put('/officers/{officer}/designation', [DepartmentOfficerController::class, 'updateDesignation'])->middleware('throttle:30,1')->name('officers.designation');
 
                 // User Management, Release and the additional-charge requests were removed
                 // on 2026-12-08: an officer belongs to no department, so there is nobody to

@@ -10,7 +10,6 @@ use App\Domain\Authentication\Models\User;
 use App\Domain\Authentication\Services\OtpService;
 use App\Domain\Authentication\Services\SecurityLog;
 use App\Domain\Identity\Models\IdentityCorrection;
-use App\Domain\Master\Models\Designation;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Domain\UserManagement\Services\OfficerPool;
@@ -34,7 +33,7 @@ use Illuminate\Validation\Rule;
  * to no department and may be the AO or AH of many departments' DPCs. A chosen
  * officer's details are shown read-only except the mobile and the post, which the
  * Department Admin of a department the officer is in now may change. An e-mail
- * nobody has is added on the spot — the officer's personal details and post only,
+ * nobody has is added on the spot — the officer's personal details only (no post, 2026-12-09),
  * with no role and no department — once the e-mail and mobile OTPs prove both.
  * Answers in JSON for the picker.
  */
@@ -156,27 +155,6 @@ class DepartmentOfficerController extends Controller
     }
 
     /**
-     * Change a chosen officer's post (MoM of 2026-10-29): editable like the
-     * mobile, from the Post (Designation) master, with no OTP.
-     */
-    public function updateDesignation(Request $request, User $officer): JsonResponse
-    {
-        $admin = $this->admin($request);
-        abort_unless($this->mayEdit($admin, $officer), 403);
-
-        $data = $this->validated($request, ['designation_id' => $this->designationRule()]);
-        if ($data instanceof JsonResponse) {
-            return $data;
-        }
-
-        $old = $officer->designation_id;
-        $officer->forceFill(['designation_id' => (int) $data['designation_id']])->save();
-        app(ActivityTimelineService::class)->record('officer.post_changed', $officer, 'Post changed by the Department Admin.', ['from' => $old, 'to' => $officer->designation_id], $admin);
-
-        return response()->json(['message' => __('allotments.picker.post_changed')] + $this->describe($officer->load('designation')));
-    }
-
-    /**
      * Send the OTPs that prove the new officer's e-mail and mobile.
      */
     public function sendOtp(Request $request): JsonResponse
@@ -199,7 +177,7 @@ class DepartmentOfficerController extends Controller
     }
 
     /**
-     * Add the officer once both codes are right: personal details and post only,
+     * Add the officer once both codes are right: personal details only (no post, 2026-12-09),
      * with no role and no department (business decision, 2026-12-08) — the AO or
      * AH role comes with an allotment, in whichever department makes it. Its
      * e-mail and mobile are verified; a one-time password is returned to hand over.
@@ -216,7 +194,6 @@ class DepartmentOfficerController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['required', 'in:M,F'],
             'date_of_birth' => ['required', 'date', 'before:today', 'after:1940-01-01'],
-            'designation_id' => $this->designationRule(),
             'email_code' => ['required', $digits],
             'mobile_code' => ['required', $digits],
         ]);
@@ -234,8 +211,8 @@ class DepartmentOfficerController extends Controller
             'name' => trim($data['name']),
             'email' => $data['email'],
             'mobile' => $data['mobile'],
-            'designation_id' => (int) $data['designation_id'],
-            // No role and no department (2026-12-08).
+            // No post (2026-12-09), no role and no department (2026-12-08).
+            'designation_id' => null,
             'role' => null,
             'date_of_birth' => $data['date_of_birth'],
             'gender' => $data['gender'],
@@ -271,13 +248,12 @@ class DepartmentOfficerController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'gender' => ['nullable', 'in:M,F'],
-            'designation_id' => ['required', 'integer', Designation::masterRule($officer->designation_id)],
             'reason' => ['required', 'string', 'max:500'],
         ]);
 
         $changes = [];
         // Date of birth is shown, never edited here (2026-11-04).
-        foreach (['name', 'gender', 'designation_id'] as $field) {
+        foreach (['name', 'gender'] as $field) {
             // A field the form did not send is left as it is.
             if (! $request->has($field)) {
                 continue;
@@ -398,17 +374,6 @@ class DepartmentOfficerController extends Controller
             'designation' => $user->designation?->name,
             'designation_id' => $user->designation_id,
         ];
-    }
-
-    /**
-     * An active designation from the whole Designation master the Administrator
-     * keeps (MoM of 2026-10-29; the whole master, 2026-10-30, confirmed 2026-11-05).
-     *
-     * @return array<int, mixed>
-     */
-    private function designationRule(): array
-    {
-        return ['required', 'integer', Designation::masterRule()];
     }
 
     /**

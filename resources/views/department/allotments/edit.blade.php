@@ -89,13 +89,6 @@
                                             <option value="{{ $gender }}" @selected($officer->gender === $gender)>{{ __('identity.gender.'.$gender) }}</option>
                                         @endforeach
                                     </select></div>
-                                <div class="col-12"><label class="form-label">{{ __('department.users.designation') }}</label>
-                                    <select class="form-select form-select-sm" name="designation_id" required>
-                                        <option value="">{{ __('ui.select') }}</option>
-                                        @foreach ($designations as $designation)
-                                            <option value="{{ $designation->id }}" @selected($officer->designation_id === $designation->id)>{{ $designation->name }}</option>
-                                        @endforeach
-                                    </select></div>
                                 <div class="col-12"><label class="form-label">{{ __('allotments.details.reason') }}</label>
                                     <input class="form-control form-control-sm" name="reason" required maxlength="500"></div>
                                 <div class="col-12"><button class="btn btn-outline-primary btn-sm">{{ __('allotments.details.save') }}</button></div>
