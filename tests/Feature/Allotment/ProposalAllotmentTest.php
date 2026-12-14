@@ -353,10 +353,18 @@ class ProposalAllotmentTest extends TestCase
         $this->assertSame('transfer', $rows[1]->reason);
         $this->assertDatabaseHas('activity_timelines', ['event' => 'proposal.reallotted', 'causer_id' => $this->departmentAdmin->id]);
 
-        // The order, the declaration and the Department Admin's eSign go with it (MoM of 2026-10-29).
+        // The order and the declaration go with it (MoM of 2026-10-29); a Pre-DPC being
+        // prepared has no eSign of its own (2026-12-14) — the send signs it, naming them.
         $this->assertSame('assignment-order.pdf', $rows[1]->order_name);
         $this->assertNotNull($rows[1]->declaration_accepted_at);
-        $this->assertTrue(Signature::query()->where('signable_type', $rows[1]->getMorphClass())->where('signable_id', $rows[1]->id)->where('user_id', $this->departmentAdmin->id)->exists());
+        $this->assertFalse(Signature::query()->where('signable_type', $rows[1]->getMorphClass())->where('signable_id', $rows[1]->id)->exists());
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $sent = Signature::query()->where('signable_type', $proposal->getMorphClass())->where('signable_id', $proposal->id)->where('user_id', $this->departmentAdmin->id)->latest('id')->firstOrFail();
+        $signed = (string) Storage::disk($sent->signed_disk)->get($sent->signed_path);
+        $this->assertStringContainsString('Allotted:', $signed);
+        $this->assertStringContainsString((string) $this->otherAo->email, $signed);
+        $this->assertStringContainsString((string) $this->otherAh->email, $signed);
+        $this->assertStringContainsString((string) $rows[1]->order_sha256, $signed);
 
         $this->actingAs($this->departmentAdmin)->get(route('department.allotments.pre-dpc.history', $proposal))
             ->assertOk()->assertSee('Allotted AO')->assertSee('Other AO')->assertSee(__('allotments.reasons.transfer'))->assertSee('assignment-order.pdf');
@@ -364,26 +372,64 @@ class ProposalAllotmentTest extends TestCase
     }
 
     /**
-     * The order, the declaration and the eSign are each required (MoM of
-     * 2026-10-29); an eSign in another name allots nothing and keeps no order.
+     * The unsigned allotment is judged under the send's row lock (2026-12-14): once
+     * the Pre-DPC has been sent, one asked for without an eSign is refused and nothing
+     * changes, so no allotment after a send goes unsigned.
      */
-    public function test_an_allotment_needs_its_order_declaration_and_a_matching_esign(): void
+    public function test_an_unsigned_allotment_is_refused_once_the_pre_dpc_has_been_sent(): void
+    {
+        $proposal = $this->opened();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->assertSame('submitted', $proposal->fresh()->status->value);
+        $before = ProposalAllotment::query()->count();
+        $order = ['disk' => 'local', 'path' => 'allotment-orders/x.pdf', 'name' => 'x.pdf', 'sha256' => str_repeat('a', 64)];
+
+        try {
+            app(ProposalAllotmentService::class)->allot($proposal, $this->otherAo, $this->ah, $this->departmentAdmin, 'transfer', $order, sign: false);
+            $this->fail('An unsigned allotment of a sent Pre-DPC was accepted.');
+        } catch (AllotmentRefused $e) {
+            $this->assertSame(__('allotments.errors.sent_meanwhile'), $e->getMessage());
+        }
+
+        $this->assertSame($before, ProposalAllotment::query()->count());
+        $this->assertSame($this->ao->id, $proposal->fresh()->currentAllotment->ao_user_id);
+    }
+
+    /**
+     * A Pre-DPC being prepared is allotted with its order and declaration and no eSign
+     * (2026-12-14): the Department Admin signs once, sending it. Once it is sent, a
+     * reassignment is eSigned as before, and an eSign in another name allots nothing
+     * and keeps no order (MoM of 2026-10-29).
+     */
+    public function test_an_allotment_needs_its_order_and_declaration_and_an_esign_only_once_sent(): void
     {
         $proposal = $this->opened();
         Storage::fake((string) config('dpc.documents.disk', 'local'));
 
+        // Being prepared: the order and the declaration, no consent to an eSign.
         $this->actingAs($this->departmentAdmin)->put(route('department.allotments.pre-dpc.update', $proposal), [
             'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
-        ])->assertSessionHasErrors(['order', 'declaration', 'consent']);
+        ])->assertSessionHasErrors(['order', 'declaration'])->assertSessionDoesntHaveErrors('consent');
 
         $this->get(route('department.allotments.pre-dpc.edit', $proposal))->assertOk()
             ->assertSee(config('dpc.declarations.allotment.hi'))->assertSee(config('dpc.declarations.allotment.en'))
-            ->assertSee(__('allotments.reasons.official_permission'));
+            ->assertSee(__('allotments.reasons.official_permission'))
+            ->assertDontSee('name="consent"', false)->assertSee('id="allotment-signed-with-send"', false)
+            ->assertSee(__('allotments.save_go_to_send'));
+
+        // Sent: a reassignment asks for the eSign, and one in another name allots nothing.
+        $this->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->get(route('department.allotments.pre-dpc.edit', $proposal))->assertOk()
+            ->assertSee('name="consent"', false)->assertDontSee('id="allotment-signed-with-send"', false);
+        $this->put(route('department.allotments.pre-dpc.update', $proposal), [
+            'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
+        ])->assertSessionHasErrors(['order', 'declaration', 'consent']);
 
         $response = $this->put(route('department.allotments.pre-dpc.update', $proposal), [
             'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
             'order' => UploadedFile::fake()->create('order.pdf', 20, 'application/pdf'), 'declaration' => '1', 'consent' => '1',
         ]);
+        $this->assertStringContainsString('/esign/simulator', (string) $response->headers->get('Location'));
         $this->throughEsign($response, 'Somebody Else')->assertSessionHasErrors('ao_user_id');
 
         $this->assertSame($this->ao->id, $proposal->fresh()->currentAllotment->ao_user_id, 'Nothing was allotted.');

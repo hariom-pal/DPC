@@ -56,13 +56,6 @@ class AllotOfficers implements SignedAction
             return redirect()->to($this->editUrl($proposal))->withErrors(['ao_user_id' => $e->getMessage()]);
         }
 
-        // A Pre-DPC still to be sent: back to it, at its declaration and send (2026-12-14).
-        if ($proposal instanceof PreDpcProposal && $proposal->status->isEditable()) {
-            return redirect()->to(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
-                ->with('status', __('allotments.saved', ['proposal' => (string) ($payload['label'] ?? ''), 'ao' => $ao->name, 'ah' => $ah->name]))
-                ->with('next_step', __('predpc.flow.allotted_send_next'));
-        }
-
         return redirect()->route('department.allotments.index', $proposal instanceof PreDpcProposal ? ['view' => 'pre-dpc'] : [])
             ->with('status', __('allotments.saved', ['proposal' => (string) ($payload['label'] ?? ''), 'ao' => $ao->name, 'ah' => $ah->name]))
             // MoM of 12 November 2026: "Allotment is Done. Now ask your AO to create DPC."

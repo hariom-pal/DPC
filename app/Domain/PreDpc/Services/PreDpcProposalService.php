@@ -203,7 +203,7 @@ class PreDpcProposalService
                 $signature = $this->signatures->signVerified(
                     $actor,
                     $locked,
-                    $this->renderDocument($locked, $vacancy)."\n\nDeclaration:\n".config('dpc.declarations.pre_dpc_submit.hi')."\n".config('dpc.declarations.pre_dpc_submit.en'),
+                    $this->renderDocument($locked, $vacancy).$this->renderAllotment($locked)."\n\nDeclaration:\n".config('dpc.declarations.pre_dpc_submit.hi')."\n".config('dpc.declarations.pre_dpc_submit.en'),
                     "pre-dpc-{$locked->pre_dpc_number}-v{$locked->version}-submission.txt",
                     ['action' => 'submit', 'vacancy_sha256' => $vacancy['sha256'] ?? null],
                 );
@@ -796,6 +796,30 @@ class PreDpcProposalService
         if (app()->environment('production') && Feature::CscDigiSign->disabled()) {
             throw new WorkflowException((string) __('messages.errors.signing_unavailable_pre_dpc'));
         }
+    }
+
+    /**
+     * The AO and AH the Pre-DPC is sent to, and the assignment order they were
+     * allotted under, in the sending's signed document (2026-12-14): a Pre-DPC being
+     * prepared is allotted without an eSign of its own, so this is where the
+     * Department Admin signs for it.
+     */
+    private function renderAllotment(PreDpcProposal $proposal): string
+    {
+        $allotment = $proposal->currentAllotment()->with(['ao', 'ah'])->first();
+
+        if ($allotment === null) {
+            return '';
+        }
+
+        return implode("\n", [
+            '',
+            '',
+            'Allotted:',
+            '  AO: '.$allotment->ao->name.' <'.$allotment->ao->email.'>',
+            '  AH: '.$allotment->ah->name.' <'.$allotment->ah->email.'>',
+            '  Assignment order: '.($allotment->order_name ?? '—').' SHA-256 '.($allotment->order_sha256 ?? '—'),
+        ]);
     }
 
     /**

@@ -45,17 +45,22 @@
                 <div class="form-text">{{ __('allotments.order.hint') }}</div>
             </div>
             <div class="col-12">@include('partials.declaration', ['key' => 'allotment'])</div>
-            <div class="col-12">
-                <div class="form-check">
-                    <input class="form-check-input @error('consent') is-invalid @enderror" type="checkbox" name="consent" value="1" id="consent" required>
-                    <label class="form-check-label small" for="consent">{{ __('esign.page.consent') }}</label>
-                    @error('consent')<div class="invalid-feedback">{{ $message }}</div>@enderror
+            @if ($signsAllotment)
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input @error('consent') is-invalid @enderror" type="checkbox" name="consent" value="1" id="consent" required>
+                        <label class="form-check-label small" for="consent">{{ __('esign.page.consent') }}</label>
+                        @error('consent')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="form-text">{{ __('allotments.order.esign_note') }}</div>
                 </div>
-                <div class="form-text">{{ __('allotments.order.esign_note') }}</div>
-            </div>
+            @else
+                {{-- A Pre-DPC being prepared (2026-12-14): no eSign here; one, when it is sent. --}}
+                <div class="col-12"><div class="form-text" id="allotment-signed-with-send">{{ __('allotments.order.signed_with_send') }}</div></div>
+            @endif
         </div>
         <div class="card-footer bg-transparent d-flex gap-2">
-            <button type="submit" class="btn btn-primary">{{ $current ? __('allotments.reassign') : __('allotments.allot') }}</button>
+            <button type="submit" class="btn btn-primary" id="allotment-submit">{{ $signsAllotment ? ($current ? __('allotments.reassign') : __('allotments.allot')) : __('allotments.save_go_to_send') }}</button>
             <a href="{{ route('department.allotments.index', $proposal instanceof \App\Domain\PreDpc\Models\PreDpcProposal ? ['view' => 'pre-dpc'] : []) }}" class="btn btn-outline-secondary">{{ __('ui.cancel') }}</a>
         </div>
     </form>

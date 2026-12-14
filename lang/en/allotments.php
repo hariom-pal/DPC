@@ -38,6 +38,7 @@ return [
         'declaration_required' => 'Tick the declaration to allot the officers.',
         'download' => 'Order',
         'esign_note' => 'The allotment is eSigned by you; on the next screen, sign to complete it.',
+        'signed_with_send' => 'No eSign here: you sign once, when you send the Pre-DPC to the AO — that signed document names this AO, AH and order.',
     ],
     'reasons' => [
         'transfer' => 'Transfer to other dept',
@@ -93,6 +94,7 @@ return [
     'saved' => ':proposal allotted to :ao (AO) and :ah (AH).',
     'allot' => 'Allot',
     'reassign' => 'Reassign',
+    'save_go_to_send' => 'Save and go to Send →',
     'history' => 'History',
     'history_title' => 'Allotment history — :proposal',
     'back' => 'Back to allotments',
@@ -136,5 +138,6 @@ return [
         'post_not_in_force' => 'Choose a post in force in the Department Post master.',
         'exercise_in_force' => 'An approved Pre-DPC (:number) is already in force for this post and year. Its allotted AO amends it.',
         'not_allotted' => 'This proposal is awaiting allotment by the Department Admin.',
+        'sent_meanwhile' => 'This Pre-DPC has just been sent, so its allotment needs your eSign. Allot again.',
     ],
 ];

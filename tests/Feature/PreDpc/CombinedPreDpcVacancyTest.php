@@ -211,8 +211,17 @@ class CombinedPreDpcVacancyTest extends TestCase
         ProposalAllotment::query()->update(['ended_at' => now()]);
         $save()->assertRedirect(route('department.allotments.pre-dpc.edit', $proposal))->assertSessionHas('status', __('allotments.saved_assign_next'));
 
-        // Allotted: to the Pre-DPC and its send.
-        app(ProposalAllotmentService::class)->allot($proposal->fresh(), $this->ao, $this->ah, $this->da);
+        // Allotted on the screen, with no eSign of its own (2026-12-14): straight on to
+        // the send, the Department Admin's one eSign.
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $this->actingAs($this->da)->put(route('department.allotments.pre-dpc.update', $proposal), [
+            'ao_user_id' => $this->ao->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
+            'order' => UploadedFile::fake()->create('order.pdf', 20, 'application/pdf'), 'declaration' => '1',
+        ])->assertSessionHasNoErrors()
+            ->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
+            ->assertSessionHas('next_step', __('predpc.flow.allotted_send_next'));
+        $this->assertSame($this->ao->id, $proposal->fresh()->currentAllotment->ao_user_id);
+        $this->assertSame(0, Signature::query()->where('signable_type', (new ProposalAllotment)->getMorphClass())->count());
         $save()->assertRedirect(route('pre-dpc.show', $proposal));
         $this->assertSame(1, VacancyPosition::query()->count());
     }

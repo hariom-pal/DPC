@@ -553,6 +553,24 @@ class DpcProposalCompletenessService
     }
 
     /**
+     * What the AO must finish before submitting: the checklist without the DPC
+     * Committee. The committee is the AH's, composed after the AO submits and
+     * checked at the AH's approval ({@see committeeGap()}), not at the AO's
+     * submission (MoM of 27 November 2026, point 4). The show page's readiness card,
+     * the AO's next step and {@see missingSections()} all read this one list, so the
+     * AO is never pointed at a screen only the AH may open (2026-12-14).
+     *
+     * @return list<array<string, bool|string>>
+     */
+    public function submissionChecklist(DpcProposal $proposal): array
+    {
+        return array_values(array_filter(
+            $this->checklist($proposal),
+            fn (array $section): bool => $section['key'] !== 'committee',
+        ));
+    }
+
+    /**
      * Human-readable labels of the sections still outstanding.
      *
      * @return list<string>
@@ -561,12 +579,7 @@ class DpcProposalCompletenessService
     {
         $missing = [];
 
-        foreach ($this->checklist($proposal) as $section) {
-            // The committee is the AH's, checked at the AH's approval, not at the AO's
-            // submission (MoM of 27 November 2026, point 4).
-            if ($section['key'] === 'committee') {
-                continue;
-            }
+        foreach ($this->submissionChecklist($proposal) as $section) {
             if (! $section['complete']) {
                 $missing[] = $section['label'].' ('.$section['screen'].')';
             }

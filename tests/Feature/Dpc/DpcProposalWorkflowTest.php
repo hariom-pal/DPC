@@ -11,6 +11,8 @@ use App\Domain\Dpc\Enums\DpcStage;
 use App\Domain\Dpc\Models\DpcCommitteeMember;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Services\DpcCommitteeService;
+use App\Domain\Dpc\Services\DpcNextStep;
+use App\Domain\Dpc\Services\DpcProposalCompletenessService;
 use App\Domain\Dpc\Services\DpcStageService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\DpcType;
@@ -111,6 +113,56 @@ class DpcProposalWorkflowTest extends TestCase
         app(DpcCommitteeService::class)->compose($proposal->fresh(), $this->committeeRows($proposal), $this->ah);
         $this->actingAs($this->ah)->post(route('dpc-proposals.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(DpcProposalStatus::PendingSecretary, $proposal->fresh()->status);
+    }
+
+    /**
+     * The AO is never pointed at the committee (2026-12-14): it is the AH's, composed
+     * after the AO submits. Neither the readiness card, its Complete button nor the
+     * next step names it to the AO, the committee screen stays forbidden to the AO,
+     * the AO submits with no committee at all, and the allotted AH composes it then.
+     */
+    public function test_the_ao_is_never_asked_to_compose_the_committee(): void
+    {
+        $proposal = $this->draft();
+        $committeeUrl = route('dpc-proposals.committee', $proposal);
+        $committeeStep = __('dpc.next_step.complete_section', ['section' => 'DPC Committee']);
+
+        // A fresh draft: other sections are outstanding, and none of them is the committee.
+        $this->assertNotContains('committee', array_column(app(DpcProposalCompletenessService::class)->submissionChecklist($proposal), 'key'));
+        $this->assertNotSame('checklist-committee', app(DpcNextStep::class)->for($proposal, $this->ao)['target'] ?? null);
+        $this->actingAs($this->ao)->get(route('dpc-proposals.show', $proposal))->assertOk()
+            ->assertSee('id="checklist-working_officers"', false)
+            ->assertDontSee('id="checklist-committee"', false)
+            ->assertDontSee($committeeUrl, false)
+            ->assertDontSee($committeeStep)
+            ->assertDontSee('id="manage-committee"', false);
+
+        // Everything else complete, the committee empty: the AO is told to submit.
+        $this->makeProposalSubmittable($proposal);
+        DpcCommitteeMember::query()->where('dpc_proposal_id', $proposal->id)->delete();
+        $this->assertNotNull(app(DpcProposalCompletenessService::class)->committeeGap($proposal->fresh()), 'The committee really is incomplete.');
+        $this->assertSame([], app(DpcProposalCompletenessService::class)->missingSections($proposal->fresh()));
+        $this->assertSame('dpc-submit', app(DpcNextStep::class)->for($proposal->fresh(), $this->ao)['target'] ?? null);
+        $this->actingAs($this->ao)->get(route('dpc-proposals.show', $proposal))->assertOk()
+            ->assertSee(__('dpc.next_step.submit'))
+            ->assertDontSee('id="checklist-committee"', false)
+            ->assertDontSee($committeeUrl, false)
+            ->assertDontSee($committeeStep);
+
+        // Authorization unchanged: the committee screen and its save stay forbidden to the AO.
+        $this->actingAs($this->ao)->get($committeeUrl)->assertForbidden();
+        $this->actingAs($this->ao)->put(route('dpc-proposals.committee.update', $proposal), ['members' => []])->assertForbidden();
+
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(DpcProposalStatus::Submitted, $proposal->fresh()->status);
+
+        // Submitted: the allotted AH opens the committee screen and composes it.
+        $this->assertTrue($this->ah->can('manageCommittee', $proposal->fresh()));
+        $this->actingAs($this->ah)->get(route('dpc-proposals.show', $proposal))->assertSee('id="manage-committee"', false);
+        $this->actingAs($this->ah)->get($committeeUrl)->assertOk();
+        $this->actingAs($this->ao)->get($committeeUrl)->assertForbidden();
+        app(DpcCommitteeService::class)->compose($proposal->fresh(), $this->committeeRows($proposal), $this->ah);
+        $this->assertNull(app(DpcProposalCompletenessService::class)->committeeGap($proposal->fresh()));
     }
 
     public function test_ah_approval_is_a_single_transition_with_one_signature_and_generates_dpc_id(): void

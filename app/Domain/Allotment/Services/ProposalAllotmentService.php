@@ -150,24 +150,41 @@ class ProposalAllotmentService
     }
 
     /**
+     * Whether an allotment is eSigned on its own (2026-12-14). A Pre-DPC still being
+     * prepared — a draft, or one sent back — is not: the Department Admin signs once,
+     * when sending it, and that signed document names its AO, AH and assignment
+     * order. A reassignment after the send, and a DPC's allotment, are signed as
+     * before, there being no send to sign them with.
+     */
+    public function signsAllotment(PreDpcProposal|DpcProposal $proposal): bool
+    {
+        return ! ($proposal instanceof PreDpcProposal && $proposal->status->isEditable());
+    }
+
+    /**
      * Allot the proposal, or reassign it (ending the current allotment).
      *
      * A reassignment needs a reason (A5); a first allotment does not.
      *
-     * @throws AllotmentRefused
-     */
-    /**
      * With an $order (MoM of 2026-10-29) — the Government Order / assignment
      * document the Department Admin uploaded and declared against — the
      * allotment carries it and is eSigned by the Department Admin in the same
      * transaction: an eSign that fails or does not match allots nothing.
      *
      * @param  array{disk: string, path: string, name: string, sha256: string}|null  $order
+     *
+     * @throws AllotmentRefused
      */
-    public function allot(PreDpcProposal|DpcProposal $proposal, User $ao, User $ah, ?User $by, ?string $reason = null, ?array $order = null): ProposalAllotment
+    public function allot(PreDpcProposal|DpcProposal $proposal, User $ao, User $ah, ?User $by, ?string $reason = null, ?array $order = null, bool $sign = true): ProposalAllotment
     {
         if ($order === null || $by === null) {
             return $this->record($proposal, $ao, $ah, $by, $reason, null);
+        }
+
+        // Kept with its order and declaration, signed later with the Pre-DPC's send
+        // (2026-12-14): see signsAllotment().
+        if (! $sign) {
+            return $this->record($proposal, $ao, $ah, $by, $reason, $order, sign: false);
         }
 
         try {
@@ -183,7 +200,7 @@ class ProposalAllotmentService
     /**
      * @param  array{disk: string, path: string, name: string, sha256: string}|null  $order
      */
-    private function record(PreDpcProposal|DpcProposal $proposal, User $ao, User $ah, ?User $by, ?string $reason, ?array $order): ProposalAllotment
+    private function record(PreDpcProposal|DpcProposal $proposal, User $ao, User $ah, ?User $by, ?string $reason, ?array $order, bool $sign = true): ProposalAllotment
     {
         // One officer is never both the AO and the AH of a proposal: the AH
         // approves what the AO prepared (Phase 0, 2026-10-27).
@@ -194,7 +211,14 @@ class ProposalAllotmentService
         $this->assertOfficer($ao, $proposal->department_id, Role::AuthorizedOfficer);
         $this->assertOfficer($ah, $proposal->department_id, Role::AdministrativeHead);
 
-        return DB::transaction(function () use ($proposal, $ao, $ah, $by, $reason, $order): ProposalAllotment {
+        return DB::transaction(function () use ($proposal, $ao, $ah, $by, $reason, $order, $sign): ProposalAllotment {
+            // Unsigned only while still being prepared, judged under the same row lock
+            // the send takes: a Pre-DPC sent meanwhile is allotted with an eSign, so
+            // no allotment after a send goes unsigned (2026-12-14).
+            if (! $sign && $this->signsAllotment($proposal->newQuery()->lockForUpdate()->findOrFail($proposal->getKey()))) {
+                throw new AllotmentRefused((string) __('allotments.errors.sent_meanwhile'));
+            }
+
             $current = ProposalAllotment::query()
                 ->current()
                 ->where($this->key($proposal), $proposal->getKey())
@@ -268,7 +292,7 @@ class ProposalAllotmentService
                 'declaration_accepted_at' => now(),
             ]));
 
-            if ($order !== null && $by !== null) {
+            if ($order !== null && $by !== null && $sign) {
                 $this->signatures->signVerified($by, $allotment, $this->document($proposal, $allotment, $ao, $ah, $by, $reason, $order), "allotment-{$allotment->id}.txt", ['action' => 'allot']);
             }
 

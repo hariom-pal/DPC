@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Allotment\Requests;
 
+use App\Domain\Allotment\Services\ProposalAllotmentService;
+use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Enums\OfficerChangeReason;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -33,8 +36,17 @@ class AllotProposalRequest extends FormRequest
             // against it, and consent to the eSign (MoM of 2026-10-29).
             'order' => ['required', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'extensions:pdf', 'max:10240'],
             'declaration' => ['accepted'],
-            'consent' => ['accepted'],
+            // No eSign for a Pre-DPC being prepared (2026-12-14): it is signed once, sent.
+            'consent' => [Rule::excludeIf(fn (): bool => ! $this->signs()), 'accepted'],
         ];
+    }
+
+    private function signs(): bool
+    {
+        $proposal = $this->route('preDpc') ?? $this->route('dpcProposal');
+
+        return ! ($proposal instanceof PreDpcProposal || $proposal instanceof DpcProposal)
+            || app(ProposalAllotmentService::class)->signsAllotment($proposal);
     }
 
     /**

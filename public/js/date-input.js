@@ -151,6 +151,17 @@
             validate();
         });
 
+        // A script that locks or unlocks the field later (the AO / AH picker filling a
+        // chosen officer's date of birth read-only, 2026-12-14) sets it on the hidden
+        // input; the box people see, and its calendar, follow.
+        if (typeof MutationObserver === 'function') {
+            new MutationObserver(function () {
+                box.readOnly = native.readOnly;
+                box.disabled = native.disabled;
+                button.disabled = native.disabled || native.readOnly;
+            }).observe(native, {attributes: true, attributeFilter: ['readonly', 'disabled']});
+        }
+
         button.addEventListener('click', function () {
             try {
                 if (typeof native.showPicker === 'function') { native.showPicker(); return; }

@@ -156,13 +156,20 @@ class DpcProposalClosureTest extends TestCase
         );
     }
 
+    /**
+     * The card lists what the AO must finish, and the DPC Committee is not among it:
+     * the committee is the AH's, composed after submission (2026-12-14).
+     */
     public function test_readiness_checklist_is_shown_to_the_officer_while_editable(): void
     {
         $this->actingAs($this->ao)
             ->get(route('dpc-proposals.show', $this->proposal))
             ->assertOk()
             ->assertSee('Readiness for Submission')
-            ->assertSee('No committee members named yet.');
+            ->assertSee('id="checklist-working_officers"', false)
+            ->assertSee('Working Officers &amp; Vacancies', false)
+            ->assertDontSee('id="checklist-committee"', false)
+            ->assertDontSee('No committee members named yet.');
     }
 
     // ------------------------------------------------------------------- review

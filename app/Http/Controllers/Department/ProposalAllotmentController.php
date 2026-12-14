@@ -26,6 +26,7 @@ use App\Http\SignedActions\AllotOfficers;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -167,6 +168,8 @@ class ProposalAllotmentController extends Controller
             'current' => $this->allotments->current($proposal)?->loadMissing(['ao', 'ah']),
             'department' => Department::query()->find($proposal->department_id),
             'proposal' => $proposal,
+            // A Pre-DPC being prepared is allotted without an eSign (2026-12-14).
+            'signsAllotment' => $this->allotments->signsAllotment($proposal),
         ]);
     }
 
@@ -182,7 +185,7 @@ class ProposalAllotmentController extends Controller
                 $this->preDpcs->assertComplete($proposal);
             }
 
-            if (! $this->gate->available()) {
+            if ($this->allotments->signsAllotment($proposal) && ! $this->gate->available()) {
                 throw new WorkflowException((string) __('esign.errors.unavailable'));
             }
         } catch (AllotmentRefused|WorkflowException $e) {
@@ -193,6 +196,27 @@ class ProposalAllotmentController extends Controller
         // declares against it and eSigns (MoM of 2026-10-29). A declined or
         // failed eSign removes it again.
         $stored = $this->documents->store($request->file('order'), 'allotment-orders');
+        $order = [
+            'disk' => $stored['document_disk'], 'path' => $stored['document_path'],
+            'name' => $stored['document_name'], 'sha256' => $stored['document_sha256'],
+        ];
+
+        // A Pre-DPC being prepared (2026-12-14): no eSign here. The Department Admin
+        // signs once, when sending it to the AO, and that document names the AO, the
+        // AH and this order; so straight on to the send.
+        if ($proposal instanceof PreDpcProposal && ! $this->allotments->signsAllotment($proposal)) {
+            try {
+                $this->allotments->allot($proposal, $ao, $ah, $admin, $request->input('reason'), $order, sign: false);
+            } catch (AllotmentRefused $e) {
+                Storage::disk($order['disk'])->delete($order['path']);
+
+                return back()->withInput()->withErrors(['ao_user_id' => $e->getMessage()]);
+            }
+
+            return redirect()->to(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
+                ->with('status', __('allotments.saved', ['proposal' => $label, 'ao' => $ao->name, 'ah' => $ah->name]))
+                ->with('next_step', __('predpc.flow.allotted_send_next'));
+        }
 
         return $this->gate->begin($request, $admin, AllotOfficers::class, [
             'kind' => $proposal instanceof PreDpcProposal ? 'pre_dpc' : 'dpc',
@@ -200,10 +224,7 @@ class ProposalAllotmentController extends Controller
             'ao' => $ao->id,
             'ah' => $ah->id,
             'reason' => $request->input('reason'),
-            'order' => [
-                'disk' => $stored['document_disk'], 'path' => $stored['document_path'],
-                'name' => $stored['document_name'], 'sha256' => $stored['document_sha256'],
-            ],
+            'order' => $order,
             'label' => $label,
         ]);
     }

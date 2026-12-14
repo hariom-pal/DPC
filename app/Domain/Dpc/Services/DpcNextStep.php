@@ -56,7 +56,7 @@ class DpcNextStep
                 return $step('with_ao');
             }
 
-            $pending = collect($this->completeness->checklist($proposal))->first(fn (array $section): bool => ! $section['complete']);
+            $pending = collect($this->completeness->submissionChecklist($proposal))->first(fn (array $section): bool => ! $section['complete']);
 
             return $pending === null
                 ? $step('submit', 'dpc-submit')

@@ -490,7 +490,7 @@ class DpcProposalController extends Controller
 
         return view('dpc-proposals.show', [
             'proposal' => $dpcProposal,
-            'checklist' => $this->completeness->checklist($dpcProposal),
+            'checklist' => $this->completeness->submissionChecklist($dpcProposal),
             'verificationStatus' => $this->verification->status($dpcProposal),
 
             // Suggestion 9: the recorded rule stands, and the officer is told when

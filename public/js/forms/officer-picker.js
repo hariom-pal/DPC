@@ -86,6 +86,8 @@
             fields.mobile.value = existing ? officer.mobile || '' : '';
             fields.gender.value = existing ? officer.gender || '' : '';
             fields.dob.value = existing ? officer.date_of_birth || '' : '';
+            // Shown in the DD-MM-YYYY box too, not only in the hidden field it submits.
+            fields.dob.dispatchEvent(new Event('change', {bubbles: true}));
             fields.employeeNumber.readOnly = existing;
             fields.name.readOnly = existing;
             fields.dob.readOnly = existing;
