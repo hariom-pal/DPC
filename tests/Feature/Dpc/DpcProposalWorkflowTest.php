@@ -121,6 +121,50 @@ class DpcProposalWorkflowTest extends TestCase
      * next step names it to the AO, the committee screen stays forbidden to the AO,
      * the AO submits with no committee at all, and the allotted AH composes it then.
      */
+    /**
+     * The page in four tabs (2026-12-15): what to do now with the readiness steps on one
+     * row and the actions, then the sections, the calculation and order, the history.
+     */
+    public function test_the_proposal_page_is_in_tabs_with_a_one_row_readiness(): void
+    {
+        $proposal = $this->draft();
+        $checklist = app(DpcProposalCompletenessService::class)->submissionChecklist($proposal);
+        $next = collect($checklist)->first(fn (array $section): bool => ! $section['complete']);
+        $this->assertNotNull($next);
+
+        $page = (string) $this->actingAs($this->ao)->get(route('dpc-proposals.show', $proposal))->assertOk()
+            ->assertSee('id="dpc-tabs"', false)
+            ->assertSee('js/dpc-tabs.js', false)
+            ->assertSee(__('dpc.show.readiness_next', ['section' => $next['label']]))
+            ->assertSee('data-sections-done>'.collect($checklist)->where('complete', true)->count().'/'.count($checklist), false)
+            ->getContent();
+
+        // Each piece in its own tab, in this order.
+        $order = ['id="dpc-tab-overview"', 'id="dpc-readiness-steps"', 'id="dpc-readiness-next"', 'id="dpc-submit"',
+            'id="dpc-tab-sections"', 'id="proposal-effective-date"',
+            'id="dpc-tab-calculation"', 'id="section-promotion-order"',
+            'id="dpc-tab-history"', e(__('ui.workflow_history'))];
+        $at = array_map(fn (string $needle): int|false => strpos($page, $needle), $order);
+        $this->assertNotContains(false, $at, 'Every piece is on the page.');
+        $sorted = $at;
+        sort($sorted);
+        $this->assertSame($sorted, $at, 'Each piece sits in its own tab, in order.');
+
+        // Every outstanding step still leads the AO to its screen, now from its pill.
+        foreach ($checklist as $section) {
+            if (! $section['complete']) {
+                $this->assertStringContainsString('href="'.route($section['route'], $proposal).'"', $page);
+            }
+        }
+
+        // All complete: the row says so, and the Sections tab counts every one.
+        $this->makeProposalSubmittable($proposal);
+        $done = app(DpcProposalCompletenessService::class)->submissionChecklist($proposal->fresh());
+        $this->actingAs($this->ao)->get(route('dpc-proposals.show', $proposal))->assertOk()
+            ->assertSee(__('dpc.show.readiness_all_done'))
+            ->assertSee('data-sections-done>'.count($done).'/'.count($done), false);
+    }
+
     public function test_the_ao_is_never_asked_to_compose_the_committee(): void
     {
         $proposal = $this->draft();

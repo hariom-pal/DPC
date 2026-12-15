@@ -69,31 +69,61 @@
                 </div>
             @endif
 
-            @if ($proposal->status->isEditable())
-                {{-- Final workflow validation (M4 Phase 7): the S14→S18 sequence
-                     must be finished before the AH is asked to review and sign. --}}
-                <div class="card border-0 shadow-sm mb-3">
+            {{-- The proposal in tabs (2026-12-15), so the page does not scroll for ever: what
+                 to do now, the six sections, the calculation and order, and the history. All
+                 four are rendered at once and only shown in turn; public/js/dpc-tabs.js opens
+                 the tab holding the next step, an error or the linked element. --}}
+            @php($readiness = $proposal->status->isEditable() ? collect($checklist) : collect())
+            @php($nextSection = $readiness->first(fn (array $section): bool => ! $section['complete']))
+            <ul class="nav nav-tabs mb-3" id="dpc-tabs" role="tablist" aria-label="{{ __('dpc.show.tabs.label') }}">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="dpc-tab-overview-btn" data-bs-toggle="tab" data-bs-target="#dpc-tab-overview" type="button" role="tab" aria-controls="dpc-tab-overview" aria-selected="true">{{ __('dpc.show.tabs.overview') }}</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="dpc-tab-sections-btn" data-bs-toggle="tab" data-bs-target="#dpc-tab-sections" type="button" role="tab" aria-controls="dpc-tab-sections" aria-selected="false">{{ __('dpc.show.tabs.sections') }}
+                        @if ($readiness->isNotEmpty())
+                            <span class="badge {{ $nextSection === null ? 'text-bg-success' : 'text-bg-warning' }} ms-1" data-sections-done>{{ $readiness->where('complete', true)->count() }}/{{ $readiness->count() }}</span>
+                        @endif
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="dpc-tab-calculation-btn" data-bs-toggle="tab" data-bs-target="#dpc-tab-calculation" type="button" role="tab" aria-controls="dpc-tab-calculation" aria-selected="false">{{ __('dpc.show.tabs.calculation') }}</button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="dpc-tab-history-btn" data-bs-toggle="tab" data-bs-target="#dpc-tab-history" type="button" role="tab" aria-controls="dpc-tab-history" aria-selected="false">{{ __('dpc.show.tabs.history') }}</button>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="dpc-tab-content">
+            <div class="tab-pane fade show active" id="dpc-tab-overview" role="tabpanel" aria-labelledby="dpc-tab-overview-btn" tabindex="0">
+            @if ($readiness->isNotEmpty())
+                {{-- Final workflow validation (M4 Phase 7): the S14 to S18 sequence must be
+                     finished before the AH is asked to review and sign. One row of steps
+                     (2026-12-15); a step's detail is on hover, the next one's in full. --}}
+                <div class="card border-0 shadow-sm mb-3" id="dpc-readiness">
                     <div class="card-body">
                         <h2 class="h6">{{ __('dpc.show.readiness_for_submission') }}</h2>
-                        <ul class="list-group list-group-flush">
-                            @foreach ($checklist as $section)
-                                <li class="list-group-item px-0 d-flex justify-content-between align-items-start" id="checklist-{{ $section['key'] }}">
-                                    <span>
-                                        @if ($section['complete'])
-                                            <span class="badge text-bg-success">✓</span>
-                                        @else
-                                            <span class="badge text-bg-warning">!</span>
-                                        @endif
-                                        <strong>{{ $section['label'] }}</strong>
-                                        <span class="text-muted small">({{ $section['screen'] }})</span>
-                                        <div class="small text-muted ms-4">{{ $section['detail'] }}</div>
-                                    </span>
+                        <ol class="list-unstyled d-flex flex-wrap gap-2 mb-2" id="dpc-readiness-steps">
+                            @foreach ($readiness as $section)
+                                <li id="checklist-{{ $section['key'] }}" class="dpc-step" data-complete="{{ $section['complete'] ? '1' : '0' }}">
                                     @if (! $section['complete'] && $isAO)
-                                        <a href="{{ route($section['route'], $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('dpc.show.complete') }}</a>
+                                        <a href="{{ route($section['route'], $proposal) }}" class="badge rounded-pill text-bg-warning text-decoration-none dpc-step-pill" title="{{ $section['label'] }} ({{ $section['screen'] }}): {{ $section['detail'] }}">! {{ $section['label'] }}</a>
+                                    @else
+                                        <span class="badge rounded-pill {{ $section['complete'] ? 'text-bg-success' : 'text-bg-warning' }} dpc-step-pill" title="{{ $section['label'] }} ({{ $section['screen'] }}): {{ $section['detail'] }}">{{ $section['complete'] ? '✓' : '!' }} {{ $section['label'] }}</span>
                                     @endif
                                 </li>
                             @endforeach
-                        </ul>
+                        </ol>
+                        @if ($nextSection !== null)
+                            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap small" id="dpc-readiness-next">
+                                <div><strong>{{ __('dpc.show.readiness_next', ['section' => $nextSection['label']]) }}</strong> <span class="text-muted">({{ $nextSection['screen'] }})</span> <span class="text-muted">{{ $nextSection['detail'] }}</span></div>
+                                @if ($isAO)
+                                    <a href="{{ route($nextSection['route'], $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('dpc.show.complete') }}</a>
+                                @endif
+                            </div>
+                        @else
+                            <div class="small text-success" id="dpc-readiness-next">{{ __('dpc.show.readiness_all_done') }}</div>
+                        @endif
                     </div>
                 </div>
             @endif
@@ -120,6 +150,48 @@
                 <div class="mb-3" id="tabulation-link"><a href="{{ route('dpc-proposals.tabulation-chart', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('dpc.tabulation.open') }}</a></div>
             @endcan
 
+            <div class="card border-0 shadow-sm mb-3">
+                <div class="card-body d-flex flex-wrap gap-2">
+                    {{-- Not while a committee return is open: that goes back to the committee (MoM point 3). --}}
+                    @if ($proposal->status->isEditable() && $isAO && $proposal->committee_returned_at === null)
+                        <a href="{{ route('dpc-proposals.edit', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('ui.edit') }}</a>
+                        {{-- eSigned by the AO (MoM of 2026-10-29). --}}
+                        <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="dpc-submit">{{ __('esign.button.submit') }}</a>
+                        <form method="POST" action="{{ route('dpc-proposals.cancel', $proposal) }}" data-confirm="{{ __('ui.cancel_this_proposal') }}">@csrf<button class="btn btn-outline-danger btn-sm">{{ __('ui.cancel') }}</button></form>
+                    @endif
+
+                    @if ($proposal->status->value === 'submitted' && $isAH)
+                        {{-- The Administrative Acceptance first, then the eSign (2026-11-30). --}}
+                        @include('dpc-proposals._administrative-acceptance', ['buttonClass' => 'btn btn-success btn-sm'])
+                    @endif
+
+                    {{-- The Secretary, CGPSC decides on the review screens (2026-11-14). --}}
+                    @can('secretaryApprove', $proposal)
+                        <a href="{{ route('dpc-proposals.review', [$proposal, 1]) }}" class="btn btn-primary btn-sm" id="secretary-review">{{ __('dpc.secretary.open') }}</a>
+                    @endcan
+
+                    @if ($proposal->status->isTerminal())
+                        <span class="text-muted small align-self-center">{{ __('dpc.show.no_further_actions_available_in_this_state') }}</span>
+                    @endif
+                </div>
+
+                @if ($proposal->status->value === 'submitted' && $isAH)
+                    <div class="card-body border-top">
+                        <form method="POST" action="{{ route('dpc-proposals.return', $proposal) }}" class="row g-2">
+                            @csrf
+                            <div class="col-md-9">
+                                <input type="text" class="form-control form-control-sm @error('return_remarks') is-invalid @enderror" name="return_remarks" placeholder="{{ __('ui.remarks_required_to_return') }}">
+                                @error('return_remarks')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-md-3"><button class="btn btn-outline-warning btn-sm w-100">{{ __('ui.return_for_correction') }}</button></div>
+                        </form>
+                    </div>
+                @endif
+            </div>
+
+            </div>
+
+            <div class="tab-pane fade" id="dpc-tab-sections" role="tabpanel" aria-labelledby="dpc-tab-sections-btn" tabindex="0">
             @include('dpc-proposals.sections.post-selection')
             @include('dpc-proposals.sections.committee')
             @include('dpc-proposals.sections.working-officers')
@@ -127,6 +199,9 @@
             @include('dpc-proposals.sections.evaluation')
             @include('dpc-proposals.sections.verification')
 
+            </div>
+
+            <div class="tab-pane fade" id="dpc-tab-calculation" role="tabpanel" aria-labelledby="dpc-tab-calculation-btn" tabindex="0">
             {{-- Rule 4.3: the promotion order, once the CGPSC has approved the result. --}}
             <div class="card border-0 shadow-sm mb-3" id="section-promotion-order">
                 <div class="card-body d-flex justify-content-between align-items-center gap-2 flex-wrap">
@@ -175,45 +250,9 @@
                 </div>
             </div>
             @endcan
-            <div class="card border-0 shadow-sm mb-3">
-                <div class="card-body d-flex flex-wrap gap-2">
-                    {{-- Not while a committee return is open: that goes back to the committee (MoM point 3). --}}
-                    @if ($proposal->status->isEditable() && $isAO && $proposal->committee_returned_at === null)
-                        <a href="{{ route('dpc-proposals.edit', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('ui.edit') }}</a>
-                        {{-- eSigned by the AO (MoM of 2026-10-29). --}}
-                        <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="dpc-submit">{{ __('esign.button.submit') }}</a>
-                        <form method="POST" action="{{ route('dpc-proposals.cancel', $proposal) }}" data-confirm="{{ __('ui.cancel_this_proposal') }}">@csrf<button class="btn btn-outline-danger btn-sm">{{ __('ui.cancel') }}</button></form>
-                    @endif
-
-                    @if ($proposal->status->value === 'submitted' && $isAH)
-                        {{-- The Administrative Acceptance first, then the eSign (2026-11-30). --}}
-                        @include('dpc-proposals._administrative-acceptance', ['buttonClass' => 'btn btn-success btn-sm'])
-                    @endif
-
-                    {{-- The Secretary, CGPSC decides on the review screens (2026-11-14). --}}
-                    @can('secretaryApprove', $proposal)
-                        <a href="{{ route('dpc-proposals.review', [$proposal, 1]) }}" class="btn btn-primary btn-sm" id="secretary-review">{{ __('dpc.secretary.open') }}</a>
-                    @endcan
-
-                    @if ($proposal->status->isTerminal())
-                        <span class="text-muted small align-self-center">{{ __('dpc.show.no_further_actions_available_in_this_state') }}</span>
-                    @endif
-                </div>
-
-                @if ($proposal->status->value === 'submitted' && $isAH)
-                    <div class="card-body border-top">
-                        <form method="POST" action="{{ route('dpc-proposals.return', $proposal) }}" class="row g-2">
-                            @csrf
-                            <div class="col-md-9">
-                                <input type="text" class="form-control form-control-sm @error('return_remarks') is-invalid @enderror" name="return_remarks" placeholder="{{ __('ui.remarks_required_to_return') }}">
-                                @error('return_remarks')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-md-3"><button class="btn btn-outline-warning btn-sm w-100">{{ __('ui.return_for_correction') }}</button></div>
-                        </form>
-                    </div>
-                @endif
             </div>
 
+            <div class="tab-pane fade" id="dpc-tab-history" role="tabpanel" aria-labelledby="dpc-tab-history-btn" tabindex="0">
             {{-- Transition history --}}
             <div class="card border-0 shadow-sm">
                 <div class="card-body">
@@ -272,7 +311,14 @@
                 </div>
             </div>
 
+            </div>
+            </div>
+
             <a href="{{ route('dpc-proposals.index') }}" class="btn btn-link mt-2">{{ __('ui.back_to_list') }}</a>
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script src="@versioned('js/dpc-tabs.js')" defer></script>
+@endpush

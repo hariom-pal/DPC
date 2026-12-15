@@ -656,3 +656,7 @@ details > summary.card-header { cursor: pointer; }
 .cell-substituted { background-color: #fff3cd !important; }
 #tabulation-chart .tab-cell-year { display: block; font-size: .7rem; color: #495057; }
 .tab-swatch { display: inline-block; width: .9rem; height: .9rem; border: 1px solid rgba(0, 0, 0, .2); vertical-align: middle; }
+
+/* The DPC proposal tabs (2026-12-15): opened from a link, the tab bar is scrolled to
+   just below the sticky header, not under it. */
+#dpc-tabs { scroll-margin-top: 5.5rem; }
