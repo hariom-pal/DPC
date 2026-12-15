@@ -61,8 +61,9 @@ class PreDpcProposalPolicy
     }
 
     /**
-     * The allotted AO or AH (A3). The Department Admin reads the department's
-     * proposals on the allotment screen, which is not this ability.
+     * The allotted AO or AH (A3) once the Department Admin has sent it (2026-12-15:
+     * isAllotted() reads an unsent Pre-DPC's allotment as conferring nothing), and
+     * the department's Department Admin throughout.
      */
     public function view(User $user, PreDpcProposal $proposal): bool
     {

@@ -227,19 +227,14 @@ class RoleBasedUiVisibilityTest extends TestCase
         $sendBack = route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $draft->uuid]);
 
         // DRAFT (2026-12-08): the Department Admin may edit, send and cancel; the AO
-        // and the AH may do nothing yet.
+        // and the AH do not even see it yet (2026-12-15).
         $this->actingAs($admin)->get(route('pre-dpc.show', $draft))
             ->assertOk()
             ->assertSee(route('pre-dpc.edit', $draft), escape: false)
             ->assertSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $draft->uuid]), escape: false);
 
         foreach ([$this->ao, $this->ah] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.show', $draft))
-                ->assertOk()
-                ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
-                ->assertDontSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $draft->uuid]), escape: false)
-                ->assertDontSee($accept, escape: false)
-                ->assertDontSee($sendBack, escape: false);
+            $this->actingAs($officer)->get(route('pre-dpc.show', $draft))->assertForbidden();
         }
 
         // SENT: it flips — Accept and Send Back appear for the AO, and the

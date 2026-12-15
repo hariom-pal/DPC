@@ -377,6 +377,44 @@ class PreDpcProposal extends Model implements Auditable
     }
 
     /**
+     * The statuses a Pre-DPC reaches only through a send: submitted, sent back by the
+     * AO, and accepted.
+     *
+     * @var list<string>
+     */
+    public const SENT_STATUSES = ['submitted', 'returned', 'approved'];
+
+    /**
+     * Whether the Department Admin has sent it at least once (2026-12-15). Until then
+     * it is the Department Admin's alone: its allotted AO and AH neither see it nor
+     * reach the department through it (ProposalAllotmentService).
+     *
+     * Read from the send itself, not from `status`: `submitted_at` is set by every
+     * send and cleared by nothing — not a return, not a cancellation — so a Pre-DPC
+     * sent, returned and then cancelled is still one its officers saw, while one
+     * cancelled as a draft never was. An amendment is a new row and copies no
+     * `submitted_at`, so it starts unsent. The statuses are a second reading of the
+     * same fact, for a row that reached them without the stamp.
+     */
+    public function hasBeenSent(): bool
+    {
+        return $this->submitted_at !== null || in_array($this->status->value, self::SENT_STATUSES, true);
+    }
+
+    /**
+     * hasBeenSent(), as a query.
+     *
+     * @param  Builder<$this>  $query
+     * @return Builder<$this>
+     */
+    public function scopeSent(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $sent): Builder => $sent
+            ->whereNotNull($this->qualifyColumn('submitted_at'))
+            ->orWhereIn($this->qualifyColumn('status'), self::SENT_STATUSES));
+    }
+
+    /**
      * The columns that identify the exercise this proposal belongs to.
      *
      * **The Promotion From Post left this key on 2026-08-25.** An order sanctions

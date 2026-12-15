@@ -342,8 +342,8 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->ok($this->signedAllot($preDpc, ['ao_user_id' => $ao->id, 'ah_user_id' => $ah->id]));
             $this->assertSame([$ao->id, $ah->id], [$preDpc->fresh()->currentAllotment->ao_user_id, $preDpc->fresh()->currentAllotment->ah_user_id]);
             $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk()->assertSeeInOrder([__('predpc.tabs.allotment'), __('predpc.tabs.allotted')]);
-            // Only the Department Admin allots: the AO is shown no such tab.
-            $this->actingAs($aoReady)->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('data-pre-dpc-tab="allotment"', false);
+            // Allotted, not yet sent (2026-12-15): nothing of it reaches the AO.
+            $this->actingAs($aoReady)->get(route('pre-dpc.show', $preDpc))->assertForbidden();
 
             return [$aoReady, $ahReady, $deptAdmin, $preDpc, $from, $to];
         });
@@ -384,7 +384,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
                 ->assertSee(__('vacancymaster.steps.next_send'))
                 ->assertSee(__('vacancymaster.combined.finalize_with_pre_dpc', ['number' => $preDpc->pre_dpc_number]))
                 ->assertDontSee('id="vacancy-issues"', false); // the Pre-DPC not yet approved is not "missing": they go together
-            $this->actingAs($ao)->get($summary)->assertOk()->assertDontSee('id="vacancy-next-pre-dpc"', false);
+            $this->actingAs($ao)->get($summary)->assertForbidden(); // not sent yet (2026-12-15)
         });
 
         $preDpc = $this->step('4 Department Admin sends the Pre-DPC and its Vacancy record with one eSign, the AO accepts both with one eSign; Recruitment Rule created', function () use ($ao, $ah, $deptAdmin, $preDpc, $to): PreDpcProposal {
@@ -392,6 +392,8 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk();
             $this->ok($this->actingAs($deptAdmin->fresh())->post(route('pre-dpc.submit', $preDpc), ['declaration' => '1']));
             $this->assertSame('pending_approval', VacancyPosition::query()->sole()->status->value);
+            // Sent, it reaches the AO; only the Department Admin allots: the AO is shown no such tab.
+            $this->actingAs($ao)->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('data-pre-dpc-tab="allotment"', false);
             // The AH no longer approves a Pre-DPC (2026-12-08); the AO accepts it.
             $this->actingAs($ah)->post(route('pre-dpc.approve', $preDpc))->assertSessionHasErrors('workflow');
             $this->ok($this->actingAs($ao)->post(route('pre-dpc.approve', $preDpc)));

@@ -247,8 +247,10 @@ class NoInventedRuleNumbersTest extends TestCase
         $proposal = PreDpcProposal::query()->latest('id')->firstOrFail();
         $this->assertSame($order, $proposal->government_order_number);
 
-        $this->actingAs($ao)->get(route('pre-dpc.show', $proposal))
+        // Read by the Department Admin preparing it: not by the AO before it is sent (2026-12-15).
+        $this->actingAs($this->departmentAdminOf((int) $proposal->department_id))->get(route('pre-dpc.show', $proposal))
             ->assertOk()
             ->assertSee($order);
+        $this->actingAs($ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
     }
 }

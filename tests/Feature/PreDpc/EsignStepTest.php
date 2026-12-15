@@ -176,10 +176,9 @@ class EsignStepTest extends TestCase
             $this->actingAs($user)->get(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]))->assertForbidden();
             $this->post(route('esign.start', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]), ['consent' => '1', 'declaration' => '1'])->assertForbidden();
         }
-        // The AO and AH read the Pre-DPC with no way to send it and no allotment link.
+        // The AO and AH do not read it before it is sent (2026-12-15).
         foreach ([$this->ao, $this->ah] as $user) {
-            $this->actingAs($user)->get(route('pre-dpc.show', $this->proposal))->assertOk()
-                ->assertDontSee(__('predpc.workflow.send'))->assertDontSee('id="pre-dpc-go-to-allotment"', false)->assertDontSee('data-pre-dpc-tab="allotment"', false);
+            $this->actingAs($user)->get(route('pre-dpc.show', $this->proposal))->assertForbidden();
         }
         $this->assertSame(0, SignatureAttempt::query()->count());
         $this->assertSame(PreDpcStatus::Draft, $this->proposal->fresh()->status);

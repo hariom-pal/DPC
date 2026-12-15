@@ -154,7 +154,8 @@ class CombinedPreDpcVacancyTest extends TestCase
             ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.show', $proposal).'#pre-dpc-declaration"', false)
             ->assertSee(__('vacancymaster.steps.next_send'))->assertDontSee(__('vacancymaster.steps.next_allotment'));
 
-        $this->actingAs($this->ao)->get($summary)->assertOk()->assertDontSee('id="vacancy-next-pre-dpc"', false);
+        // Not sent yet (2026-12-15): the allotment opens nothing to the AO.
+        $this->actingAs($this->ao)->get($summary)->assertForbidden();
     }
 
     /** The Pre-DPC's tabs stay on the Vacancy Management screen too (2026-12-09), with it active. */
@@ -171,7 +172,10 @@ class CombinedPreDpcVacancyTest extends TestCase
             ->getContent();
         $this->assertMatchesRegularExpression('/class="nav-link\s+active\s*"\s+data-pre-dpc-tab="vacancy"/', $html);
 
-        // The AO reads the same tabs, without the Department Admin's allotment.
+        // Not to the AO before it is sent (2026-12-15); once sent, the AO reads the
+        // same tabs, without the Department Admin's allotment.
+        $this->actingAs($this->ao)->get($summary)->assertForbidden();
+        $proposal->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
         $this->actingAs($this->ao)->get($summary)->assertOk()
             ->assertSee('data-pre-dpc-tab="details"', false)->assertSee('data-pre-dpc-tab="vacancy"', false)
             ->assertDontSee('data-pre-dpc-tab="allotment"', false);
@@ -256,7 +260,8 @@ class CombinedPreDpcVacancyTest extends TestCase
         // Saving the Pre-DPC opened its record, still empty (2026-12-14).
         $blockers = $this->vacancies()->submissionBlockers($proposal);
         $this->assertNotSame([], $blockers);
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertSee($blockers[0]);
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $proposal))->assertSee($blockers[0]);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden(); // not sent (2026-12-15)
 
         // Incomplete (no working strength): still refused.
         $this->prepareVacancy(complete: false);

@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Route as RouteDefinition;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -174,6 +175,9 @@ class ProposalAllotmentTest extends TestCase
         $this->assertSame([$this->ao->id, $this->ah->id], [$proposal->currentAllotment->ao_user_id, $proposal->currentAllotment->ah_user_id]);
         $this->assertSame($this->departmentAdmin->id, $proposal->currentAllotment->allotted_by);
         $this->assertDatabaseHas('activity_timelines', ['event' => 'proposal.allotted', 'causer_id' => $this->departmentAdmin->id]);
+        // Allotted, but not yet sent (2026-12-15): still the Department Admin's alone.
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
     }
 
@@ -276,8 +280,13 @@ class ProposalAllotmentTest extends TestCase
         $this->actingAs($this->otherAo)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
         $this->actingAs($this->otherAo)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertForbidden();
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertSee($proposal->pre_dpc_number);
+        // Nor does the allotted AO, until it is sent (2026-12-15).
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertSee($proposal->pre_dpc_number);
+        foreach ([$this->otherAo, $this->otherAh] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
+        }
 
         $this->actingAs($this->otherAo)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
         $this->actingAs($this->otherAh)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
@@ -321,6 +330,9 @@ class ProposalAllotmentTest extends TestCase
         $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
             'ao_user_id' => $this->ao->id, 'ah_user_id' => $this->ah->id,
         ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration'); // on to its send (2026-12-14)
+        // The AO reads it once it is sent (2026-12-15).
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
     }
 
@@ -339,9 +351,9 @@ class ProposalAllotmentTest extends TestCase
             'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->otherAh->id, 'reason' => 'transfer',
         ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration');
 
-        // The work moves at once.
+        // The work moves at once; neither reads it before it is sent (2026-12-15).
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
-        $this->actingAs($this->otherAo)->get(route('pre-dpc.show', $proposal))->assertOk();
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.show', $proposal))->assertForbidden();
 
         // Nothing is rewritten: the first allotment is ended, not changed.
         $rows = ProposalAllotment::query()->where('pre_dpc_proposal_id', $proposal->id)->orderBy('id')->get();
@@ -365,6 +377,9 @@ class ProposalAllotmentTest extends TestCase
         $this->assertStringContainsString((string) $this->otherAo->email, $signed);
         $this->assertStringContainsString((string) $this->otherAh->email, $signed);
         $this->assertStringContainsString((string) $rows[1]->order_sha256, $signed);
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.show', $proposal))->assertOk();
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->actingAs($this->departmentAdmin);
 
         $this->actingAs($this->departmentAdmin)->get(route('department.allotments.pre-dpc.history', $proposal))
             ->assertOk()->assertSee('Allotted AO')->assertSee('Other AO')->assertSee(__('allotments.reasons.transfer'))->assertSee('assignment-order.pdf');
@@ -570,5 +585,160 @@ class ProposalAllotmentTest extends TestCase
         Event::assertDispatched(WorkflowTransitioned::class, fn (WorkflowTransitioned $event): bool => $event->event === 'submit'
             && $event->notifyUserIds === [$this->ao->id]
             && ! in_array(Role::AuthorizedOfficer->value, $event->notifyRoles, true));
+    }
+
+    // ------------------------- 2026-12-15: a Pre-DPC reaches its officers when sent
+
+    /** What an AO or AH reaches of the Pre-DPC and its department, read every way. */
+    private function assertReaches(User $officer, PreDpcProposal $proposal, bool $expected): void
+    {
+        $allotments = app(ProposalAllotmentService::class);
+        $proposal = $proposal->fresh();
+        $index = $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk();
+        $expected ? $index->assertSee($proposal->pre_dpc_number) : $index->assertDontSee($proposal->pre_dpc_number);
+        $this->get(route('pre-dpc.show', $proposal))->assertStatus($expected ? 200 : 403);
+        $this->assertSame($expected, Gate::forUser($officer)->allows('view', $proposal));
+        $this->assertSame($expected ? [$this->department->id] : [], $allotments->departmentIdsOf($officer->fresh()));
+        $this->assertSame($expected, $allotments->isAllottedInDepartment($officer->fresh(), $this->department->id));
+        // Vacancy Management: the department's screens open through the allotment.
+        $this->get(route('vacancy-management.index'))->assertStatus($expected ? 200 : 403);
+    }
+
+    private function preparationCount(User $officer): int
+    {
+        return (int) collect(app(DashboardSummaryService::class)->for($officer))
+            ->flatMap(fn (array $group): array => $group['cards'])
+            ->firstWhere('label', 'Pre-DPC in preparation')['value'];
+    }
+
+    /**
+     * Before its first send a Pre-DPC is the Department Admin's alone: its allotted
+     * AO and AH do not see it — list, page, dashboard — nor reach its department
+     * through it, while the Department Admin edits and allots it as before.
+     */
+    public function test_an_unsent_pre_dpc_is_the_department_admins_alone(): void
+    {
+        $proposal = $this->opened();
+        $this->assertNotNull($proposal->currentAllotment, 'Allotted, and still not theirs.');
+
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->assertReaches($officer, $proposal, false);
+            $this->actingAs($officer)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
+            $this->actingAs($officer)->get(route('pre-dpc.rules-document', $proposal))->assertForbidden();
+            $this->assertSame(0, $this->preparationCount($officer));
+            // No circulation reaches them either: those are a DPC's.
+            $this->actingAs($officer)->get(route('dpc-circulations.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
+        }
+        $this->assertFalse(app(ProposalAllotmentService::class)->isAllotted($this->ao, $proposal, Role::AuthorizedOfficer));
+
+        // The Department Admin's draft: read, edited, reallotted.
+        $this->actingAs($this->departmentAdmin)->get(route('pre-dpc.show', $proposal))->assertOk();
+        $this->actingAs($this->departmentAdmin)->get(route('pre-dpc.edit', $proposal))->assertOk();
+        $this->actingAs($this->departmentAdmin)->put(route('pre-dpc.update', $proposal), $this->payload())->assertSessionHasNoErrors();
+        $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
+            'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($this->otherAo->id, $proposal->fresh()->currentAllotment->ao_user_id);
+        $this->flushSession(); // the allotment's flash names the Pre-DPC on the next page
+        $this->assertReaches($this->otherAo, $proposal, false);
+    }
+
+    /** The first send opens it to the allotted AO and AH — and to no one else. */
+    public function test_the_first_send_opens_it_to_its_allotted_officers(): void
+    {
+        $proposal = $this->opened();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->assertNotNull($proposal->fresh()->submitted_at);
+
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->assertReaches($officer, $proposal, true);
+            $this->assertSame(1, $this->preparationCount($officer));
+        }
+        foreach ([$this->otherAo, $this->otherAh] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        }
+    }
+
+    /**
+     * Sent back, it stays theirs to read and not to change; cancelled after that, still
+     * read — while one cancelled before it was ever sent never was theirs.
+     */
+    public function test_a_returned_pre_dpc_stays_read_only_with_its_officers(): void
+    {
+        $proposal = $this->opened();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Correct the order date.'])->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
+        $this->assertNotNull($proposal->fresh()->submitted_at, 'A return keeps the send on record.');
+
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->assertReaches($officer, $proposal, true);
+            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertDontSee(route('pre-dpc.edit', $proposal), false);
+            $this->actingAs($officer)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
+            $this->actingAs($officer)->put(route('pre-dpc.update', $proposal), $this->payload())->assertForbidden();
+            $this->actingAs($officer)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+            $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status, 'Only the Department Admin sends.');
+        }
+        $this->actingAs($this->departmentAdmin)->get(route('pre-dpc.edit', $proposal))->assertOk();
+
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.cancel', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Cancelled, $proposal->fresh()->status);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
+    }
+
+    /**
+     * An amendment is a new, unsent draft: hidden from the officers until sent, while
+     * the approved version it amends stays with them, and so does the department.
+     */
+    public function test_an_amendments_unsent_draft_is_hidden_but_the_approved_version_is_not(): void
+    {
+        $proposal = $this->opened();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.amend', $proposal))->assertRedirect();
+
+        $amendment = PreDpcProposal::query()->where('parent_version_id', $proposal->id)->sole();
+        $this->assertNull($amendment->submitted_at, 'An amendment starts unsent.');
+        $this->assertSame($this->ao->id, $amendment->currentAllotment?->ao_user_id, 'It keeps the allotment (A2).');
+
+        foreach ([$this->ao, $this->ah] as $officer) {
+            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()
+                ->assertSee($proposal->pre_dpc_number)->assertDontSee($amendment->pre_dpc_number);
+            $this->actingAs($officer)->get(route('pre-dpc.show', $amendment))->assertForbidden();
+            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertOk();
+            $this->assertSame([$this->department->id], app(ProposalAllotmentService::class)->departmentIdsOf($officer->fresh()));
+        }
+        $this->assertSame(0, $this->preparationCount($this->ao));
+        $this->actingAs($this->departmentAdmin)->get(route('pre-dpc.edit', $amendment))->assertOk();
+
+        // The approved version still raises the DPC.
+        $this->raiseFromApproved($proposal->fresh());
+        $this->assertSame(1, DpcProposal::query()->count());
+    }
+
+    /**
+     * Nothing about an unsent Pre-DPC is sent to its officers: cancelling one before
+     * its first send tells its AO nothing; cancelling one sent and returned does.
+     */
+    public function test_an_unsent_pre_dpc_notifies_its_officers_of_nothing(): void
+    {
+        $proposal = $this->opened();
+        Event::fake([WorkflowTransitioned::class]);
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.cancel', $proposal))->assertSessionHasNoErrors();
+        Event::assertDispatched(WorkflowTransitioned::class, fn (WorkflowTransitioned $event): bool => $event->event === 'cancel'
+            && ! in_array($this->ao->id, $event->notifyUserIds, true)
+            && ! in_array(Role::AuthorizedOfficer->value, $event->notifyRoles, true));
+        $this->assertSame([], app(ProposalAllotmentService::class)->recipientIds($proposal->fresh(), [Role::AuthorizedOfficer->value, Role::AdministrativeHead->value]));
+    }
+
+    public function test_a_returned_pre_dpc_cancelled_still_tells_its_ao(): void
+    {
+        $proposal = $this->opened();
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Wrong year.'])->assertSessionHasNoErrors();
+        Event::fake([WorkflowTransitioned::class]);
+        $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.cancel', $proposal))->assertSessionHasNoErrors();
+        Event::assertDispatched(WorkflowTransitioned::class, fn (WorkflowTransitioned $event): bool => $event->event === 'cancel'
+            && $event->notifyUserIds === [$this->ao->id]);
     }
 }

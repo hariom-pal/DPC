@@ -58,6 +58,10 @@ class MultiDepartmentAccessTest extends TestCase
         $admin = User::factory()->assignedTo($department, Role::DepartmentAdmin)->create();
         $proposal = app(PreDpcProposalService::class)->createDraft($department, $admin, ['dpc_year' => 2026, 'promotion_to_post_id' => $post->id]);
         app(ProposalAllotmentService::class)->allot($proposal, $ao->fresh(), $ah->fresh(), null);
+        // Until it is sent the allotment opens nothing (2026-12-15); these were sent,
+        // and are back with their Department Admin.
+        $this->assertSame([], app(ProposalAllotmentService::class)->departmentIdsOf($ao->fresh()));
+        $proposal->forceFill(['status' => 'returned', 'submitted_at' => now()])->save();
 
         return $proposal;
     }

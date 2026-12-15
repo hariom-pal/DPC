@@ -34,6 +34,11 @@ use Illuminate\Support\Facades\DB;
  * **`isAllotted()` is the one question.** Policies, listings, dashboards, reports
  * and notification recipients all ask it, so they cannot disagree. A proposal with
  * no current allotment is allotted to nobody: it waits for the Department Admin.
+ *
+ * **A Pre-DPC reaches its officers when first sent (2026-12-15).** Until the
+ * Department Admin sends it, isAllotted(), scopeTo(), departmentIdsOf() and
+ * recipientIds() all read its allotment as conferring nothing — see
+ * reachesOfficers() and PreDpcProposal::hasBeenSent().
  */
 class ProposalAllotmentService
 {
@@ -64,7 +69,7 @@ class ProposalAllotmentService
 
         $column = $this->column($role);
 
-        if ($column === null) {
+        if ($column === null || ! $this->reachesOfficers($proposal)) {
             return false;
         }
 
@@ -142,6 +147,10 @@ class ProposalAllotmentService
                     $who->orWhere($column, $user->id);
                 }
             })
+            // A Pre-DPC not yet sent opens nothing (2026-12-15): a DPC's allotment,
+            // or a sent Pre-DPC's, is what opens the department.
+            ->where(fn ($opens) => $opens->whereNull('pre_dpc_proposal_id')
+                ->orWhereIn('pre_dpc_proposal_id', PreDpcProposal::query()->sent()->select('id')))
             ->distinct()
             ->pluck('department_id')
             ->map(fn ($id): int => (int) $id)
@@ -362,6 +371,11 @@ class ProposalAllotmentService
         $key = $model instanceof PreDpcProposal ? 'pre_dpc_proposal_id' : 'dpc_proposal_id';
         $table = $model->getTable();
 
+        // Not a Pre-DPC the Department Admin has yet to send (2026-12-15).
+        if ($model instanceof PreDpcProposal) {
+            $query->whereIn("{$table}.id", PreDpcProposal::query()->sent()->select('id'));
+        }
+
         return $query->whereExists(function ($sub) use ($user, $key, $table): void {
             $sub->selectRaw('1')
                 ->from('proposal_allotments')
@@ -384,7 +398,7 @@ class ProposalAllotmentService
      */
     public function recipientIds(PreDpcProposal|DpcProposal $proposal, array $roles): array
     {
-        $current = $this->current($proposal);
+        $current = $this->reachesOfficers($proposal) ? $this->current($proposal) : null;
 
         if ($current === null) {
             return [];
@@ -482,6 +496,18 @@ class ProposalAllotmentService
                 ['name' => $user->name],
             ));
         }
+    }
+
+    /**
+     * Whether the proposal is in its allotted officers' hands yet (2026-12-15). A
+     * Pre-DPC is the Department Admin's alone until first sent: the allotment made
+     * while preparing it names its AO and AH, but shows them nothing and tells them
+     * nothing. Sent once, it stays theirs to read — returned, cancelled after a
+     * return, or approved. A DPC is raised by its AO, so it always is.
+     */
+    private function reachesOfficers(PreDpcProposal|DpcProposal $proposal): bool
+    {
+        return ! $proposal instanceof PreDpcProposal || $proposal->hasBeenSent();
     }
 
     private function key(PreDpcProposal|DpcProposal $proposal): string

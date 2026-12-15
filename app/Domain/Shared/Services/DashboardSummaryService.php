@@ -137,10 +137,12 @@ class DashboardSummaryService
             'cards' => [
                 [
                     'label' => 'Pre-DPC in preparation',
+                    // Only what the Department Admin has sent (2026-12-15): scopeTo()
+                    // leaves out a Pre-DPC still being prepared.
                     'value' => $allotments->scopeTo(PreDpcProposal::query(), $user)
-                        ->whereIn('status', [PreDpcStatus::Draft->value, PreDpcStatus::Returned->value, PreDpcStatus::Submitted->value])
+                        ->whereIn('status', [PreDpcStatus::Returned->value, PreDpcStatus::Submitted->value])
                         ->count(),
-                    'hint' => 'Draft, returned or awaiting approval',
+                    'hint' => 'Sent to you, or returned to the Department Admin',
                     'href' => route('pre-dpc.index'),
                     'tone' => 'muted',
                 ],

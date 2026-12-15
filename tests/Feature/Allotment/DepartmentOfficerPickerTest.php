@@ -286,6 +286,11 @@ class DepartmentOfficerPickerTest extends TestCase
         $this->get(route('pre-dpc.show', $proposal))->assertSee('id="next-step-modal"', false)->assertSee(__('predpc.flow.allotted_send_next'));
 
         $allotments = app(ProposalAllotmentService::class);
+        $current = $allotments->current($proposal);
+        $this->assertSame([$ao->id, $foreign->id], [$current?->ao_user_id, $current?->ah_user_id]);
+        // Allotted, but nothing reaches them until the Department Admin sends it (2026-12-15).
+        $this->assertFalse($allotments->isAllotted($ao->fresh(), $proposal->fresh(), Role::AuthorizedOfficer));
+        $proposal->forceFill(['status' => 'submitted', 'submitted_at' => now()])->save();
         $this->assertTrue($allotments->isAllotted($ao->fresh(), $proposal, Role::AuthorizedOfficer));
         $this->assertTrue($allotments->isAllotted($foreign->fresh(), $proposal, Role::AdministrativeHead));
         $this->assertSame(0, $ao->fresh()->assignments()->count());

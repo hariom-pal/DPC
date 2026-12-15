@@ -38,17 +38,19 @@ trait AllotsProposals
     }
 
     /**
-     * Make the officer the current AO (or AH) of a bare draft Pre-DPC of the
-     * department. Since 2026-12-08 an officer is posted to no department, and an
-     * allotment is what opens a department's screens to an AO or AH.
+     * Make the officer the current AO (or AH) of a bare Pre-DPC of the department,
+     * sent to them. Since 2026-12-08 an officer is posted to no department, and an
+     * allotment is what opens a department's screens to an AO or AH — since
+     * 2026-12-15 only that of a Pre-DPC the Department Admin has sent.
      */
     protected function allotInDepartment(User $officer, int|Department $department, Role $role = Role::AuthorizedOfficer): ProposalAllotment
     {
         $departmentId = is_int($department) ? $department : $department->id;
         $preDpc = PreDpcProposal::query()->create([
-            'department_id' => $departmentId, 'dpc_year' => 2026, 'status' => 'draft', 'version' => 1,
+            'department_id' => $departmentId, 'dpc_year' => 2026, 'status' => 'submitted', 'version' => 1,
             'direct_recruitment_pct' => 0, 'promotion_recruitment_pct' => 100,
         ]);
+        $preDpc->forceFill(['submitted_at' => now()])->save();
         $other = User::factory()->create();
 
         return $role === Role::AdministrativeHead
