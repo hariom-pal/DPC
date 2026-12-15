@@ -25,6 +25,7 @@ return [
     'action' => 'Action',
     'actions' => 'Actions',
     'acting_as' => 'Acting as: :role',
+    'login_as' => 'Login as :role',
     'active' => 'Active',
     'approve_by_cgpsc' => 'APPROVE BY CGPSC',
     'approve_digitally_sign_and_forward_this_proposal' => 'Approve, digitally sign, and forward this proposal to CGPSC?',

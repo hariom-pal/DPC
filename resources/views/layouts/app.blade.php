@@ -123,7 +123,7 @@
                                                 <button type="submit"
                                                         class="dropdown-item {{ $option === $actingAs ? 'active' : '' }}"
                                                         @disabled($option === $actingAs)>
-                                                    {{ $option->label() }}
+                                                    {{ __('ui.login_as', ['role' => $option->label()]) }}
                                                 </button>
                                             </form>
                                         </li>

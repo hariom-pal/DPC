@@ -704,7 +704,12 @@ class PreDpcWorkflowTest extends TestCase
         $this->get(route('pre-dpc.rules-document', $proposal))->assertOk();
         $this->get(route('pre-dpc.edit', $proposal))->assertOk()->assertSee('bharti-niyam.pdf');
 
+        // Sent from its own tab only (2026-12-15): the details page links there.
         $this->get(route('pre-dpc.show', $proposal))->assertOk()
+            ->assertDontSee('id="pre-dpc-declaration"', false)
+            ->assertSee('href="'.route('pre-dpc.send', $proposal).'#pre-dpc-declaration" class="btn btn-success btn-sm" id="pre-dpc-go-to-send"', false)
+            ->assertSee('data-pre-dpc-tab="send"', false);
+        $this->get(route('pre-dpc.send', $proposal))->assertOk()
             ->assertSee('id="pre-dpc-declaration"', false)
             ->assertSee(config('dpc.declarations.pre_dpc_submit.hi'))
             ->assertSee(config('dpc.declarations.pre_dpc_submit.en'));

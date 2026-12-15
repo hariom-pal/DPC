@@ -213,7 +213,7 @@ class ProposalAllotmentController extends Controller
                 return back()->withInput()->withErrors(['ao_user_id' => $e->getMessage()]);
             }
 
-            return redirect()->to(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
+            return redirect()->to(route('pre-dpc.send', $proposal).'#pre-dpc-declaration')
                 ->with('status', __('allotments.saved', ['proposal' => $label, 'ao' => $ao->name, 'ah' => $ah->name]))
                 ->with('next_step', __('predpc.flow.allotted_send_next'));
         }

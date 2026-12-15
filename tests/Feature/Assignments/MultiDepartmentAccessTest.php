@@ -116,6 +116,28 @@ class MultiDepartmentAccessTest extends TestCase
         $this->actingAs(User::factory()->create(['must_change_password' => false]))->get(route('vacancy-management.index'))->assertForbidden();
     }
 
+    /**
+     * AO on one proposal, AH on another (2026-12-15): the dashboard offers Login as AO
+     * and Login as AH, and switching keeps the session, through the same switch.
+     */
+    public function test_the_dashboard_switches_between_ao_and_ah_without_logging_out(): void
+    {
+        $this->actingAs($this->officer)->post(route('acting-as'), ['role' => Role::AuthorizedOfficer->value]);
+        $page = $this->get(route('dashboard'))->assertOk()->assertSee('id="dashboard-role-switch"', false)
+            ->assertSee(__('ui.login_as', ['role' => 'AO']))->assertSee(__('ui.login_as', ['role' => 'AH']))->getContent();
+        $this->assertMatchesRegularExpression('/data-login-as="authorized_officer"\s+disabled/', $page);
+
+        $this->post(route('acting-as'), ['role' => Role::AdministrativeHead->value])->assertRedirect();
+        $this->assertAuthenticatedAs($this->officer);
+        $page = $this->get(route('dashboard'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/data-login-as="administrative_head"\s+disabled/', $page);
+        // Acting as AH: the Beta proposal, where the officer is AH, and not Alpha's, where AO.
+        $this->get(route('vacancy-management.index'))->assertOk()->assertSee($this->beta->name)->assertDontSee($this->alpha->name);
+
+        // An officer with one role has nothing to switch.
+        $this->actingAs(User::factory()->create(['must_change_password' => false]))->get(route('dashboard'))->assertOk()->assertDontSee('id="dashboard-role-switch"', false);
+    }
+
     public function test_allotting_another_officer_takes_the_role_and_the_access_away(): void
     {
         app(ProposalAllotmentService::class)->allot(

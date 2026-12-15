@@ -238,12 +238,8 @@
                         <a href="{{ route('pre-dpc.edit', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('ui.edit') }}</a>
                     @endcan
                     @can('submit', $proposal)
-                        {{-- The AO's declaration, made here and carried to the eSign screen
-                             (MoM of 2026-10-29; shown on this page since 2026-10-30). --}}
-                        <form method="GET" action="{{ route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $proposal->uuid]) }}" class="w-100 order-first" id="pre-dpc-declaration">
-                            @include('partials.declaration', ['key' => 'pre_dpc_submit'])
-                            <button class="btn btn-success btn-sm mt-2" data-esign @disabled($blockers !== [])>{{ __('predpc.workflow.send') }}</button>
-                        </form>
+                        {{-- Sent from its own tab only (2026-12-15). --}}
+                        <a href="{{ route('pre-dpc.send', $proposal) }}#pre-dpc-declaration" class="btn btn-success btn-sm" id="pre-dpc-go-to-send">{{ __('predpc.tabs.send') }} &rarr;</a>
                     @endcan
                     @can('update', $proposal)
                         <form method="POST" action="{{ route('pre-dpc.cancel', $proposal) }}" data-confirm="{{ __('ui.cancel_this_proposal') }}">@csrf<button class="btn btn-outline-danger btn-sm">{{ __('ui.cancel') }}</button></form>

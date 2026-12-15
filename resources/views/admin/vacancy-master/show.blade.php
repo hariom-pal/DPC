@@ -233,7 +233,7 @@
                         $nextAllotted = $nextPreDpc->currentAllotment()->first()?->ao_user_id !== null;
                         $nextLabel = __('vacancymaster.steps.'.($nextAllotted ? 'next_send' : 'next_allotment'));
                         $nextUrl = $nextAllotted
-                            ? route('pre-dpc.show', $nextPreDpc).'#pre-dpc-declaration'
+                            ? route('pre-dpc.send', $nextPreDpc).'#pre-dpc-declaration'
                             : route('department.allotments.pre-dpc.edit', $nextPreDpc);
                     @endphp
                     @if ($sendIssues === [])

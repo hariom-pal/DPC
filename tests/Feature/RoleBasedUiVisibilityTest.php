@@ -231,6 +231,9 @@ class RoleBasedUiVisibilityTest extends TestCase
         $this->actingAs($admin)->get(route('pre-dpc.show', $draft))
             ->assertOk()
             ->assertSee(route('pre-dpc.edit', $draft), escape: false)
+            ->assertSee(route('pre-dpc.send', $draft), escape: false);
+        // Sent from its own tab only (2026-12-15).
+        $this->get(route('pre-dpc.send', $draft))->assertOk()
             ->assertSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $draft->uuid]), escape: false);
 
         foreach ([$this->ao, $this->ah] as $officer) {

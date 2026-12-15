@@ -17,6 +17,49 @@
         </div>
     </div>
 
+    {{-- One officer, AO on one proposal and AH on another (2026-12-15): switch here
+         without logging out, through the same acting-as switch as the header. What
+         each role reaches is still decided per proposal by its allotment. --}}
+    @if (in_array(\App\Enums\Role::AuthorizedOfficer, $user->grantedRoles(), true) && in_array(\App\Enums\Role::AdministrativeHead, $user->grantedRoles(), true))
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="dashboard-role-switch">
+            <span class="small text-muted">{{ __('ui.acting_as', ['role' => $user->activeRole()?->label() ?? '—']) }}</span>
+            @foreach ([\App\Enums\Role::AuthorizedOfficer, \App\Enums\Role::AdministrativeHead] as $option)
+                <form method="POST" action="{{ route('acting-as') }}" class="m-0" data-no-busy>
+                    @csrf
+                    <input type="hidden" name="role" value="{{ $option->value }}">
+                    <button type="submit" class="btn btn-sm {{ $user->activeRole() === $option ? 'btn-primary' : 'btn-outline-primary' }}" data-login-as="{{ $option->value }}" @disabled($user->activeRole() === $option)>
+                        {{ __('ui.login_as', ['role' => $option === \App\Enums\Role::AuthorizedOfficer ? 'AO' : 'AH']) }}
+                    </button>
+                </form>
+            @endforeach
+        </div>
+    @endif
+
+    {{-- A Pre-DPC sent to this AO, highlighted at the top (2026-12-15), read from the
+         send itself. No "New" badge: nothing records yet whether this AO has opened it. --}}
+    @php
+        $receivedPreDpc = array_values(array_filter($pendingPreDpc, fn (array $entry): bool => $entry['proposal']->status->value === 'submitted'));
+    @endphp
+    @if ($receivedPreDpc !== [])
+        <div class="card border-success border-2 shadow-sm mb-3" id="pre-dpc-received">
+            <div class="card-body">
+                <h2 class="h6 mb-2 text-success">{{ __('predpc.received.title') }}</h2>
+                <ul class="list-group list-group-flush">
+                    @foreach ($receivedPreDpc as $entry)
+                        <li class="list-group-item px-0 d-flex flex-wrap justify-content-between gap-2" data-received-pre-dpc="{{ $entry['proposal']->uuid }}">
+                            <div>
+                                <span class="fw-semibold">{{ __('predpc.received.activity') }}</span> —
+                                <a href="{{ route('pre-dpc.show', $entry['proposal']) }}" class="fw-semibold">{{ $entry['proposal']->pre_dpc_number }}</a>
+                                · {{ $entry['proposal']->promotionToPost?->name ?? '—' }} · {{ $entry['proposal']->dpc_year ?? '—' }}
+                            </div>
+                            <div class="small text-muted">{{ $entry['proposal']->submitted_at?->format('d-m-Y H:i') }}</div>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </div>
+    @endif
+
     {{-- MoM of 16 November 2026, point 8: what is with this user now, with its
          deadline, and this user's DPCs waiting on somebody else. --}}
     {{-- The Pre-DPC and its Vacancy Management record: one task, one eSign (2026-11-19). --}}

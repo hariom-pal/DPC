@@ -77,7 +77,7 @@ class EsignStepTest extends TestCase
 
     public function test_the_department_admin_signs_through_the_esign_step_before_the_pre_dpc_goes_to_the_ao(): void
     {
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.send', $this->proposal))->assertOk()
             ->assertSee(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]), false)
             ->assertSee(__('predpc.workflow.send'));
         $this->get(route('esign.show', ['kind' => 'pre-dpc-submit', 'uuid' => $this->proposal->uuid]))->assertOk()
@@ -95,6 +95,21 @@ class EsignStepTest extends TestCase
         $this->esign($this->da, 'pre-dpc-submit', 'Shri Ramesh Verma');
         $this->assertSame(PreDpcStatus::Submitted, $this->proposal->fresh()->status);
         $this->assertSame('verified', SignatureAttempt::query()->sole()->outcome);
+        $this->assertSame('Pre-DPC and Vacancy Management submitted to AO successfully.', __('esign.done.pre_dpc_submit'));
+        $this->assertSame(__('esign.done.pre_dpc_submit'), session('status'));
+
+        // Sent, the tab is gone and its page refused: nothing is sent twice.
+        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+            ->assertDontSee('data-pre-dpc-tab="send"', false)->assertDontSee('id="pre-dpc-go-to-send"', false);
+        $this->get(route('pre-dpc.send', $this->proposal))->assertForbidden();
+
+        // Its AO sees it highlighted at the top of the dashboard, with its activity;
+        // no "New" badge, as nothing records yet whether the AO has opened it.
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertOk()
+            ->assertSee('id="pre-dpc-received"', false)
+            ->assertSee('data-received-pre-dpc="'.$this->proposal->uuid.'"', false)
+            ->assertSee(__('predpc.received.activity'));
+        $this->actingAs($this->da)->get(route('dashboard'))->assertOk()->assertDontSee('id="pre-dpc-received"', false);
     }
 
     /**
@@ -107,7 +122,7 @@ class EsignStepTest extends TestCase
         $this->proposal->forceFill(['government_order_number' => null])->save();
         $missing = 'The Adyatan Vibhagiy Bharti Niyam and its Publish Date are required before submitting.';
 
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.send', $this->proposal))->assertOk()
             ->assertSee('id="pre-dpc-blockers"', false)
             ->assertSee($missing)
             ->assertSee('data-esign disabled', false);
@@ -136,7 +151,7 @@ class EsignStepTest extends TestCase
         $this->assertNull($this->proposal->fresh()->currentAllotment);
         $message = __('predpc.blockers.no_allotment');
 
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.send', $this->proposal))->assertOk()
             ->assertSee('id="pre-dpc-blockers"', false)
             ->assertSee($message)
             ->assertSee('href="'.route('department.allotments.pre-dpc.edit', $this->proposal).'" class="btn btn-warning btn-sm mt-2" id="pre-dpc-go-to-allotment"', false)
@@ -161,7 +176,7 @@ class EsignStepTest extends TestCase
 
         // Allotted, the same Pre-DPC is sent with the Department Admin's eSign.
         app(ProposalAllotmentService::class)->allot($this->proposal->fresh(), $this->ao, $this->ah, $this->da);
-        $this->actingAs($this->da)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+        $this->actingAs($this->da)->get(route('pre-dpc.send', $this->proposal))->assertOk()
             ->assertDontSee($message)->assertDontSee('id="pre-dpc-go-to-allotment"', false)->assertDontSee('data-esign disabled', false);
         $this->esign($this->da, 'pre-dpc-submit', 'Shri Ramesh Verma');
         $this->assertSame(PreDpcStatus::Submitted, $this->proposal->fresh()->status);
@@ -179,6 +194,7 @@ class EsignStepTest extends TestCase
         // The AO and AH do not read it before it is sent (2026-12-15).
         foreach ([$this->ao, $this->ah] as $user) {
             $this->actingAs($user)->get(route('pre-dpc.show', $this->proposal))->assertForbidden();
+            $this->get(route('pre-dpc.send', $this->proposal))->assertForbidden();
         }
         $this->assertSame(0, SignatureAttempt::query()->count());
         $this->assertSame(PreDpcStatus::Draft, $this->proposal->fresh()->status);

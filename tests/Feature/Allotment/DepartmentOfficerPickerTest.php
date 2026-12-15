@@ -281,7 +281,7 @@ class DepartmentOfficerPickerTest extends TestCase
         // An officer of no department and one posted elsewhere before: both allotted, and posted nowhere.
         $this->signedAllot($proposal, ['ao_user_id' => $ao->id, 'ah_user_id' => $foreign->id])->assertSessionHasNoErrors()
             // A draft goes back to its send (2026-12-14), with the pop-up saying so.
-            ->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
+            ->assertRedirect(route('pre-dpc.send', $proposal).'#pre-dpc-declaration')
             ->assertSessionHas('next_step', __('predpc.flow.allotted_send_next'));
         $this->get(route('pre-dpc.show', $proposal))->assertSee('id="next-step-modal"', false)->assertSee(__('predpc.flow.allotted_send_next'));
 

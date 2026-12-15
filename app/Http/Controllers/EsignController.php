@@ -37,7 +37,7 @@ class EsignController extends Controller
      * kind => [model, policy ability, success message key]
      */
     private const KINDS = [
-        'pre-dpc-submit' => [PreDpcProposal::class, 'submit', 'esign.done.submit'],
+        'pre-dpc-submit' => [PreDpcProposal::class, 'submit', 'esign.done.pre_dpc_submit'],
         'pre-dpc-approve' => [PreDpcProposal::class, 'approve', 'esign.done.approve'],
         'pre-dpc-return' => [PreDpcProposal::class, 'return', 'esign.done.return'],
         'dpc-submit' => [DpcProposal::class, 'submit', 'esign.done.submit'],

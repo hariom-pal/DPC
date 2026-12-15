@@ -100,6 +100,36 @@ class CombinedPreDpcVacancyTest extends TestCase
     }
 
     /** The record of the Pre-DPC's post and year, sanctioned 8, working 6 (2 vacancies). */
+    /**
+     * The sanctioned posts split by the Pre-DPC's quotas (2026-12-15): Direct
+     * Recruitment floored, Promotion the rest, shown read-only on the strength step.
+     */
+    public function test_the_sanctioned_posts_are_split_by_the_pre_dpcs_recruitment_quotas(): void
+    {
+        $proposal = $this->draft();
+        $position = $this->prepareVacancy();
+        $service = $this->vacancies();
+
+        $proposal->forceFill(['direct_recruitment_pct' => 50, 'promotion_recruitment_pct' => 50])->save();
+        $this->assertSame(['direct' => 4, 'promotion' => 5], array_intersect_key((array) $service->sanctionedSplit($position->fresh(), 9), ['direct' => 0, 'promotion' => 0]));
+        $this->assertSame(['direct' => 4, 'promotion' => 4], array_intersect_key((array) $service->sanctionedSplit($position->fresh(), 8), ['direct' => 0, 'promotion' => 0]));
+
+        $proposal->forceFill(['direct_recruitment_pct' => 33.33, 'promotion_recruitment_pct' => 66.67])->save();
+        $split = (array) $service->sanctionedSplit($position->fresh(), 10);
+        $this->assertSame([3, 7], [$split['direct'], $split['promotion']]);
+
+        $proposal->forceFill(['direct_recruitment_pct' => 30, 'promotion_recruitment_pct' => 70])->save();
+        $split = (array) $service->sanctionedSplit($position->fresh(), 10);
+        $this->assertSame([3, 7], [$split['direct'], $split['promotion']], '10 x 30% is exactly 3, not 2.');
+        $this->assertNull($service->sanctionedSplit($position->fresh(), null), 'No total, no split.');
+
+        // On the strength step: 8 sanctioned, 30% of it is 2.4 -> 2 by direct recruitment, 6 by promotion.
+        $page = (string) $this->actingAs($this->da)->get(route('vacancy-records.show', [$this->department, 2026, $this->toPost, 'section' => 'sanctioned']))
+            ->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#id="sanctioned-direct">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.sanctioned.by_direct', ['pct' => '30'])), '#').'</td>\s*<td class="text-end">2</td>#', $page);
+        $this->assertMatchesRegularExpression('#id="sanctioned-promotion">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.sanctioned.by_promotion', ['pct' => '70'])), '#').'</td>\s*<td class="text-end">6</td>#', $page);
+    }
+
     private function prepareVacancy(bool $complete = true): VacancyPosition
     {
         // The Department Admin keeps the record (2026-12-08).
@@ -151,7 +181,7 @@ class CombinedPreDpcVacancyTest extends TestCase
 
         app(ProposalAllotmentService::class)->allot($proposal->fresh(), $this->ao, $this->ah, $this->da);
         $this->actingAs($this->da)->get($summary)->assertOk()
-            ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.show', $proposal).'#pre-dpc-declaration"', false)
+            ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.send', $proposal).'#pre-dpc-declaration"', false)
             ->assertSee(__('vacancymaster.steps.next_send'))->assertDontSee(__('vacancymaster.steps.next_allotment'));
 
         // Not sent yet (2026-12-15): the allotment opens nothing to the AO.
@@ -222,7 +252,7 @@ class CombinedPreDpcVacancyTest extends TestCase
             'ao_user_id' => $this->ao->id, 'ah_user_id' => $this->ah->id, 'reason' => 'transfer',
             'order' => UploadedFile::fake()->create('order.pdf', 20, 'application/pdf'), 'declaration' => '1',
         ])->assertSessionHasNoErrors()
-            ->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration')
+            ->assertRedirect(route('pre-dpc.send', $proposal).'#pre-dpc-declaration')
             ->assertSessionHas('next_step', __('predpc.flow.allotted_send_next'));
         $this->assertSame($this->ao->id, $proposal->fresh()->currentAllotment->ao_user_id);
         $this->assertSame(0, Signature::query()->where('signable_type', (new ProposalAllotment)->getMorphClass())->count());

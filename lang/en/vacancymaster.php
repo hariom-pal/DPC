@@ -73,6 +73,8 @@ return [
         'intro' => 'How many posts of this cadre are sanctioned for the Vacancy Year :year (1 January to 31 December)? Enter the number from the sanctioning order and attach that order. It is entered here for each year because it can change from year to year.',
         'not_entered_help' => 'Not entered yet. A missing sanctioned strength is not treated as zero.',
         'total' => 'Sanctioned posts',
+        'by_direct' => 'No. of Post by Direct Recruitment (:pct%)',
+        'by_promotion' => 'No. of Post by Promotion (:pct%)',
         'save' => 'Save sanctioned strength',
         'correct' => 'Save corrected sanctioned strength',
         'correction_reason' => 'Reason for correction',

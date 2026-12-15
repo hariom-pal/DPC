@@ -22,6 +22,21 @@
                             <td>{{ __('vacancymaster.sanctioned.total') }}</td>
                             <td class="text-end fw-semibold">{{ $sanctioned?->sanctioned_total ?? __('vacancymaster.not_entered') }}</td>
                         </tr>
+                        {{-- Split by the Pre-DPC's recruitment quotas (2026-12-15), worked out on
+                             the server: Direct Recruitment rounded down, Promotion the rest. --}}
+                        @php
+                            $split = app(\App\Domain\Dpc\Services\VacancyMasterService::class)->sanctionedSplit($position, $sanctioned?->sanctioned_total);
+                        @endphp
+                        @if ($split !== null)
+                            <tr id="sanctioned-direct">
+                                <td>&nbsp;&nbsp;{{ __('vacancymaster.sanctioned.by_direct', ['pct' => rtrim(rtrim(number_format($split['direct_pct'], 2, '.', ''), '0'), '.')]) }}</td>
+                                <td class="text-end">{{ $split['direct'] }}</td>
+                            </tr>
+                            <tr id="sanctioned-promotion">
+                                <td>&nbsp;&nbsp;{{ __('vacancymaster.sanctioned.by_promotion', ['pct' => rtrim(rtrim(number_format($split['promotion_pct'], 2, '.', ''), '0'), '.')]) }}</td>
+                                <td class="text-end">{{ $split['promotion'] }}</td>
+                            </tr>
+                        @endif
                         <tr class="table-light fw-semibold">
                             <td>{{ __('vacancymaster.pm.working_total') }}</td>
                             <td class="text-end">{{ $working?->working_total ?? __('vacancymaster.not_entered') }}</td>

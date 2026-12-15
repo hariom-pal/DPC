@@ -186,7 +186,13 @@ return [
     ],
 
     // The Pre-DPC in tabs (business decision, 2026-12-08).
+    'received' => [
+        'title' => 'Pre-DPC received for your acceptance',
+        'activity' => 'Pre-DPC received',
+    ],
+
     'tabs' => [
+        'send' => 'Submit and send it to AO',
         'details' => 'Pre-DPC details',
         'vacancy' => 'Vacancy Management',
         'allotment' => 'AO / AH Allotment',

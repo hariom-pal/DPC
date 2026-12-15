@@ -29,6 +29,7 @@ return [
     ],
     'consent_required' => 'Give your consent to proceed to eSign.',
     'done' => [
+        'pre_dpc_submit' => 'Pre-DPC and Vacancy Management submitted to AO successfully.',
         'secretary_approve' => 'eSigned and approved. The DPC is forwarded to the Chairman, CGPSC.',
         'submit' => 'eSigned and submitted for approval.',
         'approve' => 'eSigned and approved.',

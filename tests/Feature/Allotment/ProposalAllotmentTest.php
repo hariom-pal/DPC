@@ -329,7 +329,7 @@ class ProposalAllotmentTest extends TestCase
         // Allotting it needs no reason: there is nothing to replace.
         $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
             'ao_user_id' => $this->ao->id, 'ah_user_id' => $this->ah->id,
-        ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration'); // on to its send (2026-12-14)
+        ])->assertRedirect(route('pre-dpc.send', $proposal).'#pre-dpc-declaration'); // on to its send (2026-12-14)
         // The AO reads it once it is sent (2026-12-15).
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
@@ -349,7 +349,7 @@ class ProposalAllotmentTest extends TestCase
 
         $this->actingAs($this->departmentAdmin)->signedAllot($proposal, [
             'ao_user_id' => $this->otherAo->id, 'ah_user_id' => $this->otherAh->id, 'reason' => 'transfer',
-        ])->assertRedirect(route('pre-dpc.show', $proposal).'#pre-dpc-declaration');
+        ])->assertRedirect(route('pre-dpc.send', $proposal).'#pre-dpc-declaration');
 
         // The work moves at once; neither reads it before it is sent (2026-12-15).
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertForbidden();

@@ -470,6 +470,8 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 // see department.allotments.pre-dpc.*. The AO fills it in via edit.
                 Route::get('/{preDpc}', [PreDpcProposalController::class, 'show'])->name('show');
                 Route::get('/{preDpc}/edit', [PreDpcProposalController::class, 'edit'])->name('edit');
+                // Its own tab: the one place the Department Admin sends it to the AO (2026-12-15).
+                Route::get('/{preDpc}/send', [PreDpcProposalController::class, 'send'])->name('send');
                 Route::get('/{preDpc}/rules-document', [PreDpcProposalController::class, 'rulesDocument'])->name('rules-document');
                 // The two seniority lists (MoM of 27 November 2026, point 1).
                 Route::get('/{preDpc}/seniority-list/{list}', [PreDpcProposalController::class, 'seniorityList'])->whereNumber('list')->name('seniority-list');

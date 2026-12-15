@@ -20,6 +20,7 @@ return [
     'action' => 'कार्रवाई',
     'actions' => 'कार्रवाई',
     'acting_as' => ':role के रूप में कार्यरत',
+    'login_as' => ':role के रूप में लॉगिन',
     'active' => 'सक्रिय',
     'approve_by_cgpsc' => 'छ.ग. लोक सेवा आयोग द्वारा अनुमोदन',
     'approve_digitally_sign_and_forward_this_proposal' => 'इस प्रस्ताव को अनुमोदित कर, डिजिटल हस्ताक्षर सहित छ.ग. लोक सेवा आयोग को अग्रेषित करें?',

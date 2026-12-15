@@ -222,6 +222,21 @@ class PreDpcProposalController extends Controller
         return app(SupportingDocumentStore::class)->download($list->disk, $list->path, $list->original_name);
     }
 
+    /**
+     * "Submit and send it to AO" (2026-12-15): the Pre-DPC and its Vacancy
+     * Management go to the AO from this tab only, through the same single eSign.
+     */
+    public function send(PreDpcProposal $preDpc): View
+    {
+        $this->authorize('submit', $preDpc);
+        $preDpc->load('promotionToPost');
+
+        return view('pre-dpc.send', [
+            'proposal' => $preDpc,
+            'blockers' => $this->service->submitBlockers($preDpc),
+        ]);
+    }
+
     public function show(Request $request, PreDpcProposal $preDpc): View
     {
         $this->authorize('view', $preDpc);

@@ -494,6 +494,35 @@ class VacancyMasterService
     }
 
     /**
+     * The sanctioned posts split by the Pre-DPC's recruitment quotas (2026-12-15): the
+     * percentages the Pre-DPC's terms sanction, applied to the sanctioned total. Direct
+     * Recruitment is rounded down and Promotion takes the rest, so the two always add
+     * up to the total. Null while either the total or the Pre-DPC's quota is missing.
+     *
+     * @return array{direct: int, promotion: int, direct_pct: float, promotion_pct: float}|null
+     */
+    public function sanctionedSplit(VacancyPosition $position, ?int $total): ?array
+    {
+        $preDpc = $position->preDpcProposal
+            ?? $this->preDpcFor((int) $position->department_id, (string) $position->post_name, (int) $position->vacancy_year);
+
+        if ($total === null || $preDpc === null) {
+            return null;
+        }
+
+        $directPct = (float) $preDpc->direct_recruitment_pct;
+        // Rounded first, so 10 × 30% is 3 and not 2.9999…, then floored.
+        $direct = (int) floor(round($total * $directPct / 100, 6));
+
+        return [
+            'direct' => $direct,
+            'promotion' => $total - $direct,
+            'direct_pct' => $directPct,
+            'promotion_pct' => (float) $preDpc->promotion_recruitment_pct,
+        ];
+    }
+
+    /**
      * The Pre-DPC a record is kept for (2026-11-04): the approved, active one, or
      * else the one still in progress (draft, returned or submitted).
      */

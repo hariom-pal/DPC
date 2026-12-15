@@ -380,7 +380,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $summary = route('vacancy-records.show', [...$params, 'section' => 'summary']);
             $this->actingAs($keeper)->get($summary)->assertOk()
                 // Allotted in step 2, so the next step is the send (2026-12-09).
-                ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.show', $preDpc).'#pre-dpc-declaration"', false)
+                ->assertSee('id="vacancy-next-pre-dpc" data-next="send" href="'.route('pre-dpc.send', $preDpc).'#pre-dpc-declaration"', false)
                 ->assertSee(__('vacancymaster.steps.next_send'))
                 ->assertSee(__('vacancymaster.combined.finalize_with_pre_dpc', ['number' => $preDpc->pre_dpc_number]))
                 ->assertDontSee('id="vacancy-issues"', false); // the Pre-DPC not yet approved is not "missing": they go together
