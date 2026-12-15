@@ -10,6 +10,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Qualification;
 use App\Domain\Master\Requests\RecordPromotionCrRuleRequest;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Enums\MasterStatus;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -41,19 +42,22 @@ class SavePreDpcProposalRequest extends FormRequest
     }
 
     /**
-     * The exercise — DPC year and promotion-to post — is the Department Admin's
-     * choice when the Pre-DPC is opened (A1, 2026-10-26). The AO fills in the
-     * rest, so whatever year or post a request carries, the proposal's own stand.
+     * The DPC year is fixed when the Pre-DPC is opened (A1, 2026-10-26): whatever
+     * year a request carries, the proposal's own stands. So does its Promotion To
+     * Post, unless the Department Admin may still change it (2026-12-15: a draft
+     * never sent, not an amendment, nothing yet saved against the post) — see
+     * {@see PreDpcProposalService::promotionToPostChangeable()}.
      */
     protected function prepareForValidation(): void
     {
         $proposal = $this->route('preDpc');
 
         if ($proposal instanceof PreDpcProposal) {
-            $this->merge([
-                'dpc_year' => $proposal->dpc_year,
-                'promotion_to_post_id' => $proposal->promotion_to_post_id,
-            ]);
+            $this->merge(['dpc_year' => $proposal->dpc_year]);
+
+            if (! app(PreDpcProposalService::class)->promotionToPostChangeable($proposal)) {
+                $this->merge(['promotion_to_post_id' => $proposal->promotion_to_post_id]);
+            }
         }
     }
 

@@ -55,6 +55,7 @@ return [
         'number' => 'Pre-DPC No.',
     ],
     'form' => [
+        'to_post_locked_hint' => 'Fixed: the Pre-DPC has been sent, is an amendment, or has its "Post promoted to" seniority list or Vacancy Management figures saved.',
         '1_the_promotion_exercise' => '1. The promotion exercise',
         '2_taken_from_the_posts' => '2. Taken from the posts',
         '2_terms_this_exercise_sanctions' => '2. Terms this exercise sanctions',
@@ -155,6 +156,7 @@ return [
     /* The Pre-DPC form's cross-field rules, which need a sentence rather than a
        field-level message. */
     'validation' => [
+        'to_post_locked' => 'The Promotion To Post can no longer be changed: it is fixed once the Pre-DPC has been sent, is an amendment, or has its "Post promoted to" seniority list or Vacancy Management figures saved.',
         'only_a_draft_can_be_deleted' => 'Only a draft Pre-DPC can be deleted. Cancel it instead — a proposal that has been submitted stays on the record.',
         'qualification_required' => 'Choose at least one qualification this feeder accepts.',
         'year_before_earliest' => 'Reservation in promotion ended in 2019: a DPC for a year before :year is not taken in this software.',

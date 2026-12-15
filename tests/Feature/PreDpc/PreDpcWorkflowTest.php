@@ -6,12 +6,15 @@ namespace Tests\Feature\PreDpc;
 
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
+use App\Domain\Dpc\Models\VacancyPosition;
+use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\PayScale;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
+use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
@@ -149,24 +152,163 @@ class PreDpcWorkflowTest extends TestCase
     }
 
     /**
-     * The blank form renders.
-     *
-     * Since 2026-10-26 (A1) the Department Admin opens a Pre-DPC with its year and
-     * Promotion To Post, so the AO's first sight of it is the edit form of an opened
-     * draft: no sources yet, and the year and post shown but not changeable.
+     * The opened draft renders with its year fixed (A1, 2026-10-26) and its
+     * Promotion To Post open to the Department Admin (2026-12-15): a draft never
+     * sent, nothing yet saved against the post.
      */
-    public function test_the_opened_draft_renders_with_its_year_and_post_locked(): void
+    public function test_the_opened_draft_renders_with_its_year_locked_and_its_post_changeable(): void
     {
+        $this->autoSeniorityLists = false; // as the app: no list until one is uploaded
         $opened = $this->openPreDpc($this->ao, 2026, $this->toPost->id);
 
-        $this->actingAs($this->da)->get(route('pre-dpc.edit', $opened))
-            ->assertOk()
-            ->assertSee('name="dpc_year" readonly', false)
-            ->assertSee('<input type="hidden" name="promotion_to_post_id" value="'.$this->toPost->id.'">', false);
+        $page = (string) $this->actingAs($this->da)->get(route('pre-dpc.edit', $opened))->assertOk()->getContent();
+        $this->assertStringContainsString('name="dpc_year" readonly', $page);
+        $this->assertStringNotContainsString('<input type="hidden" name="promotion_to_post_id"', $page);
+        $this->assertMatchesRegularExpression('/<select[^>]*id="promotion_to_post_id"[^>]*name="promotion_to_post_id"[^>]*required/s', $page);
+        $this->assertDoesNotMatchRegularExpression('/<select[^>]*id="promotion_to_post_id"[^>]*disabled/s', $page);
+        $this->assertStringNotContainsString('id="to-post-locked"', $page);
 
-        // A crafted request cannot move the exercise either.
+        // A crafted request cannot move the year.
         $this->actingAs($this->da)->put(route('pre-dpc.update', $opened), $this->payload(['dpc_year' => 2025]));
         $this->assertSame(2026, (int) $opened->fresh()->dpc_year);
+    }
+
+    /**
+     * A post the Department Admin may correct (2026-12-15): changed on a draft, and
+     * the order takes the new post's own pay scale and class.
+     */
+    public function test_the_department_admin_changes_the_promotion_to_post_on_a_draft(): void
+    {
+        $this->autoSeniorityLists = false; // as the app: no list until one is uploaded
+        $proposal = $this->draft();
+        $other = $this->otherToPost();
+
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload(['promotion_to_post_id' => $other->id]))
+            ->assertSessionHasNoErrors();
+
+        $fresh = $proposal->fresh();
+        $this->assertSame($other->id, $fresh->promotion_to_post_id);
+        $this->assertSame($other->pay_scale_id, $fresh->pay_scale_id);
+        $this->assertSame(2026, (int) $fresh->dpc_year);
+    }
+
+    /**
+     * Each thing that fixes the post (2026-12-15), and what does not: an empty
+     * Vacancy Management record, opened by saving the details.
+     */
+    public function test_the_promotion_to_post_is_fixed_once_anything_hangs_on_it(): void
+    {
+        $this->autoSeniorityLists = false; // as the app: no list until one is uploaded
+        $service = app(PreDpcProposalService::class);
+        $vacancies = app(VacancyMasterService::class);
+        $other = $this->otherToPost();
+
+        // An empty record, opened by saving the details, does not fix it.
+        $proposal = $this->draft();
+        $vacancies->openDraft($this->department, $this->toPost, 2026, $this->da);
+        $this->assertNotNull($vacancies->recordForPreDpc($proposal->fresh()));
+        $this->assertTrue($service->promotionToPostChangeable($proposal->fresh()));
+
+        // A figure saved on it does.
+        $vacancies->recordForPreDpc($proposal->fresh())?->forceFill(['sanctioned_strength' => 4])->save();
+        $this->assertLocked($proposal, $other);
+
+        // A "Post promoted to" seniority list does.
+        VacancyPosition::query()->update(['sanctioned_strength' => null]);
+        $this->assertTrue($service->promotionToPostChangeable($proposal->fresh()));
+        Storage::fake((string) config('dpc.documents.disk', 'local'));
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload([
+            'seniority_to' => UploadedFile::fake()->create('seniority.pdf', 20, 'application/pdf'),
+        ]))->assertSessionHasNoErrors();
+        $this->assertLocked($proposal, $other);
+
+        // Sent once and returned: fixed, though it is editable again.
+        $returned = $this->draft(['government_order_number' => 'GO/2026/HE/2', 'promotion_to_post_id' => $this->thirdToPost()->id]);
+        $this->assertTrue($service->promotionToPostChangeable($returned->fresh()));
+        $returned->forceFill(['status' => PreDpcStatus::Returned->value])->save();
+        $this->assertFalse($service->promotionToPostChangeable($returned->fresh()));
+
+        // An amendment of an approved order: fixed.
+        $returned->forceFill(['status' => PreDpcStatus::Draft->value, 'parent_version_id' => $proposal->id])->save();
+        $this->assertFalse($service->promotionToPostChangeable($returned->fresh()));
+    }
+
+    /**
+     * The service judges it again under the row lock: a change that raced the
+     * figures being saved is refused, not written.
+     */
+    public function test_the_service_refuses_a_post_change_once_it_is_fixed(): void
+    {
+        $this->autoSeniorityLists = false; // as the app: no list until one is uploaded
+        $proposal = $this->draft();
+        $proposal->forceFill(['status' => PreDpcStatus::Returned->value])->save();
+
+        try {
+            app(PreDpcProposalService::class)->updateDraft($proposal->fresh(), $this->payload(['promotion_to_post_id' => $this->otherToPost()->id]));
+            $this->fail('A fixed post was changed.');
+        } catch (WorkflowException $e) {
+            $this->assertSame(__('predpc.validation.to_post_locked'), $e->getMessage());
+            $this->assertSame('promotion_to_post_id', $e->field);
+        }
+
+        $this->assertSame($this->toPost->id, $proposal->fresh()->promotion_to_post_id);
+    }
+
+    /**
+     * A returned Pre-DPC keeps its post, and the Department Admin's other corrections
+     * go through as before — with the post the form posts, and with a crafted one,
+     * which is put back to the stored post rather than refusing the correction.
+     */
+    public function test_a_returned_pre_dpc_takes_its_other_corrections_with_its_post_fixed(): void
+    {
+        $this->autoSeniorityLists = false; // as the app: no list until one is uploaded
+        $proposal = $this->draft();
+        $proposal->forceFill(['status' => PreDpcStatus::Returned->value, 'submitted_at' => now()])->save();
+
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload([
+            'government_order_number' => 'GO/2026/HE/1-CORRECTED',
+        ]))->assertSessionHasNoErrors();
+        $fresh = $proposal->fresh();
+        $this->assertSame('GO/2026/HE/1-CORRECTED', $fresh->government_order_number);
+        $this->assertSame($this->toPost->id, $fresh->promotion_to_post_id);
+        $this->assertSame(PreDpcStatus::Returned, $fresh->status);
+
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload([
+            'promotion_to_post_id' => $this->otherToPost()->id,
+            'government_order_number' => 'GO/2026/HE/1-SECOND',
+        ]))->assertSessionHasNoErrors();
+        $fresh = $proposal->fresh();
+        $this->assertSame('GO/2026/HE/1-SECOND', $fresh->government_order_number);
+        $this->assertSame($this->toPost->id, $fresh->promotion_to_post_id);
+        $this->assertSame($this->toPost->pay_scale_id, $fresh->pay_scale_id);
+    }
+
+    private function assertLocked(PreDpcProposal $proposal, DepartmentPost $other): void
+    {
+        $this->assertFalse(app(PreDpcProposalService::class)->promotionToPostChangeable($proposal->fresh()));
+
+        $page = (string) $this->actingAs($this->da)->get(route('pre-dpc.edit', $proposal))->assertOk()->getContent();
+        $this->assertStringContainsString('<input type="hidden" name="promotion_to_post_id" value="'.$this->toPost->id.'">', $page);
+        $this->assertMatchesRegularExpression('/<select[^>]*id="promotion_to_post_id"[^>]*disabled/s', $page);
+        $this->assertStringContainsString('id="to-post-locked"', $page);
+
+        // A crafted request cannot move it either.
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload(['promotion_to_post_id' => $other->id]));
+        $this->assertSame($this->toPost->id, $proposal->fresh()->promotion_to_post_id);
+    }
+
+    private function otherToPost(): DepartmentPost
+    {
+        return DepartmentPost::query()->firstOrCreate(['department_id' => $this->department->id, 'name' => 'Joint Secretary'], [
+            'class_level' => 'I', 'pay_scale_id' => $this->toPost->pay_scale_id, 'status' => MasterStatus::Active->value,
+        ]);
+    }
+
+    private function thirdToPost(): DepartmentPost
+    {
+        return DepartmentPost::query()->firstOrCreate(['department_id' => $this->department->id, 'name' => 'Additional Secretary'], [
+            'class_level' => 'I', 'pay_scale_id' => $this->toPost->pay_scale_id, 'status' => MasterStatus::Active->value,
+        ]);
     }
 
     // -------------------------------------------- deleting a draft (2026-09-06)

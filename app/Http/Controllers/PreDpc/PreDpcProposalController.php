@@ -82,7 +82,11 @@ class PreDpcProposalController extends Controller
         if (isset($data['promotion_sources']) && is_array($data['promotion_sources'])) {
             $data['promotion_sources'] = array_map(fn ($row) => is_array($row) ? array_diff_key($row, ['seniority_list' => true]) : $row, $data['promotion_sources']);
         }
-        $this->service->updateDraft($preDpc, $data);
+        try {
+            $this->service->updateDraft($preDpc, $data);
+        } catch (WorkflowException $e) {
+            return back()->withInput()->withErrors([$e->field ?? 'workflow' => $e->getMessage()]);
+        }
 
         // Who declared the proposal prepared to the Bharti Niyam, and when (2026-10-30).
         $preDpc->forceFill(['prepared_declaration_at' => now(), 'prepared_declaration_by' => $request->user()?->id])->save();
@@ -400,6 +404,9 @@ class PreDpcProposalController extends Controller
 
         return [
             'proposal' => $proposal,
+            // The Department Admin may correct the post on a draft never sent, while
+            // nothing is saved against it yet (2026-12-15).
+            'toPostChangeable' => $proposal->exists && $this->service->promotionToPostChangeable($proposal),
             /*
              | Only the mapping **in force** may be named on a new Pre-DPC.
              |

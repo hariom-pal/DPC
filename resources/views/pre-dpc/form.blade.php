@@ -93,11 +93,15 @@
                     @endphp
                     <div class="col-md-9 mb-3">
                         {!! __('predpc.form.promotion_to_post_label') !!}
-                        {{-- The year and post are the Department Admin's choice (A1,
-                             2026-10-26): shown, not changeable here. --}}
-                        <input type="hidden" name="promotion_to_post_id" value="{{ $proposal->promotion_to_post_id }}">
+                        {{-- The year is fixed when the Pre-DPC is opened (A1, 2026-10-26). The
+                             post can be corrected on a draft never sent, while nothing is
+                             saved against it yet (2026-12-15); otherwise shown, not changed. --}}
+                        @if (! ($toPostChangeable ?? false))
+                            <input type="hidden" name="promotion_to_post_id" value="{{ $proposal->promotion_to_post_id }}">
+                        @endif
                         <select class="form-select @error('promotion_to_post_id') is-invalid @enderror"
-                                id="promotion_to_post_id" disabled
+                                id="promotion_to_post_id"
+                                @if ($toPostChangeable ?? false) name="promotion_to_post_id" required @else disabled @endif
                                 data-attributes-url="{{ route('pre-dpc.post-attributes') }}">
                             <option value="">{{ __('ui.select') }}</option>
                             @foreach ($posts as $post)
@@ -108,6 +112,11 @@
                         </select>
                         @error('promotion_to_post_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         <div class="form-text">{!! __('predpc.form.hint_to_post') !!}</div>
+                        @unless ($toPostChangeable ?? false)
+                            @if ($proposal->exists)
+                                <div class="form-text" id="to-post-locked">{{ __('predpc.form.to_post_locked_hint') }}</div>
+                            @endif
+                        @endunless
                         <div class="form-text" id="to_post_attributes">
                             {{ __('predpc.form.to_post_attributes', [
                                 'scale' => $toPostAttributes?->payScaleLabel ?? '—',

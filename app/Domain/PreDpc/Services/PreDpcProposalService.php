@@ -16,6 +16,7 @@ use App\Domain\Master\Services\RecruitmentRuleService;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\Shared\Services\ActivityTimelineService;
 use App\Domain\Shared\Services\IdentifierSequenceService;
 use App\Domain\Shared\Workflow\WorkflowEngine;
@@ -146,12 +147,45 @@ class PreDpcProposalService
     }
 
     /**
+     * Whether the Department Admin may still change the Promotion To Post (2026-12-15).
+     *
+     * It was fixed when the Department Admin only opened a Pre-DPC and the AO filled
+     * it in (A1, 2026-10-26); since 2026-12-08 the Department Admin prepares all of
+     * it, so the choice is theirs to correct — but only on a draft never sent (a
+     * return comes back as `returned`, never `draft`), never on an amendment (it
+     * supersedes the same post's order), and only while nothing hangs on the post:
+     * no "Post promoted to" seniority list, and no figure saved on the post's
+     * Vacancy Management record. An empty record, opened by saving the details,
+     * does not count.
+     */
+    public function promotionToPostChangeable(PreDpcProposal $proposal): bool
+    {
+        if ($proposal->status !== PreDpcStatus::Draft || $proposal->parent_version_id !== null) {
+            return false;
+        }
+
+        if ($proposal->seniorityLists()->where('kind', PreDpcSeniorityList::TO)->exists()) {
+            return false;
+        }
+
+        return ! ($this->vacancies->recordForPreDpc($proposal)?->hasFiguresEntered() ?? false);
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      */
     public function updateDraft(PreDpcProposal $proposal, array $data): PreDpcProposal
     {
         return DB::transaction(function () use ($proposal, $data): PreDpcProposal {
             $department = $proposal->department;
+
+            // Judged again under the row lock: the Form Request keeps the stored post
+            // when it may not change, and this refuses a change that raced it.
+            $locked = $this->lock($proposal);
+            if (isset($data['promotion_to_post_id']) && (int) $data['promotion_to_post_id'] !== (int) $locked->promotion_to_post_id
+                && ! $this->promotionToPostChangeable($locked)) {
+                throw new WorkflowException((string) __('predpc.validation.to_post_locked'), 'promotion_to_post_id');
+            }
 
             $proposal->fill([
                 'dpc_year' => (int) $data['dpc_year'],

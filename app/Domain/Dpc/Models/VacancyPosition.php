@@ -137,6 +137,27 @@ class VacancyPosition extends Model implements Auditable
         return $this->status === VacancyPositionStatus::Draft;
     }
 
+    /**
+     * Whether anything has been entered on the record (2026-12-15): a draft opened by
+     * saving its Pre-DPC's details is an empty row until a strength, an entry or a
+     * figure is saved on it, or it moves beyond a first draft.
+     */
+    public function hasFiguresEntered(): bool
+    {
+        return ! $this->isDraft()
+            || $this->revision > 1
+            || $this->sanctioned_strength_id !== null
+            || $this->working_strength_id !== null
+            || $this->sanctioned_strength !== null
+            || $this->opening_vacancy !== null
+            || $this->promotion_vacancy !== null
+            || $this->direct_vacancy !== null
+            || $this->breakdown !== null
+            || $this->sanctionedStrengthHistory()->exists()
+            || $this->workingStrengthHistory()->exists()
+            || $this->entries()->exists();
+    }
+
     public function isPendingApproval(): bool
     {
         return $this->status === VacancyPositionStatus::PendingApproval;
