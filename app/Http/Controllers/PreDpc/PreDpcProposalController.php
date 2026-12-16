@@ -377,8 +377,11 @@ class PreDpcProposalController extends Controller
             return back()->withErrors(['status' => $e->getMessage()]);
         }
 
+        // Back to the Department Admin's own Pre-DPC list: only the Department Admin
+        // deletes a draft, and pre-dpc.index is the AO's list, which the Department
+        // Admin may not open — UAT's delete "worked" and then showed an error page.
         return redirect()
-            ->route('pre-dpc.index')
+            ->route('department.allotments.index', ['view' => 'pre-dpc'])
             ->with('status', __('predpc.show.draft_deleted', ['number' => $number ?? '—']));
     }
 

@@ -327,9 +327,18 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
         $number = $proposal->pre_dpc_number;
 
+        // Back to the Department Admin's own Pre-DPC list, which opens (UAT,
+        // 2026-12-16): pre-dpc.index is the AO's list and refused the Department Admin,
+        // so a delete that had worked ended on an error page.
+        $list = route('department.allotments.index', ['view' => 'pre-dpc']);
+
         $this->actingAs($this->da)
             ->delete(route('pre-dpc.destroy', $proposal))
-            ->assertRedirect(route('pre-dpc.index'));
+            ->assertRedirect($list);
+
+        $this->actingAs($this->da)->get($list)
+            ->assertOk()
+            ->assertSee(__('predpc.show.draft_deleted', ['number' => $number]), escape: false);
 
         // Gone from every ordinary query...
         $this->assertNull(PreDpcProposal::query()->find($proposal->id));
@@ -354,7 +363,7 @@ class PreDpcWorkflowTest extends TestCase
     public function test_the_same_exercise_may_be_drafted_again_after_its_draft_is_deleted(): void
     {
         $deleted = $this->draft();
-        $this->actingAs($this->da)->delete(route('pre-dpc.destroy', $deleted))->assertRedirect(route('pre-dpc.index'));
+        $this->actingAs($this->da)->delete(route('pre-dpc.destroy', $deleted))->assertRedirect(route('department.allotments.index', ['view' => 'pre-dpc']));
 
         $again = $this->draft();
 
