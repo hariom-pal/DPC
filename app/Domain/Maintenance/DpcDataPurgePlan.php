@@ -85,6 +85,27 @@ final class DpcDataPurgePlan
         'dpc_review_links' => 'Review DPC chains',
         'dpc_review_calculations' => 'Review DPC calculations',
 
+        // Added by later features and missed here until 2026-12-16, when UAT's
+        // Clear DPC data was blocked by their foreign keys.
+        'dpc_administrative_acceptances' => 'AH administrative acceptances',
+        'dpc_committee_decisions' => 'Committee member decisions',
+        'dpc_member_remarks' => 'Committee member remarks',
+        'dpc_candidate_reviews' => 'Committee candidate reviews',
+        'dpc_cir_remarks' => 'CIR remarks',
+        'dpc_sitting_meetings' => 'Sitting meetings',
+        'dpc_stage_reminders' => 'Stage reminders sent',
+        'dpc_sealed_cover_openings' => 'Sealed cover openings',
+        'dpc_karyavahi_requests' => 'Karyavahi requests',
+        'dpc_result_documents' => 'Result documents',
+        'dpc_result_document_signatures' => 'Result document signatures by members',
+        'dpc_verification_cycles' => 'Candidate verification cycles',
+        'dpc_verification_participants' => 'Candidates in a verification',
+        'dpc_verification_notifications' => 'Verification messages sent',
+        'dpc_verification_snapshots' => 'Candidate record snapshots',
+        'dpc_verification_decisions' => 'Candidate section decisions',
+        'dpc_grievances' => 'Candidate grievances',
+        'dpc_grievance_corrections' => 'Grievance corrections',
+
         // Issued numbers: the next Pre-DPC / DPC starts at 0001 again.
         'dpc_id_sequences' => 'Pre-DPC / DPC number series',
     ];
@@ -131,6 +152,10 @@ final class DpcDataPurgePlan
         'dpc_promotion_orders' => [['disk', 'path']],
         'dpc_circulation_documents' => [['disk', 'path']],
         'signatures' => [['signed_disk', 'signed_path']],
+        'dpc_administrative_acceptances' => [['disk', 'path']],
+        'dpc_sealed_cover_openings' => [['disk', 'path']],
+        'dpc_result_documents' => [['disk', 'path'], ['disk', 'final_path']],
+        'dpc_grievances' => [['disk', 'path']],
 
         // Kept, and consulted so a file they share is never deleted.
         'department_post_orders' => [['disk', 'path']],

@@ -171,6 +171,37 @@ class PurgeDpcDataTest extends TestCase
         $this->assertSame($kept, $this->keptCounts());
     }
 
+    /**
+     * Every table whose rows point — directly or through another such table — at a
+     * table the purge empties is itself in the plan (emptied, or shared by subject).
+     * A DPC table added later and forgotten here blocked UAT's Clear DPC data on
+     * 2026-12-16; this fails first instead.
+     */
+    public function test_every_table_that_points_at_dpc_data_is_in_the_plan(): void
+    {
+        $known = [...array_keys(DpcDataPurgePlan::TABLES), ...array_keys(DpcDataPurgePlan::SHARED)];
+        $tables = Schema::getTableListing(Schema::getCurrentSchemaListing(), false);
+        $missing = [];
+
+        do {
+            $grew = false;
+            foreach ($tables as $table) {
+                if (in_array($table, $known, true) || isset($missing[$table])) {
+                    continue;
+                }
+                foreach (Schema::getForeignKeys($table) as $fk) {
+                    if (array_key_exists($fk['foreign_table'], DpcDataPurgePlan::TABLES) || isset($missing[$fk['foreign_table']])) {
+                        $missing[$table] = "{$table}.{$fk['columns'][0]} -> {$fk['foreign_table']}";
+                        $grew = true;
+                        break;
+                    }
+                }
+            }
+        } while ($grew);
+
+        $this->assertSame([], array_values($missing), 'Add these to DpcDataPurgePlan::TABLES.');
+    }
+
     public function test_a_wrong_confirmation_or_a_refused_environment_changes_nothing(): void
     {
         $this->artisan('dpc:purge-dpc-data', ['--apply' => true, '--confirm' => 'some_other_db'])
