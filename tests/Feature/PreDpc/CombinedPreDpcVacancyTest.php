@@ -128,6 +128,43 @@ class CombinedPreDpcVacancyTest extends TestCase
             ->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#id="sanctioned-direct">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.sanctioned.by_direct', ['pct' => '30'])), '#').'</td>\s*<td class="text-end">2</td>#', $page);
         $this->assertMatchesRegularExpression('#id="sanctioned-promotion">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.sanctioned.by_promotion', ['pct' => '70'])), '#').'</td>\s*<td class="text-end">6</td>#', $page);
+
+        // And on the form where the Sanctioned Posts are entered, read-only and kept
+        // in step as they are typed (2026-12-16).
+        $this->assertMatchesRegularExpression('#id="sanctioned_direct" value="2" readonly#', $page);
+        $this->assertMatchesRegularExpression('#id="sanctioned_promotion" value="6" readonly#', $page);
+        $this->assertStringNotContainsString('name="sanctioned_direct"', $page, 'Shown, never posted.');
+        $this->assertStringContainsString('js/sanctioned-split.js', $page);
+    }
+
+    /**
+     * The entry form's split (2026-12-16): its percentage is the Pre-DPC's own, and a
+     * record with no Pre-DPC says so instead of splitting on a guessed percentage.
+     */
+    public function test_the_entry_form_split_reads_the_pre_dpcs_percentage_or_says_there_is_none(): void
+    {
+        $proposal = $this->draft();
+        $position = $this->prepareVacancy();
+        $proposal->forceFill(['direct_recruitment_pct' => 33.33, 'promotion_recruitment_pct' => 66.67])->save();
+        $this->actingAs($this->da);
+
+        $html = view('admin.vacancy-master.partials.sanctioned-split-fields', ['position' => $position->fresh(), 'sanctioned' => null])->render();
+        $this->assertStringContainsString('data-direct-pct="33.33"', $html);
+        $this->assertStringContainsString(e(__('vacancymaster.sanctioned.by_direct', ['pct' => '33.33'])), $html);
+        $this->assertStringContainsString(e(__('vacancymaster.sanctioned.by_promotion', ['pct' => '66.67'])), $html);
+        $this->assertStringContainsString('id="sanctioned_direct" value="" readonly', $html, 'No total yet: nothing calculated.');
+        $this->assertStringNotContainsString('sanctioned-split-unavailable', $html);
+
+        // No Pre-DPC for the post and year: a plain statement, no figures.
+        $orphan = new VacancyPosition(['department_id' => $this->department->id, 'post_name' => 'No Such Post', 'vacancy_year' => 2031]);
+        foreach (['en', 'hi'] as $locale) {
+            app()->setLocale($locale);
+            $html = view('admin.vacancy-master.partials.sanctioned-split-fields', ['position' => $orphan, 'sanctioned' => null])->render();
+            $this->assertStringContainsString('id="sanctioned-split-unavailable"', $html);
+            $this->assertStringContainsString(e(__('vacancymaster.sanctioned.split_unavailable')), $html);
+            $this->assertStringNotContainsString('id="sanctioned_direct"', $html);
+        }
+        $this->assertNotSame(trans('vacancymaster.sanctioned.split_unavailable', [], 'en'), trans('vacancymaster.sanctioned.split_unavailable', [], 'hi'));
     }
 
     private function prepareVacancy(bool $complete = true): VacancyPosition

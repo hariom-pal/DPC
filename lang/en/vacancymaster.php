@@ -75,6 +75,7 @@ return [
         'total' => 'Sanctioned posts',
         'by_direct' => 'No. of Post by Direct Recruitment (:pct%)',
         'by_promotion' => 'No. of Post by Promotion (:pct%)',
+        'split_unavailable' => 'No. of Post by Direct Recruitment / Promotion: not shown, as no Pre-DPC is linked to this post and year.',
         'save' => 'Save sanctioned strength',
         'correct' => 'Save corrected sanctioned strength',
         'correction_reason' => 'Reason for correction',

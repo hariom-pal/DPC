@@ -33,6 +33,7 @@
                         <input type="number" min="0" class="form-control form-control-sm @error('sanctioned_total') is-invalid @enderror" id="sanctioned_total" name="sanctioned_total" value="{{ old('sanctioned_total', $sanctioned?->sanctioned_total) }}" required @if ($focus === 'sanctioned_total') autofocus @endif>
 @include('admin.vacancy-master.partials.field-error', ['field' => 'sanctioned_total'])
                     </div>
+                    @include('admin.vacancy-master.partials.sanctioned-split-fields')
                     <div class="col-md-4">
                         <label class="form-label small" for="ss_order_number">{{ __('vacancymaster.order_number') }}</label>
                         <input type="text" maxlength="120" class="form-control form-control-sm @error('order_number') is-invalid @enderror" id="ss_order_number" name="order_number" value="{{ old('order_number') }}" required @if ($focus === 'order_number') autofocus @endif>
