@@ -20,6 +20,108 @@
         <div class="alert alert-secondary" id="dpc-data-purge-not-allowed">{{ __('admin.dpc_data_purge.not_allowed', ['environment' => $plan['environment']]) }}</div>
     @endunless
 
+    {{-- One DPC or Pre-DPC and everything about it (2026-12-16): a DPC takes its
+         Pre-DPC, and the Pre-DPC every DPC drawn from it. --}}
+    <div class="card border-0 shadow-sm mb-4" id="dpc-record-purge">
+        <div class="card-header bg-white"><strong>{{ __('admin.dpc_data_purge.record.title') }}</strong></div>
+        <div class="card-body">
+            <p class="text-muted small">{{ __('admin.dpc_data_purge.record.lead') }}</p>
+
+            <form method="GET" action="{{ route('admin.dpc-data-purge.index') }}" class="row g-2 align-items-end mb-3" id="dpc-record-search">
+                <div class="col-md-6">
+                    <label class="form-label" for="q">{{ __('admin.dpc_data_purge.record.search_label') }}</label>
+                    <input type="text" class="form-control" id="q" name="q" value="{{ $search }}" maxlength="64" autocomplete="off">
+                </div>
+                <div class="col-md-auto">
+                    <button type="submit" class="btn btn-outline-primary">{{ __('admin.dpc_data_purge.record.search') }}</button>
+                </div>
+            </form>
+
+            @if ($search !== '')
+                @if ($found === [])
+                    <p class="small text-muted" id="dpc-record-none">{{ __('admin.dpc_data_purge.record.none', ['q' => $search]) }}</p>
+                @else
+                    <ul class="list-group mb-3" id="dpc-record-found">
+                        @foreach ($found as $item)
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <span class="small">{{ $item['label'] }}</span>
+                                <a class="btn btn-sm btn-outline-danger" href="{{ route('admin.dpc-data-purge.index', ['q' => $search, 'kind' => $item['kind'], 'id' => $item['id']]) }}#dpc-record-preview">{{ __('admin.dpc_data_purge.record.select') }}</a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            @endif
+
+            @if ($record !== null)
+                <div class="border border-danger rounded p-3" id="dpc-record-preview">
+                    <p class="fw-semibold mb-1">{{ __('admin.dpc_data_purge.record.chosen', ['record' => $record['record']['label']]) }}</p>
+                    <p class="small mb-1">{{ __('admin.dpc_data_purge.record.records_title') }}</p>
+                    @if ($record['dpcs'] > 1)
+                        <div class="alert alert-warning small py-2" id="dpc-record-many">{{ __('admin.dpc_data_purge.record.many', ['count' => $record['dpcs']]) }}</div>
+                    @endif
+                    <ul class="small mb-3" id="dpc-record-records">
+                        @foreach ($record['records'] as $label)
+                            <li>{{ $label }}</li>
+                        @endforeach
+                    </ul>
+
+                    <details class="mb-3">
+                        <summary class="small">{{ __('admin.dpc_data_purge.summary', ['rows' => number_format($record['total']), 'files' => number_format($record['files'])]) }}</summary>
+                        <table class="table table-sm small mb-0 mt-2" id="dpc-record-tables">
+                            <tbody>
+                                @foreach ($record['tables'] as $row)
+                                    <tr><td><code>{{ $row['table'] }}</code></td><td>{{ $row['what'] }}</td><td class="text-end">{{ number_format($row['rows']) }}</td></tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </details>
+
+                    @foreach ($record['set_null'] as $effect)
+                        <div class="alert alert-warning small py-2">{{ __('admin.dpc_data_purge.set_null', $effect) }}</div>
+                    @endforeach
+
+                    @if ($record['blockers'] !== [])
+                        <div class="alert alert-danger" id="dpc-record-blocked">
+                            <strong>{{ __('admin.dpc_data_purge.blocked') }}</strong>
+                            <ul class="mb-0 small">
+                                @foreach ($record['blockers'] as $blocker)
+                                    <li>{{ $blocker }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @elseif ($plan['allowed'])
+                        <p class="text-danger small mb-2">{{ __('admin.dpc_data_purge.record.kept') }} {{ __('admin.dpc_data_purge.backup') }}</p>
+                        <form method="POST" action="{{ route('admin.dpc-data-purge.record.destroy') }}" class="row g-2 align-items-end" id="dpc-record-purge-form">
+                            @csrf
+                            @method('DELETE')
+                            <input type="hidden" name="kind" value="{{ $record['record']['kind'] }}">
+                            <input type="hidden" name="id" value="{{ $record['record']['id'] }}">
+                            {{-- The preview this form was built from: refused if the data has moved since. --}}
+                            <input type="hidden" name="scope" value="{{ $record['scope'] }}">
+                            @if ($record['dpcs'] > 1)
+                                <div class="col-12">
+                                    <div class="form-check" id="dpc-record-all-dpcs">
+                                        <input class="form-check-input" type="checkbox" id="all_dpcs" name="all_dpcs" value="1" required>
+                                        <label class="form-check-label fw-semibold text-danger" for="all_dpcs">{{ __('admin.dpc_data_purge.record.all_dpcs', ['count' => $record['dpcs']]) }}</label>
+                                    </div>
+                                </div>
+                            @endif
+                            <div class="col-md-6">
+                                <label class="form-label" for="record_confirmation">{{ __('admin.dpc_data_purge.record.confirm_label', ['number' => $record['record']['number']]) }}</label>
+                                <input type="text" class="form-control @error('record_confirmation') is-invalid @enderror" id="record_confirmation" name="record_confirmation" autocomplete="off" required>
+                                @error('record_confirmation')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            </div>
+                            <div class="col-md-auto">
+                                <button type="submit" class="btn btn-danger">{{ __('admin.dpc_data_purge.record.submit') }}</button>
+                            </div>
+                        </form>
+                    @endif
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <h2 class="h6 mb-2">{{ __('admin.dpc_data_purge.all_title') }}</h2>
     <div class="row g-3 mb-3">
         <div class="col-lg-7">
             <div class="card border-0 shadow-sm h-100">

@@ -930,6 +930,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::get('/dpc-data-purge', [DpcDataPurgeController::class, 'index'])->name('dpc-data-purge.index');
                 Route::delete('/dpc-data-purge', [DpcDataPurgeController::class, 'destroy'])
                     ->middleware('throttle:5,1')->name('dpc-data-purge.destroy');
+                // One DPC or Pre-DPC and everything about it (2026-12-16), same guard.
+                Route::delete('/dpc-data-purge/record', [DpcDataPurgeController::class, 'destroyRecord'])
+                    ->middleware('throttle:5,1')->name('dpc-data-purge.record.destroy');
 
                 /*
                  | Search, CSV export and bulk upload, for every master the registry

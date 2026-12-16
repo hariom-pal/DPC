@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Maintenance\DpcDataPurgeService;
+use App\Domain\Maintenance\DpcRecordPurgeService;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -17,11 +18,57 @@ use RuntimeException;
  */
 class DpcDataPurgeController extends Controller
 {
-    public function __construct(private readonly DpcDataPurgeService $purge) {}
+    public function __construct(
+        private readonly DpcDataPurgeService $purge,
+        private readonly DpcRecordPurgeService $records,
+    ) {}
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.dpc-data-purge.index', ['plan' => $this->purge->plan(), 'users' => $this->purge->usersPlan()]);
+        // One DPC or Pre-DPC and everything about it (2026-12-16): found by its
+        // number, then previewed before anything is deleted.
+        $search = mb_substr(trim((string) $request->query('q', '')), 0, 64);
+        $kind = (string) $request->query('kind', '');
+        $id = (int) $request->query('id', 0);
+        $record = null;
+
+        if (in_array($kind, [DpcRecordPurgeService::DPC, DpcRecordPurgeService::PRE_DPC], true) && $id > 0
+            && $this->records->describe($kind, $id) !== null) {
+            $record = $this->records->plan($kind, $id);
+        }
+
+        return view('admin.dpc-data-purge.index', [
+            'plan' => $this->purge->plan(),
+            'users' => $this->purge->usersPlan(),
+            'search' => $search,
+            'found' => $this->records->search($search),
+            'record' => $record,
+        ]);
+    }
+
+    public function destroyRecord(Request $request): RedirectResponse
+    {
+        abort_unless($this->records->allowed(), 403);
+
+        $data = $request->validate([
+            'kind' => ['required', 'string', 'in:'.DpcRecordPurgeService::DPC.','.DpcRecordPurgeService::PRE_DPC],
+            'id' => ['required', 'integer', 'min:1'],
+            'record_confirmation' => ['required', 'string', 'max:128'],
+            'scope' => ['required', 'string', 'size:64'],
+            'all_dpcs' => ['nullable', 'boolean'],
+        ]);
+
+        try {
+            $result = $this->records->apply((string) $data['kind'], (int) $data['id'], (string) $data['record_confirmation'], (string) $data['scope'], $request->boolean('all_dpcs'), $request->user());
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['record_confirmation' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('admin.dpc-data-purge.index')->with('status', __('admin.dpc_data_purge.record.done', [
+            'records' => implode('; ', $result['records']),
+            'rows' => $result['total'],
+            'files' => $result['files']['deleted'],
+        ]));
     }
 
     public function destroy(Request $request): RedirectResponse
