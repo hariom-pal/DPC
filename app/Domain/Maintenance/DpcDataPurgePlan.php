@@ -31,6 +31,8 @@ final class DpcDataPurgePlan
         'pre_dpc_promotion_sources' => 'Pre-DPC feeder posts',
         'pre_dpc_seniority_lists' => 'Pre-DPC seniority lists (MoM 27-11-2026)',
         'pre_dpc_source_qualifications' => 'Pre-DPC feeder qualifications',
+        'pre_dpc_section_agreements' => 'AO Agrees on Pre-DPC sections (2026-12-16)',
+        'pre_dpc_correction_requests' => 'AO requests to correct an accepted Pre-DPC (2026-12-16)',
         'recruitment_rules' => 'Recruitment rules written by approved Pre-DPCs',
         'recruitment_rule_sources' => 'Their feeder posts',
         'rr_source_qualifications' => 'Their feeder qualifications',
@@ -98,6 +100,8 @@ final class DpcDataPurgePlan
         'activity_timelines' => 'subject_type',
         'audits' => 'auditable_type',
         'user_notifications' => 'subject_type',
+        // NEW badges on a Pre-DPC or DPC (2026-12-16).
+        'user_new_items' => 'subject_type',
         'signature_attempts' => 'signable_type',
         'signatures' => 'signable_type',
     ];

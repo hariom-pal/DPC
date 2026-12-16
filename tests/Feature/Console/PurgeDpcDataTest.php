@@ -142,6 +142,35 @@ class PurgeDpcDataTest extends TestCase
         $this->assertSame(1, DB::table('security_events')->where('event', 'dpc_data.purged')->count());
     }
 
+    /**
+     * The tables added on 2026-12-16 — the AO's Agrees, the correction requests and
+     * the NEW badges — go with their Pre-DPC and DPC, and do not block the purge.
+     */
+    public function test_agrees_correction_requests_and_new_badges_go_with_their_records(): void
+    {
+        $preDpc = PreDpcProposal::query()->sole();
+        DB::table('pre_dpc_section_agreements')->insert(['pre_dpc_proposal_id' => $preDpc->id, 'user_id' => $this->ao->id, 'version' => 1, 'revision_key' => 't1', 'section' => 'details', 'agreed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('pre_dpc_correction_requests')->insert(['pre_dpc_proposal_id' => $preDpc->id, 'requested_by' => $this->ao->id, 'reason' => 'Correct it.', 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([$preDpc, $this->proposal] as $subject) {
+            DB::table('user_new_items')->insert(['user_id' => $this->ao->id, 'subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->id, 'event' => 'pre_dpc_received', 'revision_key' => 't1', 'label' => 'x', 'url' => 'http://localhost/x', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        // A NEW badge on something that is not a Pre-DPC or DPC stays.
+        DB::table('user_new_items')->insert(['user_id' => $this->ao->id, 'subject_type' => $this->department->getMorphClass(), 'subject_id' => $this->department->id, 'event' => 'other', 'revision_key' => 't1', 'label' => 'kept', 'url' => 'http://localhost/kept', 'created_at' => now(), 'updated_at' => now()]);
+        $kept = $this->keptCounts();
+
+        $this->artisan('dpc:purge-dpc-data', ['--apply' => true, '--confirm' => $this->database])
+            ->expectsOutputToContain('Done:')
+            ->assertSuccessful();
+
+        $this->assertDpcDataGone();
+        $this->assertSame(0, DB::table('pre_dpc_section_agreements')->count());
+        $this->assertSame(0, DB::table('pre_dpc_correction_requests')->count());
+        $this->assertSame(0, DB::table('user_new_items')->whereIn('subject_type', [$preDpc->getMorphClass(), $this->proposal->getMorphClass()])->count(), 'No NEW badge is left pointing at a removed Pre-DPC or DPC.');
+        $this->assertSame(['kept'], DB::table('user_new_items')->pluck('label')->all(), 'Only Pre-DPC / DPC badges go.');
+        $this->assertSame(1, DB::table('departments')->count());
+        $this->assertSame($kept, $this->keptCounts());
+    }
+
     public function test_a_wrong_confirmation_or_a_refused_environment_changes_nothing(): void
     {
         $this->artisan('dpc:purge-dpc-data', ['--apply' => true, '--confirm' => 'some_other_db'])
