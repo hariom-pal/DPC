@@ -368,7 +368,13 @@
                 @unless ($allConfirmed)
                     <span class="small text-danger">{{ __('dpc.verification.submit_after_confirmations') }}</span>
                 @endunless
-                <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success ms-auto" data-esign id="verification-dpc-submit">{{ __('dpc.verification.final_submit') }}</a>
+                {{-- Disabled, with the reason, while a correction is open (2026-12-16). --}}
+                @if ($correctionBlocker !== null)
+                    <span class="small text-danger" id="verification-dpc-submit-blocked-reason">{{ $correctionBlocker }}</span>
+                    <button type="button" class="btn btn-success ms-auto" disabled aria-describedby="verification-dpc-submit-blocked-reason" id="verification-dpc-submit-disabled">{{ __('dpc.verification.final_submit') }}</button>
+                @else
+                    <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success ms-auto" data-esign id="verification-dpc-submit">{{ __('dpc.verification.final_submit') }}</a>
+                @endif
             </div>
         </div>
     @endcan

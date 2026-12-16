@@ -300,7 +300,10 @@ return [
         'return_remarks' => 'What must be corrected',
         'how_to_revise' => 'To correct a finalized record, the AO clicks Edit on the section to be changed; the Department Admin can then edit that section and submit it for the AO\'s re-approval.',
     ],
+    'pre_dpc_corrected' => 'Pre-DPC corrected (:number, version :version): the record is frozen again under it.',
+
     'errors' => [
+        'dpc_not_with_ao' => 'DPC :dpc is with the Administrative Head, CGPSC or the committee. Take it back first (Recall), then unlock the section for correction.',
         'working_split_both' => 'Enter both Working Officers by Direct Recruitment and by Promotion.',
         'working_split_mismatch' => 'Working Officers by Direct Recruitment (:direct) and by Promotion (:promotion) add up to :sum, not the working strength :total.',
         'section_invalid' => 'Unknown section.',

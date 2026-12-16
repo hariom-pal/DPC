@@ -11,6 +11,7 @@ use App\Domain\Dpc\Models\DpcProposalRepresentation;
 use App\Domain\Dpc\Models\DpcProposalVerification;
 use App\Domain\Dpc\Requests\ConfirmProposalVerificationRequest;
 use App\Domain\Dpc\Requests\UploadRepresentationRequest;
+use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\Dpc\Services\ProposalRepresentationService;
 use App\Domain\Dpc\Services\ProposalVerificationService;
 use App\Domain\Dpc\Services\VacancyCalculationService;
@@ -62,6 +63,8 @@ class DpcProposalVerificationController extends Controller
             'previousRecords' => $this->verification->previousDpcRecords($dpcProposal),
             'bases' => PreviousDpcBasis::cases(),
             'canEdit' => $request->user()->can('update', $dpcProposal),
+            // A correction open with the Department Admin disables the final submission (2026-12-16).
+            'correctionBlocker' => $dpcProposal->status->isEditable() ? app(DpcProposalService::class)->correctionBlocker($dpcProposal) : null,
             // Rule 4.4: representations and complaints received about the DPC.
             'representations' => DpcProposalRepresentation::query()->where('dpc_proposal_id', $dpcProposal->id)
                 ->with('uploader')->orderBy('id')->get(),

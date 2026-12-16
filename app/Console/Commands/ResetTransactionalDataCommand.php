@@ -168,6 +168,7 @@ class ResetTransactionalDataCommand extends Command
          */
         'pre_dpc_seniority_lists',
         'pre_dpc_section_agreements',
+        'pre_dpc_correction_requests',
         'pre_dpc_source_qualifications',
         'pre_dpc_promotion_sources',
 

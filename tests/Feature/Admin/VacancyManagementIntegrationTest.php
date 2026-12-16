@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\DpcProposalStatus;
+use App\Domain\Dpc\Enums\VacancyPositionStatus;
 use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Models\DpcVacancy;
 use App\Domain\Dpc\Models\DpcVacancyCalculation;
@@ -21,6 +22,9 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Master\Models\VacancyType;
+use App\Domain\PreDpc\Services\PreDpcProposalService;
+use App\Domain\Shared\Workflow\WorkflowException;
+use App\Domain\Signature\Models\Signature;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
 use Database\Seeders\LookupMasterSeeder;
@@ -467,10 +471,13 @@ class VacancyManagementIntegrationTest extends TestCase
     }
 
     /**
-     * A section revision approved by the AH (2026-11-13) reaches the DPC raised on
-     * the record — one DPC per Pre-DPC — even once submitted, until the CGPSC result.
+     * A section revision approved by the AO reaches the DPC raised on the record — one
+     * DPC per Pre-DPC — until the CGPSC result. Since the confirmed workflow of
+     * 2026-12-16 the section is unlocked only while the DPC is in the AO's hands:
+     * with the AH, it is returned first; and the DPC goes to the AH again only once
+     * the AO has approved the corrected section.
      */
-    public function test_an_approved_section_revision_reaches_the_submitted_dpc(): void
+    public function test_an_approved_section_revision_reaches_the_dpc_returned_by_the_ah(): void
     {
         $proposal = $this->raise();
         $this->share($proposal, '75.00');
@@ -481,9 +488,30 @@ class VacancyManagementIntegrationTest extends TestCase
         $this->assertSame($position->id, $proposal->fresh()->vacancy_position_id);
 
         $service = app(VacancyMasterService::class);
+
+        // With the AH: no unlock.
+        try {
+            $service->unlockSection($position->fresh(), 'strength', 'New sanction order.', $this->ao);
+            $this->fail('A section was unlocked while the DPC was with the AH.');
+        } catch (WorkflowException $e) {
+            $this->assertStringContainsString((string) $proposal->dpc_code, $e->getMessage());
+        }
+        $this->assertSame(VacancyPositionStatus::Finalized, $position->fresh()->status);
+
+        // The AH returns it to the AO.
+        $ah = User::query()->findOrFail($proposal->fresh()->currentAllotment->ah_user_id);
+        $this->actingAs($ah)->post(route('dpc-proposals.return', $proposal), ['return_remarks' => 'Sanctioned strength is wrong.'])->assertSessionHasNoErrors();
+        $this->assertSame(DpcProposalStatus::Returned, $proposal->fresh()->status);
+
         $draft = $service->unlockSection($position->fresh(), 'strength', 'New sanction order.', $this->ao);
         $service->saveSanctionedStrength($draft, ['sanctioned_total' => 20, 'order_number' => 'SANC/2', 'order_date' => '2026-03-01', 'correction_reason' => 'New order.'], $this->pdf(), $this->ao);
+
+        // Not back to the AH while the section is open, nor while it waits for the AO.
+        $this->assertNotNull(app(DpcProposalService::class)->correctionBlocker($proposal->fresh()));
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasErrors('workflow');
         $service->submitRevision($draft->fresh(), $this->ao);
+        $this->assertNotNull(app(DpcProposalService::class)->correctionBlocker($proposal->fresh()));
+
         $result = $service->approveRevision($draft->fresh(), $this->ao);
 
         $proposal->refresh();
@@ -492,6 +520,82 @@ class VacancyManagementIntegrationTest extends TestCase
         $this->assertSame(20, app(VacancyCalculationService::class)->breakdown($proposal)->sanctionedStrength);
         $this->assertSame(1, count($result['updated']));
         $this->assertSame([], $result['kept']);
+        $this->assertNull(app(DpcProposalService::class)->correctionBlocker($proposal));
+    }
+
+    /**
+     * The AH returns the DPC; the AO has the Pre-DPC corrected (here its promotion
+     * share). On the AO's Accept the year's record is frozen again under the
+     * corrected order as a new revision — the finalized one superseded, never
+     * rewritten — and the same DPC is calculated again from it; its number,
+     * revision, entered data and past eSigns stay as they were, and it must be
+     * submitted to the AH again (2026-12-16).
+     */
+    public function test_a_corrected_pre_dpc_recalculates_the_returned_dpc_which_goes_to_the_ah_again(): void
+    {
+        $proposal = $this->raise();
+        $this->share($proposal, '75.00');
+        $position = $this->finalize(12, 7, 2, [['reason' => 'retirement', 'quota' => 'promotion', 'count' => 1]]);
+
+        $this->makeProposalSubmittable($proposal, $this->ao);
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasNoErrors();
+        $ah = User::query()->findOrFail($proposal->fresh()->currentAllotment->ah_user_id);
+        $this->actingAs($ah)->post(route('dpc-proposals.return', $proposal), ['return_remarks' => 'Promotion share is wrong.'])->assertSessionHasNoErrors();
+
+        $proposal->refresh();
+        $this->assertSame(DpcProposalStatus::Returned, $proposal->status);
+        $this->assertSame(3, app(VacancyCalculationService::class)->breakdown($proposal)->promotionVacancy);
+        $code = $proposal->dpc_code;
+        $revision = $proposal->revision_number;
+        $working = $proposal->workingOfficers()->count();
+        $signatures = Signature::query()->where('signable_type', $proposal->getMorphClass())->where('signable_id', $proposal->id)
+            ->orderBy('id')->get()->map(fn (Signature $sig): array => $sig->getRawOriginal())->all();
+        $this->assertNotEmpty($signatures, 'The AO eSigned the submission.');
+        $calculations = DpcVacancyCalculation::query()->where('dpc_proposal_id', $proposal->id)->count();
+
+        // The corrected order: what the AO's Accept does with it (PreDpcProposalService::approve).
+        $preDpc = $proposal->preDpcProposal;
+        $amendment = app(PreDpcProposalService::class)->amend($preDpc, $this->ao);
+        $amendment->forceFill(['promotion_recruitment_pct' => '100.00', 'direct_recruitment_pct' => '0.00', 'status' => 'approved', 'approved_at' => now()])->save();
+        $this->assertNull(app(DpcProposalService::class)->amendmentRefusal($proposal, $amendment));
+        $rebased = app(VacancyMasterService::class)->rebaseOnCorrectedPreDpc($amendment->fresh(), $this->ao);
+        app(DpcProposalService::class)->adoptAmendedPreDpc($proposal->fresh(), $amendment->fresh(), $this->ao, $rebased?->id);
+
+        // A new revision of the record under the corrected order; the old one superseded, unchanged.
+        $this->assertNotNull($rebased);
+        $this->assertSame($position->revision + 1, $rebased->revision);
+        $this->assertSame($amendment->id, $rebased->pre_dpc_proposal_id);
+        $this->assertSame('100.00', number_format((float) $rebased->promotion_percentage, 2, '.', ''));
+        $old = $position->fresh();
+        $this->assertSame(VacancyPositionStatus::Superseded, $old->status);
+        $this->assertSame($position->breakdown, $old->breakdown, 'The superseded record keeps its frozen figures.');
+
+        // The same DPC, calculated again from it.
+        $proposal->refresh();
+        $this->assertSame($amendment->id, $proposal->pre_dpc_proposal_id);
+        $this->assertSame($rebased->id, $proposal->vacancy_position_id);
+        $promotion = app(VacancyCalculationService::class)->breakdown($proposal)->promotionVacancy;
+        $this->assertSame((int) $rebased->promotion_vacancy, $promotion);
+        $this->assertNotSame(3, $promotion, 'The corrected share changes the promotion vacancy.');
+        $this->assertSame($calculations + 1, DpcVacancyCalculation::query()->where('dpc_proposal_id', $proposal->id)->count(), 'Calculated again, the earlier calculation kept.');
+        $this->assertSame($code, $proposal->dpc_code);
+        $this->assertSame($revision, $proposal->revision_number);
+        $this->assertSame($working, $proposal->workingOfficers()->count());
+        $this->assertSame($signatures, Signature::query()->where('signable_type', $proposal->getMorphClass())->where('signable_id', $proposal->id)
+            ->orderBy('id')->get()->map(fn (Signature $sig): array => $sig->getRawOriginal())->all());
+
+        // Still with the AO: the AH acts only once it is submitted again.
+        $this->assertSame(DpcProposalStatus::Returned, $proposal->status);
+        $this->assertFalse($ah->fresh()->can('approve', $proposal));
+        // The returned revision is verified afresh before it goes (existing rule).
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasErrors();
+        $this->assertSame(DpcProposalStatus::Returned, $proposal->fresh()->status);
+        $this->makeProposalSubmittable($proposal->fresh(), $this->ao);
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $proposal))->assertSessionHasNoErrors();
+        $proposal->refresh();
+        $this->assertSame(DpcProposalStatus::Submitted, $proposal->status);
+        $this->assertSame($rebased->id, $proposal->vacancy_position_id);
+        $this->assertTrue($ah->fresh()->can('approve', $proposal));
     }
 
     public function test_the_promotion_vacancy_reaches_the_main_list(): void

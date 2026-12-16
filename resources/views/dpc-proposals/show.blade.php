@@ -26,6 +26,17 @@
                 </div>
             @endif
 
+            {{-- A correction the AO sent to the Department Admin holds the DPC back from
+                 the AH (confirmed workflow, 2026-12-16). Shown to the AO only. --}}
+            @if ($correctionBlocker !== null && auth()->user()?->can('update', $proposal))
+                <div class="alert alert-warning" id="dpc-correction-blocker">
+                    {{ $correctionBlocker }}
+                    @if ($proposal->preDpcProposal !== null)
+                        <a href="{{ route('pre-dpc.show', $proposal->preDpcProposal) }}" class="alert-link ms-1">{{ $proposal->preDpcProposal->pre_dpc_number }}</a>
+                    @endif
+                </div>
+            @endif
+
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h1 class="h4 mb-0">{{ $proposal->citation() }}</h1>
                 <span class="d-flex gap-1">
@@ -156,7 +167,14 @@
                     @if ($proposal->status->isEditable() && $isAO && $proposal->committee_returned_at === null)
                         <a href="{{ route('dpc-proposals.edit', $proposal) }}" class="btn btn-outline-primary btn-sm">{{ __('ui.edit') }}</a>
                         {{-- eSigned by the AO (MoM of 2026-10-29). --}}
-                        <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="dpc-submit">{{ __('esign.button.submit') }}</a>
+                        {{-- Disabled, with the reason, while a correction is open (2026-12-16);
+                             the submission refuses it again on the server. --}}
+                        @if ($correctionBlocker !== null)
+                            <button type="button" class="btn btn-success btn-sm" disabled aria-describedby="dpc-submit-blocked-reason" id="dpc-submit-disabled">{{ __('esign.button.submit') }}</button>
+                            <span class="small text-danger align-self-center w-100" id="dpc-submit-blocked-reason">{{ $correctionBlocker }}</span>
+                        @else
+                            <a href="{{ route('esign.show', ['kind' => 'dpc-submit', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="dpc-submit">{{ __('esign.button.submit') }}</a>
+                        @endif
                         <form method="POST" action="{{ route('dpc-proposals.cancel', $proposal) }}" data-confirm="{{ __('ui.cancel_this_proposal') }}">@csrf<button class="btn btn-outline-danger btn-sm">{{ __('ui.cancel') }}</button></form>
                     @endif
 

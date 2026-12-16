@@ -231,6 +231,8 @@ class EsignController extends Controller
     {
         $blockers = match (true) {
             $kind === 'pre-dpc-submit' && $proposal instanceof PreDpcProposal => app(PreDpcProposalService::class)->submitBlockers($proposal),
+            // A correction open with the Department Admin first (2026-12-16); submit() checks again.
+            $kind === 'dpc-submit' && $proposal instanceof DpcProposal && ($blocked = app(DpcProposalService::class)->correctionBlocker($proposal)) !== null => [$blocked],
             $kind === 'dpc-submit' && $proposal instanceof DpcProposal => ($missing = app(DpcProposalCompletenessService::class)->missingSections($proposal)) === []
                 ? []
                 : [(string) __('messages.errors.proposal_sections_incomplete', ['sections' => implode('; ', $missing)])],

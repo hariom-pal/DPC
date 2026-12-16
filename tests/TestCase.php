@@ -281,4 +281,14 @@ abstract class TestCase extends BaseTestCase
             app(PreDpcAgreementService::class)->agree($proposal->fresh(), $ao, $section);
         }
     }
+
+    /**
+     * The allotted AO sends an accepted Pre-DPC back to the Department Admin for
+     * correction (2026-12-16): the Department Admin may amend it only then.
+     */
+    protected function requestPreDpcCorrection(PreDpcProposal $proposal, User $ao, string $reason = 'Correct the data.'): void
+    {
+        $this->actingAs($ao)->post(route('pre-dpc.correction.request', $proposal), ['correction_reason' => $reason])
+            ->assertSessionHasNoErrors();
+    }
 }

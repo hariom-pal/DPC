@@ -301,6 +301,7 @@ return [
             'new_items' => [
                 'pre_dpc_received' => 'प्री-डीपीसी प्राप्त: :ref',
                 'dpc_returned' => 'डीपीसी आपको लौटाई गई: :ref',
+                'pre_dpc_correction' => 'प्री-डीपीसी सुधार हेतु वापस भेजी गई: :ref',
             ],
         ],
         'review_banner' => [

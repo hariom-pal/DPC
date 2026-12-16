@@ -485,6 +485,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::post('/{preDpc}/return', [PreDpcProposalController::class, 'return'])->name('return');
                 Route::post('/{preDpc}/cancel', [PreDpcProposalController::class, 'cancel'])->name('cancel');
                 Route::post('/{preDpc}/amend', [PreDpcProposalController::class, 'amend'])->name('amend');
+                // The AO sends an accepted Pre-DPC back to the Department Admin for correction (2026-12-16).
+                Route::post('/{preDpc}/correction', [PreDpcProposalController::class, 'requestCorrection'])->name('correction.request');
+                Route::post('/{preDpc}/correction/withdraw', [PreDpcProposalController::class, 'withdrawCorrection'])->name('correction.withdraw');
 
                 /*
                  | Discarding a draft (business instruction, 2026-09-06).

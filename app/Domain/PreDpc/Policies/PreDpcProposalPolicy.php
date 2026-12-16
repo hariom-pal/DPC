@@ -8,6 +8,7 @@ use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Services\PreDpcCorrectionService;
 use App\Domain\UserManagement\Services\DepartmentUserAuthority;
 use App\Enums\Role;
 
@@ -122,11 +123,35 @@ class PreDpcProposalPolicy
             && $proposal->status === PreDpcStatus::Draft;
     }
 
-    /** A new version of an approved Pre-DPC is the Department Admin's to prepare too. */
+    /**
+     * A new version of an approved Pre-DPC is the Department Admin's to prepare — only
+     * while its AO has sent it back for correction (confirmed workflow, 2026-12-16:
+     * the AO controls the correction), and once per request.
+     */
     public function amend(User $user, PreDpcProposal $proposal): bool
     {
+        $corrections = app(PreDpcCorrectionService::class);
+
         return $this->isItsDepartmentAdmin($user, $proposal)
-            && $proposal->status->value === 'approved';
+            && $proposal->status->value === 'approved'
+            && $corrections->openFor($proposal) !== null
+            && $corrections->liveAmendment($proposal) === null;
+    }
+
+    /** The allotted AO sends the accepted Pre-DPC back to the Department Admin for correction. */
+    public function requestCorrection(User $user, PreDpcProposal $proposal): bool
+    {
+        return app(PreDpcCorrectionService::class)->requestRefusal($proposal, $user) === null;
+    }
+
+    /** …and withdraws that request before the Department Admin sends an amendment. */
+    public function withdrawCorrection(User $user, PreDpcProposal $proposal): bool
+    {
+        $corrections = app(PreDpcCorrectionService::class);
+
+        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
+            && $corrections->openFor($proposal) !== null
+            && $corrections->liveAmendment($proposal) === null;
     }
 
     /**

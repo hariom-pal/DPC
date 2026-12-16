@@ -212,6 +212,33 @@ return [
     ],
 
     // The AO's Accept Pre-DPC tab (business decision, 2026-12-16).
+    'correction' => [
+        'title' => 'Correction by the Department Admin',
+        'lead' => 'If data the Department Admin entered in this Pre-DPC or its Vacancy Management needs correcting, send it back with the reason. The Department Admin then opens a corrected version, sends it to you, and you Agree and Accept it again; the DPC raised from it moves onto the corrected Pre-DPC and is calculated again. Vacancy Management figures are corrected section by section from the Vacancy Management screen (Unlock for correction).',
+        'reason' => 'Reason for correction',
+        'request' => 'Send to Department Admin for correction',
+        'requested_flash' => 'Sent to the Department Admin for correction. The DPC cannot be sent to the Administrative Head until you accept the corrected Pre-DPC.',
+        'withdraw' => 'Withdraw correction request',
+        'withdrawn_flash' => 'Correction request withdrawn.',
+        'open_title' => 'Correction requested by the Authorized Officer',
+        'open_by' => 'Requested by :name on :at',
+        'open_da_hint' => 'Open a corrected version (Amend), make the correction and send it to the Authorized Officer.',
+        'open_ao_hint' => 'Waiting for the Department Admin to send the corrected Pre-DPC.',
+        'amendment' => 'Corrected version: :number (:status)',
+        'errors' => [
+            'not_ao' => 'Only the Authorized Officer allotted to this Pre-DPC can send it back for correction.',
+            'not_in_force' => 'Only an accepted Pre-DPC that is in force can be sent back for correction.',
+            'already_open' => 'A correction request is already open on this Pre-DPC.',
+            'dpc_not_with_ao' => 'A DPC raised from this Pre-DPC is with the Administrative Head, CGPSC or the committee. Take it back first (Recall), then send the Pre-DPC for correction.',
+            'reason_required' => 'Give the reason for correction.',
+            'none_open' => 'There is no open correction request on this Pre-DPC.',
+            'amendment_in_progress' => 'The Department Admin has already opened a corrected version; send it back or accept it instead.',
+            'dpc_blocked' => 'Its Pre-DPC is with the Department Admin for correction. Send the DPC to the Administrative Head after you accept the corrected Pre-DPC.',
+            'vacancy_revision_open' => 'A Vacancy Management section is unlocked for correction. Send the DPC to the Administrative Head after you approve the corrected section.',
+            'feeder_dropped' => 'The corrected Pre-DPC no longer names the Promotion From Post of DPC :dpc. Send it back to the Department Admin.',
+        ],
+    ],
+
     'accept' => [
         'lead' => 'Agree to each section separately. Accept with eSign opens once both are agreed. Send Back needs only a reason.',
         'sections' => [

@@ -721,6 +721,7 @@ class ProposalAllotmentTest extends TestCase
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
         $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->requestPreDpcCorrection($proposal, $this->ao);
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.amend', $proposal))->assertRedirect();
 
         $amendment = PreDpcProposal::query()->where('parent_version_id', $proposal->id)->sole();

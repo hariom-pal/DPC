@@ -29,6 +29,9 @@ class UserNewItem extends Model
 
     public const DPC_RETURNED = 'dpc_returned';
 
+    /** The AO sent an approved Pre-DPC back to the Department Admin for correction (2026-12-16). */
+    public const PRE_DPC_CORRECTION = 'pre_dpc_correction';
+
     protected $fillable = ['user_id', 'subject_type', 'subject_id', 'event', 'revision_key', 'label', 'url', 'seen_at'];
 
     protected function casts(): array

@@ -21,6 +21,7 @@ use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\PreDpc\Requests\ReturnPreDpcProposalRequest;
 use App\Domain\PreDpc\Requests\SavePreDpcProposalRequest;
 use App\Domain\PreDpc\Services\PreDpcAgreementService;
+use App\Domain\PreDpc\Services\PreDpcCorrectionService;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
@@ -299,7 +300,43 @@ class PreDpcProposalController extends Controller
                 ->orderBy('occurred_at')
                 ->orderBy('uuid')
                 ->get(),
+            // The AO's correction request on it, open or the latest (2026-12-16).
+            'correction' => app(PreDpcCorrectionService::class)->openFor($preDpc),
+            'correctionRefusal' => $preDpc->status === PreDpcStatus::Approved && $preDpc->isActive()
+                ? app(PreDpcCorrectionService::class)->requestRefusal($preDpc, $request->user())
+                : null,
         ]);
+    }
+
+    /**
+     * The allotted AO sends the accepted Pre-DPC back to the Department Admin for
+     * correction, with the reason (confirmed workflow, 2026-12-16).
+     */
+    public function requestCorrection(Request $request, PreDpcProposal $preDpc): RedirectResponse
+    {
+        $this->authorize('view', $preDpc);
+        $data = $request->validateWithBag('correction', ['correction_reason' => ['required', 'string', 'max:2000']], [], ['correction_reason' => __('predpc.correction.reason')]);
+
+        try {
+            app(PreDpcCorrectionService::class)->request($preDpc, $request->user(), $data['correction_reason']);
+        } catch (WorkflowException $e) {
+            return redirect()->route('pre-dpc.show', $preDpc)->withErrors(['workflow' => $e->getMessage()]);
+        }
+
+        return redirect()->route('pre-dpc.show', $preDpc)->with('status', __('predpc.correction.requested_flash'));
+    }
+
+    public function withdrawCorrection(Request $request, PreDpcProposal $preDpc): RedirectResponse
+    {
+        $this->authorize('view', $preDpc);
+
+        try {
+            app(PreDpcCorrectionService::class)->withdraw($preDpc, $request->user());
+        } catch (WorkflowException $e) {
+            return redirect()->route('pre-dpc.show', $preDpc)->withErrors(['workflow' => $e->getMessage()]);
+        }
+
+        return redirect()->route('pre-dpc.show', $preDpc)->with('status', __('predpc.correction.withdrawn_flash'));
     }
 
     public function submit(Request $request, PreDpcProposal $preDpc): RedirectResponse

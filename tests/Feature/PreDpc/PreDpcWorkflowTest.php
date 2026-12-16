@@ -1000,6 +1000,7 @@ class PreDpcWorkflowTest extends TestCase
         $this->agreePreDpc($approved, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $approved));
 
+        $this->requestPreDpcCorrection($approved->refresh(), $this->ao);
         $this->actingAs($this->da)->post(route('pre-dpc.amend', $approved->refresh()))->assertRedirect();
 
         $draft = PreDpcProposal::query()->latest('id')->firstOrFail();

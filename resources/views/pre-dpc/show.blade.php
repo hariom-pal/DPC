@@ -288,6 +288,49 @@
 
             </div>
 
+            {{-- Correction of an accepted Pre-DPC (confirmed workflow, 2026-12-16): the AO
+                 sends it back to the Department Admin; the Department Admin amends only then. --}}
+            @if ($correction !== null)
+                <div class="card border-warning shadow-sm mb-3" id="pre-dpc-correction-open">
+                    <div class="card-body">
+                        <h2 class="h6">{{ __('predpc.correction.open_title') }}</h2>
+                        <p class="mb-1">{{ $correction->reason }}</p>
+                        <p class="text-muted small mb-2">{{ __('predpc.correction.open_by', ['name' => $correction->requester?->name ?? '—', 'at' => $correction->requested_at->format('d-m-Y H:i')]) }}</p>
+                        @if ($correction->amendment !== null)
+                            <p class="small mb-2">
+                                <a href="{{ route('pre-dpc.show', $correction->amendment) }}" id="pre-dpc-correction-amendment">{{ __('predpc.correction.amendment', ['number' => $correction->amendment->pre_dpc_number, 'status' => $correction->amendment->status->label()]) }}</a>
+                            </p>
+                        @endif
+                        @can('amend', $proposal)
+                            <p class="small mb-0">{{ __('predpc.correction.open_da_hint') }}</p>
+                        @endcan
+                        @can('withdrawCorrection', $proposal)
+                            <p class="small mb-2">{{ __('predpc.correction.open_ao_hint') }}</p>
+                            <form method="POST" action="{{ route('pre-dpc.correction.withdraw', $proposal) }}" data-confirm="{{ __('predpc.correction.withdraw') }}?">
+                                @csrf
+                                <button class="btn btn-outline-secondary btn-sm" id="pre-dpc-correction-withdraw">{{ __('predpc.correction.withdraw') }}</button>
+                            </form>
+                        @endcan
+                    </div>
+                </div>
+            @elseif (auth()->user()?->can('requestCorrection', $proposal))
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body">
+                        <h2 class="h6">{{ __('predpc.correction.title') }}</h2>
+                        <p class="small text-muted">{{ __('predpc.correction.lead') }}</p>
+                        <form method="POST" action="{{ route('pre-dpc.correction.request', $proposal) }}" id="pre-dpc-correction-form">
+                            @csrf
+                            <label class="form-label small" for="correction_reason">{{ __('predpc.correction.reason') }}</label>
+                            <textarea name="correction_reason" id="correction_reason" rows="3" maxlength="2000" required class="form-control form-control-sm @error('correction_reason', 'correction') is-invalid @enderror">{{ old('correction_reason') }}</textarea>
+                            @error('correction_reason', 'correction')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                            <button class="btn btn-outline-warning btn-sm mt-2" id="pre-dpc-correction-request">{{ __('predpc.correction.request') }}</button>
+                        </form>
+                    </div>
+                </div>
+            @elseif ($correctionRefusal !== null && auth()->user()?->can('raiseFrom', [\App\Domain\Dpc\Models\DpcProposal::class, $proposal]))
+                <p class="small text-muted mb-3" id="pre-dpc-correction-refused">{{ __('predpc.correction.title') }}: {{ $correctionRefusal }}</p>
+            @endif
+
             {{-- Transition history --}}
             <div class="card border-0 shadow-sm">
                 <div class="card-body">

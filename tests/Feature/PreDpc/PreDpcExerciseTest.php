@@ -224,6 +224,7 @@ class PreDpcExerciseTest extends TestCase
         $first = $this->approved();
         $this->assertTrue($first->isActive());
 
+        $this->requestPreDpcCorrection($first, $this->ao);
         $this->actingAs($this->da)->post(route('pre-dpc.amend', $first));
         $amendment = PreDpcProposal::query()->latest('id')->firstOrFail();
 

@@ -499,6 +499,8 @@ class DpcProposalController extends Controller
             // Suggestion 9: the recorded rule stands, and the officer is told when
             // a newer one has taken its place rather than finding out at review.
             'ruleSuperseded' => $this->service->recruitmentRuleSuperseded($dpcProposal),
+            // A correction open with the Department Admin (2026-12-16).
+            'correctionBlocker' => $dpcProposal->status->isEditable() ? $this->service->correctionBlocker($dpcProposal) : null,
             'transitions' => WorkflowTransition::query()
                 ->where('workflow', 'dpc_proposal')
                 ->where('subject_type', $dpcProposal->getMorphClass())

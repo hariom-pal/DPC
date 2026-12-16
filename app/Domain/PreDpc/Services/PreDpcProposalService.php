@@ -8,6 +8,8 @@ use App\Domain\Allotment\Services\ProposalAllotmentService;
 use App\Domain\Authentication\Models\User;
 use App\Domain\Authentication\Services\SecurityLog;
 use App\Domain\Department\Models\Department;
+use App\Domain\Dpc\Models\DpcProposal;
+use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Master\Enums\ExperienceUnit;
 use App\Domain\Master\Models\DepartmentPost;
@@ -32,6 +34,7 @@ use App\Enums\MasterStatus;
 use App\Enums\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -269,6 +272,9 @@ class PreDpcProposalService
         $this->assertSignatureAvailable();
         // A mapping changed after submission is caught before the AH signs.
         $this->guardVacancyReady($proposal);
+        // A corrected order the DPC raised from the old one cannot run on is refused
+        // before the AO signs (2026-12-16).
+        $this->guardDpcsAdoptable($proposal);
 
         $this->signed($actor, $proposal, 'approve', fn () => DB::transaction(function () use ($proposal, $actor, $request): void {
             $locked = $this->lock($proposal);
@@ -306,6 +312,14 @@ class PreDpcProposalService
             $this->projectToMasters($locked);
             // One Approve: the record is finalized with it.
             $this->vacancies()->approveWithPreDpc($locked, $actor);
+
+            // A corrected order (2026-12-16): the AO's request closes, and the DPC
+            // raised from the order it replaces moves onto it and is calculated again.
+            if ($locked->parent_version_id !== null) {
+                app(PreDpcCorrectionService::class)->closeAccepted($locked, $actor);
+                $rebased = $this->vacancies()->rebaseOnCorrectedPreDpc($locked, $actor);
+                $this->adoptIntoDpcs($locked, $actor, $rebased?->id);
+            }
             $this->engine->record($locked, 'pre_dpc', 'approve', $from, $def, $actor, $request, null, $signature->id, $locked->department_id);
         }));
     }
@@ -479,6 +493,9 @@ class PreDpcProposalService
 
             // The amendment stays with the officers the order was allotted to (A2).
             $this->allotments->inherit($draft, $proposal, $actor);
+
+            // It answers the AO's correction request (2026-12-16).
+            app(PreDpcCorrectionService::class)->attachAmendment($proposal, $draft);
 
             // The seniority lists go with it until replaced (MoM of 27 November 2026, point 1).
             foreach ($proposal->seniorityLists as $list) {
@@ -667,6 +684,45 @@ class PreDpcProposalService
             ->where('promotion_to_post_id', $exercise['promotion_to_post_id'] ?? null)
             ->where('dpc_year', $exercise['dpc_year'] ?? null)
             ->max('version') + 1;
+    }
+
+    /**
+     * The DPCs raised from the order this amendment replaces, still in the AO's hands.
+     * One with the AH, CGPSC or the committee is left as it is: the AO could not have
+     * sent the order back while it was there (PreDpcCorrectionService::requestRefusal),
+     * so it is an amendment the Department Admin opened before 2026-12-16.
+     *
+     * @return Collection<int, DpcProposal>
+     */
+    private function dpcsToAdopt(PreDpcProposal $amendment): Collection
+    {
+        if ($amendment->parent_version_id === null) {
+            return new Collection;
+        }
+
+        $parent = PreDpcProposal::query()->find($amendment->parent_version_id);
+
+        return $parent === null ? new Collection : app(PreDpcCorrectionService::class)->liveDpcs($parent)
+            ->filter(fn (DpcProposal $dpc): bool => $dpc->status->isEditable())
+            ->values();
+    }
+
+    private function guardDpcsAdoptable(PreDpcProposal $amendment): void
+    {
+        foreach ($this->dpcsToAdopt($amendment) as $dpc) {
+            $refusal = app(DpcProposalService::class)->amendmentRefusal($dpc, $amendment);
+
+            if ($refusal !== null) {
+                throw new WorkflowException($refusal);
+            }
+        }
+    }
+
+    private function adoptIntoDpcs(PreDpcProposal $amendment, User $actor, ?int $vacancyPositionId): void
+    {
+        foreach ($this->dpcsToAdopt($amendment) as $dpc) {
+            app(DpcProposalService::class)->adoptAmendedPreDpc($dpc, $amendment, $actor, $vacancyPositionId);
+        }
     }
 
     /**

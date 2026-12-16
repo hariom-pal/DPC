@@ -1165,6 +1165,14 @@ class VacancyMasterService
             throw new WorkflowException(__('vacancymaster.errors.revision_reason_required'), 'revision_reason');
         }
 
+        // Only while the DPC on this record is in the AO's hands (confirmed workflow,
+        // 2026-12-16): one with the AH, CGPSC or the committee is taken back first.
+        $away = $this->dpcAwayFromAo($current);
+
+        if ($away !== null) {
+            throw new WorkflowException(__('vacancymaster.errors.dpc_not_with_ao', ['dpc' => $away->dpc_code ?? $away->id]));
+        }
+
         if ($current->status === VacancyPositionStatus::Finalized) {
             $draft = $this->revise($current, $reason, $actor);
             $draft->forceFill(['unlocked_sections' => [$section]])->save();
@@ -1294,8 +1302,27 @@ class VacancyMasterService
         return $position;
     }
 
+    /**
+     * A DPC of this record's department, post and year that is out of the AO's hands
+     * — submitted to the AH, or with CGPSC or the committee — and that a change to the
+     * record would still reach; null when there is none.
+     */
+    public function dpcAwayFromAo(VacancyPosition $position): ?DpcProposal
+    {
+        $posts = $this->chain($position->department_id, $position->post_name)->pluck('id');
+
+        return DpcProposal::query()
+            ->where('department_id', $position->department_id)
+            ->where('dpc_year', $position->vacancy_year)
+            ->whereIn('promotion_to_post_id', $posts)
+            ->whereNotIn('status', [DpcProposalStatus::Draft->value, DpcProposalStatus::Returned->value, DpcProposalStatus::Cancelled->value])
+            ->orderBy('id')
+            ->get()
+            ->first(fn (DpcProposal $dpc): bool => ! $this->resultIsOut($dpc));
+    }
+
     /** Cancelled, completed, or past the CGPSC result: a vacancy change no longer reaches it. */
-    private function resultIsOut(DpcProposal $proposal): bool
+    public function resultIsOut(DpcProposal $proposal): bool
     {
         if ($proposal->status === DpcProposalStatus::Cancelled || $proposal->proceeding_completed_at !== null) {
             return true;
@@ -2065,6 +2092,41 @@ class VacancyMasterService
         $this->record('vacancy_position.approved_with_pre_dpc', $finalized, __('vacancymaster.timeline.approved_with_pre_dpc', [
             'number' => $preDpc->pre_dpc_number,
         ]), ['pre_dpc_proposal_id' => $preDpc->id, 'submission_sha256' => $position->submission_sha256], $actor);
+
+        return $finalized;
+    }
+
+    /**
+     * A corrected Pre-DPC accepted by the AO (2026-12-16): the year's record is
+     * frozen again under it, so the promotion share it divides the chairs by is the
+     * corrected order's. A new revision, carrying every figure and entry unchanged,
+     * supersedes the finalized one — never rewritten — and is what the DPC is then
+     * calculated from. A section revision still open moves onto the corrected order
+     * and is frozen under it when the AO approves it.
+     */
+    public function rebaseOnCorrectedPreDpc(PreDpcProposal $amendment, User $actor): ?VacancyPosition
+    {
+        $current = $this->recordForPreDpc($amendment);
+
+        if ($current === null || $current->pre_dpc_proposal_id === $amendment->id) {
+            return null;
+        }
+
+        if ($current->status !== VacancyPositionStatus::Finalized) {
+            $current->forceFill(['pre_dpc_proposal_id' => $amendment->id])->save();
+
+            return null;
+        }
+
+        $reason = (string) __('vacancymaster.pre_dpc_corrected', ['number' => $amendment->pre_dpc_number, 'version' => $amendment->version]);
+        $draft = $this->revise($current, $reason, $actor);
+        $draft->forceFill(['pre_dpc_proposal_id' => $amendment->id])->save();
+        $finalized = $this->finalize($draft->fresh() ?? $draft, $actor);
+
+        $this->record('vacancy_position.rebased_on_pre_dpc', $finalized, $reason, [
+            'pre_dpc_proposal_id' => $amendment->id,
+            'supersedes' => $current->uuid,
+        ], $actor);
 
         return $finalized;
     }

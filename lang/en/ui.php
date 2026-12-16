@@ -306,6 +306,7 @@ return [
             'new_items' => [
                 'pre_dpc_received' => 'Pre-DPC received: :ref',
                 'dpc_returned' => 'DPC returned to you: :ref',
+                'pre_dpc_correction' => 'Pre-DPC sent back for correction: :ref',
             ],
         ],
         'review_banner' => [

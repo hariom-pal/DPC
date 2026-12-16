@@ -88,6 +88,7 @@ final class UatCleanupPlan
         'proposal_allotments' => 'Pre-DPC / DPC allotments to an AO and an AH',
         'pre_dpc_seniority_lists' => 'Pre-DPC seniority lists (MoM 27-11-2026)',
         'pre_dpc_section_agreements' => 'AO Agrees on Pre-DPC sections (2026-12-16)',
+        'pre_dpc_correction_requests' => 'AO requests to correct an accepted Pre-DPC (2026-12-16)',
         'pre_dpc_source_qualifications' => 'Pre-DPC feeder qualifications',
         'pre_dpc_promotion_sources' => 'Pre-DPC feeder posts',
         'dpc_proposals' => 'DPC proposals (cases)',

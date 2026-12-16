@@ -21,6 +21,7 @@ use App\Domain\Notification\Models\UserNewItem;
 use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Services\PreDpcCorrectionService;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Review\Models\DpcReviewLink;
 use App\Domain\Shared\Services\ActivityTimelineService;
@@ -346,6 +347,73 @@ class DpcProposalService
         }
     }
 
+    /**
+     * Why this DPC cannot move onto the corrected Pre-DPC, or null when it can
+     * (confirmed workflow, 2026-12-16): the corrected order must still name the
+     * DPC's Promotion From Post, with a CR rule to run it under.
+     */
+    public function amendmentRefusal(DpcProposal $proposal, PreDpcProposal $amendment): ?string
+    {
+        $source = $amendment->promotionSources()->where('promotion_from_post_id', $proposal->promotion_from_post_id)->first();
+
+        if ($source === null) {
+            return (string) __('predpc.correction.errors.feeder_dropped', ['dpc' => $proposal->dpc_code ?? $proposal->id]);
+        }
+
+        try {
+            $this->promotionRuleFor($amendment, $source);
+        } catch (WorkflowException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
+    }
+
+    /**
+     * The AO accepted a corrected Pre-DPC (confirmed workflow, 2026-12-16): the DPC
+     * raised from the order it replaces — still in the AO's hands — keeps its number,
+     * revision and everything the AO entered, runs on the corrected order from now
+     * on, and is calculated again from it. Its terms are read from the order as at
+     * raising ({@see createFromPreDpc()}), never typed. It goes to the AH again
+     * before anything is approved on it.
+     */
+    public function adoptAmendedPreDpc(DpcProposal $proposal, PreDpcProposal $amendment, User $actor, ?int $vacancyPositionId = null): void
+    {
+        $refusal = $this->amendmentRefusal($proposal, $amendment);
+
+        if ($refusal !== null) {
+            throw new WorkflowException($refusal);
+        }
+
+        $this->assertEditable($proposal);
+
+        $source = $amendment->promotionSources()->where('promotion_from_post_id', $proposal->promotion_from_post_id)->firstOrFail();
+        $previous = $proposal->pre_dpc_proposal_id;
+
+        $proposal->forceFill([
+            'pre_dpc_proposal_id' => $amendment->id,
+            'pay_scale_id' => $amendment->pay_scale_id,
+            'class_level' => $amendment->class_level?->value,
+            'promotion_cr_rule_id' => $this->promotionRuleFor($amendment, $source)->id,
+            'cr_years' => $source->cr_years,
+            'qualifying_total' => $source->qualifying_total,
+        ])->save();
+
+        // The year's record frozen again under the corrected order, as a section
+        // revision approved by the AO is adopted (adoptVacancyRevision).
+        if ($vacancyPositionId !== null) {
+            $proposal->forceFill(['vacancy_position_id' => $vacancyPositionId])->save();
+        }
+
+        $this->timeline->record('dpc_proposal.pre_dpc_corrected', $proposal, sprintf(
+            'Moved onto the corrected Pre-DPC %s (version %d) and calculated again',
+            $amendment->pre_dpc_number,
+            $amendment->version,
+        ), ['previous_pre_dpc_id' => $previous, 'pre_dpc_id' => $amendment->id, 'vacancy_position_id' => $vacancyPositionId], $actor);
+
+        $this->writeVacancies($proposal->refresh(), $actor);
+    }
+
     private function writeVacancies(DpcProposal $proposal, ?User $actor): DpcProposal
     {
         DB::transaction(function () use ($proposal): void {
@@ -645,6 +713,15 @@ class DpcProposalService
      */
     public function submit(DpcProposal $proposal, User $actor, Request $request): void
     {
+        // Not while a correction the AO sent to the Department Admin is open
+        // (confirmed workflow, 2026-12-16): the DPC goes to the AH once the AO has
+        // accepted the corrected data.
+        $blocked = $this->correctionBlocker($proposal);
+
+        if ($blocked !== null) {
+            throw new WorkflowException($blocked);
+        }
+
         $missing = $this->completeness->missingSections($proposal);
 
         /*
@@ -714,6 +791,32 @@ class DpcProposalService
         $this->revisions->recordSubmission($locked, $actor);
 
         $this->engine->record($locked, 'dpc_proposal', 'submit', $from, $def, $actor, $request, null, $signature->id, $locked->department_id);
+    }
+
+    /**
+     * Why the DPC cannot go to the AH while a correction is open, or null: its
+     * Pre-DPC sent back to the Department Admin, or a section of its Vacancy
+     * Management record unlocked and not yet approved again by the AO (2026-12-16).
+     */
+    public function correctionBlocker(DpcProposal $proposal): ?string
+    {
+        $preDpc = $proposal->preDpcProposal;
+
+        if ($preDpc === null) {
+            return null;
+        }
+
+        $blocked = app(PreDpcCorrectionService::class)->blocksDpc($proposal);
+
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        $record = app(VacancyMasterService::class)->recordForPreDpc($preDpc);
+
+        return $record !== null && $record->isSectionRevision() && ($record->isDraft() || $record->isPendingApproval())
+            ? (string) __('predpc.correction.errors.vacancy_revision_open')
+            : null;
     }
 
     public function approve(DpcProposal $proposal, User $actor, Request $request): void
