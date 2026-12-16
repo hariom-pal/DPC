@@ -109,6 +109,14 @@ final class DpcRowRules
              | required of an officer and refused of an empty chair — nobody filled
              | a vacant post, and a provenance recorded for one would be fiction.
              */
+            // Direct or Promotion (2026-12-16); required of an officer on a Vacancy
+            // Management list by the importer, refused of an empty chair.
+            ['recruitment_type' => [
+                'nullable',
+                'prohibited_if:status,'.DpcWorkingOfficer::STATUS_VACANT,
+                Rule::in([DpcWorkingOfficer::RECRUITMENT_DIRECT, DpcWorkingOfficer::RECRUITMENT_PROMOTION]),
+            ]],
+
             ['source' => [
                 'required_unless:status,'.DpcWorkingOfficer::STATUS_VACANT,
                 'prohibited_if:status,'.DpcWorkingOfficer::STATUS_VACANT,

@@ -69,6 +69,7 @@
                     <th>{{ __('vacancymaster.proposal.figures.kind') }}</th>
                     <th>{{ __('vacancymaster.proposal.figures.reason') }}</th>
                     <th>{{ __('vacancymaster.proposal.figures.quota') }}</th>
+                    <th>{{ __('vacancymaster.proposal.figures.emp_id') }}</th>
                     <th>{{ __('ui.count') }}</th>
                     <th>{{ __('vacancymaster.proposal.figures.from') }}</th>
                     <th>{{ __('vacancymaster.proposal.figures.counted') }}</th>
@@ -79,8 +80,11 @@
                             <td>{{ __('vacancymaster.kinds.'.$entry['kind']) }}</td>
                             <td>{{ __('vacancymaster.reasons.'.$entry['reason']) }}</td>
                             <td>{{ ($entry['quota'] ?? null) ? __('vacancymaster.quota.'.$entry['quota']) : ($entry['officer_name'] ?? '—') }}</td>
+                            {{-- The officer's EMP ID as Vacancy Management recorded it (2026-12-16). --}}
+                            <td data-emp-id>{{ ($entry['employee_number'] ?? null) ?: '—' }}</td>
                             <td>{{ $entry['count'] }}</td>
-                            <td>{{ \Illuminate\Support\Carbon::parse($entry['effective_date'])->format('d-m-Y') }}</td>
+                            {{-- A higher-post total has no date of its own (2026-12-16). --}}
+                            <td>{{ ($entry['higher_post_total'] ?? false) ? __('vacancymaster.entries.no_date_total') : \Illuminate\Support\Carbon::parse($entry['effective_date'])->format('d-m-Y') }}</td>
                             <td>{{ $entry['kind'] === 'existing' ? '—' : ($entry['counted'] ? __('vacancymaster.yes') : __('vacancymaster.no')) }}</td>
                         </tr>
                     @endforeach

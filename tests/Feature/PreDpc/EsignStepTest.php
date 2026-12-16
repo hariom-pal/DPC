@@ -67,6 +67,9 @@ class EsignStepTest extends TestCase
     private function esign(User $as, string $kind, string $name): void
     {
         $this->travel(2)->minutes(); // past the eSign rate limit between attempts
+        if ($kind === 'pre-dpc-approve') {
+            $this->agreePreDpc($this->proposal, $as); // both Agrees first (2026-12-16)
+        }
         $this->actingAs($as)->post(route('esign.start', ['kind' => $kind, 'uuid' => $this->proposal->uuid]), ['consent' => '1', 'declaration' => '1'])
             ->assertRedirect();
         $reference = (string) session('esign.pending')['reference'];
@@ -254,7 +257,8 @@ class EsignStepTest extends TestCase
         $this->esign($this->da, 'pre-dpc-submit', 'Ramesh Verma');
         $url = route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $this->proposal->uuid]);
 
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $this->proposal))->assertOk()
+        // On the AO's Accept Pre-DPC tab (2026-12-16).
+        $this->actingAs($this->ao)->get(route('pre-dpc.accept', $this->proposal))->assertOk()
             ->assertSee('id="pre-dpc-return"', false)->assertSee($url, false);
         $this->get($url.'?return_remarks=Correct+the+GO')->assertOk()
             ->assertSee(__('esign.page.title_pre-dpc-return'))->assertSee('Correct the GO');

@@ -39,8 +39,9 @@ class VacancyManagementController extends Controller
     public function index(Request $request): View
     {
         // The departments the user may see (2026-12-08): the Department Admin's own;
-        // for an AO or AH, those they are allotted in.
-        $own = $this->departmentIds($request);
+        // for an AO, those they are allotted in. Not the Administrative Head, who has
+        // no Pre-DPC — and so no Vacancy Management — access (2026-12-16).
+        $own = $this->screenDepartmentIds($request);
         $departmentId = in_array($request->integer('department_id'), $own, true) ? $request->integer('department_id') : $own[0];
         $year = $request->integer('year') ?: null;
         $status = $request->string('status')->toString();
@@ -96,7 +97,7 @@ class VacancyManagementController extends Controller
         ]);
 
         $department = Department::query()->findOrFail($validated['department_id']);
-        if (! in_array($department->id, $this->departmentIds($request), true)) {
+        if (! in_array($department->id, $this->screenDepartmentIds($request), true)) {
             abort(403);
         }
         $mappings = DepartmentPost::query()
@@ -155,6 +156,21 @@ class VacancyManagementController extends Controller
             'date_of_joining_service' => $employee->date_of_joining_service?->format('Y-m-d'),
             'date_of_retirement' => $employee->date_of_retirement?->format('Y-m-d'),
         ]);
+    }
+
+    /**
+     * The departments whose Vacancy Management screens the user may open: as
+     * departmentIds(), but never for the Administrative Head (2026-12-16). The
+     * employee lookup keeps departmentIds(): it serves the DPC's own forms.
+     *
+     * @return non-empty-list<int>
+     */
+    private function screenDepartmentIds(Request $request): array
+    {
+        $user = $request->user();
+        abort_if($user === null || ($user->hasRole(Role::AdministrativeHead->value) && ! $user->hasRole(Role::DepartmentAdmin->value)), 403);
+
+        return $this->departmentIds($request);
     }
 
     /**

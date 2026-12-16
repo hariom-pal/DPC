@@ -64,7 +64,8 @@ class ImportTemplateBuilder
          */
         if ($template === ImportTemplate::CurrentlyWorkingUs && ($proposal === null || $proposal->usesVacancyMaster())) {
             // CANDIDATE CATEGORY and SELECTION CATEGORY (MoM of 12 November 2026).
-            return ['SN', 'EMPLOYEE ID', 'NAME', 'DOB', 'MOBILE', 'EMAIL', 'HERE ON DEPUTATION', 'OUT ON DEPUTATION', 'CANDIDATE CATEGORY', 'SELECTION CATEGORY'];
+            // RECRUITMENT TYPE (2026-12-16): Direct or Promotion, for every officer.
+            return ['SN', 'EMPLOYEE ID', 'NAME', 'DOB', 'MOBILE', 'EMAIL', 'HERE ON DEPUTATION', 'OUT ON DEPUTATION', 'RECRUITMENT TYPE', 'CANDIDATE CATEGORY', 'SELECTION CATEGORY'];
         }
 
         $headers = match ($template) {
@@ -182,6 +183,7 @@ class ImportTemplateBuilder
             'SN' => (string) __('imports.guide.sn'),
             'STATUS' => (string) __('imports.guide.status'),
             'SOURCE' => (string) __('imports.guide.source'),
+            'RECRUITMENT TYPE' => (string) __('imports.guide.recruitment_type'),
             'NAME' => (string) __('imports.guide.name'),
             'NAME OF US' => (string) __('imports.guide.name'),
             'MOBILE' => (string) __('imports.guide.mobile'),
@@ -459,6 +461,7 @@ class ImportTemplateBuilder
             'SOURCE' => 'direct',
             'HERE ON DEPUTATION' => 'N',
             'OUT ON DEPUTATION' => 'N',
+            'RECRUITMENT TYPE' => 'Promotion',
             'NAME' => 'Shri Ram Kumar Sahu',
             'NAME OF US' => 'Shri Ram Kumar Sahu',
             'MOBILE' => '9425012345',

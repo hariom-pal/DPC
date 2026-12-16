@@ -57,6 +57,13 @@
                 <span class="badge {{ $allotted ? 'text-bg-success' : 'text-bg-warning' }} ms-1">{{ $allotted ? __('predpc.tabs.allotted') : __('predpc.tabs.not_allotted') }}</span></a>
         </li>
     @endif
+    {{-- The AO's Accept Pre-DPC tab (2026-12-16): Agree on each section, then accept. --}}
+    @if (auth()->user()?->can('approve', $proposal) || auth()->user()?->can('return', $proposal))
+        <li class="nav-item">
+            <a class="nav-link @if ($active === 'accept') active @endif" @if ($active === 'accept') aria-current="page" @endif
+               href="{{ route('pre-dpc.accept', $proposal) }}" data-pre-dpc-tab="accept">{{ __('predpc.tabs.accept') }}</a>
+        </li>
+    @endif
     {{-- The only place it is sent to the AO (2026-12-15). --}}
     @can('submit', $proposal)
         <li class="nav-item">

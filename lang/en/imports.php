@@ -25,6 +25,7 @@ return [
     'guide' => [
         'sn' => 'Serial number. Start at 1 and count up. Lines starting with # are help text and are ignored.',
         'status' => 'Type working or vacant. For a vacant post, fill only CAT and leave the rest blank.',
+        'recruitment_type' => 'How the officer was recruited to this post: Direct or Promotion. Required for every officer, including one here on deputation or away on deputation (counted by how they were originally recruited). It does not change the vacancy, which comes from Vacancy Management.',
         'source' => 'How the officer sitting in this chair got here: direct, promotion or deputation. It says which quota their chair belongs to. Leave it blank on a vacant row — an empty chair belongs to no quota, and the promotion/direct split comes from the Recruitment Rule.',
         'employee_no' => 'Employee ID, as your department records it: digits 0–9 only. Optional.',
         'name' => 'Full name, as in the service book.',

@@ -214,7 +214,8 @@ final class ResultDocumentData
                 ->filter(fn ($e): bool => is_array($e) && ($e['counted'] ?? true))
                 ->map(fn (array $e): array => [
                     'quota' => $this->quota($e['uuid'] ?? null),
-                    'since' => isset($e['effective_date']) ? Carbon::parse((string) $e['effective_date'])->format('d.m.Y') : null,
+                    // No date for a higher-post total (2026-12-16): its stored date is not a promotion date.
+                    'since' => isset($e['effective_date']) && ! ($e['higher_post_total'] ?? false) ? Carbon::parse((string) $e['effective_date'])->format('d.m.Y') : null,
                     'reason' => ($reason = VacancyReason::tryFrom((string) ($e['reason'] ?? ''))) === null ? '—' : (string) __('vacancymaster.reasons.'.$reason->value, [], 'hi'),
                     'officer' => $e['officer_name'] ?? null,
                     'count' => (int) ($e['count'] ?? 0),

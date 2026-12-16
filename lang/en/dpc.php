@@ -1230,6 +1230,8 @@ return [
             'no_vacancy_breakdown_yet' => 'No vacancy breakdown yet.',
             'no_working_officers_yet' => 'No working officers yet.',
             'roster' => 'Roster',
+            'recruitment_type' => 'Recruitment Type',
+            'recruitment' => ['direct' => 'Direct', 'promotion' => 'Promotion'],
             'sanctioned_post_count' => '<p class="small mb-1 mt-2">Sanctioned Post Count: <strong>:count</strong></p>',
         ],
     ],

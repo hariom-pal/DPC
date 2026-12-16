@@ -13,11 +13,14 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Qualification;
 use App\Domain\Master\Services\PostAttributeResolver;
 use App\Domain\Master\Services\PostAttributes;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSectionAgreement;
 use App\Domain\PreDpc\Models\PreDpcSeniorityList;
 use App\Domain\PreDpc\Requests\ReturnPreDpcProposalRequest;
 use App\Domain\PreDpc\Requests\SavePreDpcProposalRequest;
+use App\Domain\PreDpc\Services\PreDpcAgreementService;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
@@ -237,9 +240,44 @@ class PreDpcProposalController extends Controller
         ]);
     }
 
+    /**
+     * The AO's Accept Pre-DPC tab (business decision, 2026-12-16): an Agree on the
+     * Pre-DPC Details and on the Vacancy Management, each separately; Accept with
+     * eSign once both are agreed on this send; Send Back with a reason, no Agree.
+     */
+    public function accept(Request $request, PreDpcProposal $preDpc): View
+    {
+        abort_unless($request->user()?->can('approve', $preDpc) || $request->user()?->can('return', $preDpc), 403);
+        app(NewItemTracker::class)->markSeen($request->user(), $preDpc);
+        $preDpc->load('promotionToPost');
+        $agreements = app(PreDpcAgreementService::class);
+
+        return view('pre-dpc.accept', [
+            'proposal' => $preDpc,
+            'agreed' => $agreements->agreements($preDpc, $request->user()),
+            'missing' => $agreements->missing($preDpc, $request->user()),
+            'blockers' => $this->service->submitBlockers($preDpc),
+        ]);
+    }
+
+    public function agree(Request $request, PreDpcProposal $preDpc): RedirectResponse
+    {
+        $this->authorize('agree', $preDpc);
+        $section = (string) $request->validate([
+            'section' => ['required', 'string', Rule::in(PreDpcSectionAgreement::SECTIONS)],
+        ])['section'];
+
+        app(PreDpcAgreementService::class)->agree($preDpc, $request->user(), $section);
+
+        return redirect()->route('pre-dpc.accept', $preDpc)
+            ->with('status', __('predpc.accept.agreed_flash', ['section' => __('predpc.accept.sections.'.$section)]));
+    }
+
     public function show(Request $request, PreDpcProposal $preDpc): View
     {
         $this->authorize('view', $preDpc);
+        // Opened: no longer NEW for this user (2026-12-16).
+        app(NewItemTracker::class)->markSeen($request->user(), $preDpc);
         $preDpc->load(
             'promotionToPost.payScale',
             'promotionSources.promotionFromPost.payScale',

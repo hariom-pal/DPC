@@ -96,6 +96,7 @@ class EsignIssueTest extends TestCase
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
         $this->esign->assertedName = 'Ramesh Kumar Verma';
 
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal), ['declaration' => '1'])->assertSessionHasErrors('workflow');
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status, 'Not accepted.');
 
@@ -119,6 +120,7 @@ class EsignIssueTest extends TestCase
         $this->assertDatabaseHas('identity_corrections', ['user_id' => $this->ao->id, 'stage' => 'esign_correction', 'field' => 'name', 'corrected_by' => $this->admin->id]);
 
         // The AO signs again: it is accepted, and the notice is gone.
+        $this->agreePreDpc($proposal, $this->ao->fresh());
         $this->actingAs($this->ao->fresh())->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
         $this->get(route('pre-dpc.show', $proposal))->assertDontSee('id="esign-issue"', false);
@@ -131,6 +133,7 @@ class EsignIssueTest extends TestCase
 
         $this->esign->mode = FakeSignatureProvider::OTHER_NAME;
         $this->esign->assertedName = 'R. Verma';
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
         $this->actingAs($this->admin)->get(route('department.allotments.index', ['view' => 'pre-dpc']))->assertSee('data-esign-issue', false);
@@ -139,6 +142,7 @@ class EsignIssueTest extends TestCase
         $other = User::factory()->assignedTo($this->department, Role::AuthorizedOfficer)->create();
         $this->esign->mode = FakeSignatureProvider::OK;
         app(ProposalAllotmentService::class)->allot($proposal->fresh(), $other, $this->ah, $this->admin, 'eSign name did not match');
+        $this->agreePreDpc($proposal, $other->fresh());
         $this->actingAs($other->fresh())->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
     }

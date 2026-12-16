@@ -121,6 +121,33 @@ class StageWorkflowTest extends TestCase
             ->assertSee(__('dpc.stage.returned_by.ah'));
     }
 
+    /**
+     * A DPC returned to the AO is NEW on the AO's bell and dashboard until the AO
+     * opens it (2026-12-16); opening the notification list clears nothing.
+     */
+    public function test_a_dpc_returned_to_the_ao_is_new_until_the_ao_opens_it(): void
+    {
+        $this->makeProposalSubmittable($this->proposal, $this->ao);
+        $this->actingAs($this->ao)->post(route('dpc-proposals.submit', $this->proposal))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertDontSee('id="bell-new-badge"', false);
+
+        $this->actingAs($this->ah)->post(route('dpc-proposals.return', $this->proposal), ['return_remarks' => 'Recheck the gradation list.'])
+            ->assertSessionHasNoErrors();
+        // Not the AH's: they sent it back.
+        $this->actingAs($this->ah)->get(route('dashboard'))->assertDontSee('id="bell-new-badge"', false);
+
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertOk()
+            ->assertSee('id="bell-new-badge"', false)
+            ->assertSee('data-new-item="dpc_returned"', false)
+            ->assertSee('data-new-badge', false);
+        $this->get(route('notifications.index'))->assertOk();
+        $this->get(route('dashboard'))->assertSee('id="bell-new-badge"', false);
+
+        $this->get(route('dpc-proposals.show', $this->proposal))->assertOk();
+        $this->get(route('dashboard'))->assertOk()
+            ->assertDontSee('id="bell-new-badge"', false)->assertDontSee('data-new-badge', false);
+    }
+
     public function test_each_return_names_its_own_source(): void
     {
         $this->proposal->forceFill(['status' => DpcProposalStatus::Returned->value])->save();

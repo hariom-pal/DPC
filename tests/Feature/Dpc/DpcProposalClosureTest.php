@@ -92,9 +92,9 @@ class DpcProposalClosureTest extends TestCase
         $this->get(route('pre-dpc.show', $preDpc))->assertOk()->assertSee('id="pre-dpc-raise-dpc"', false);
         $this->get($raise)->assertOk()->assertSee('<option value="'.$preDpc->id.'" selected', false);
 
-        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertOk()
-            ->assertSee($preDpc->pre_dpc_number)->assertDontSee('data-raise-dpc', false);
-        $this->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('id="pre-dpc-raise-dpc"', false);
+        // The AH reaches no Pre-DPC (2026-12-16), so raises nothing from one.
+        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertForbidden();
+        $this->get(route('pre-dpc.show', $preDpc))->assertForbidden();
     }
 
     public function test_a_new_dpc_is_a_fresh_dpc_by_default(): void

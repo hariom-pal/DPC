@@ -14,7 +14,9 @@ use App\Domain\Master\Models\ClassMaster;
 use App\Domain\Master\Models\ProceedingInstruction;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSectionAgreement;
 use App\Domain\PreDpc\Models\PreDpcSeniorityList;
+use App\Domain\PreDpc\Services\PreDpcAgreementService;
 use App\Domain\Proceeding\Models\DpcProceeding;
 use App\Domain\Proceeding\Services\CirRemarkService;
 use App\Domain\Proceeding\Services\GenerateProceedingService;
@@ -266,6 +268,17 @@ abstract class TestCase extends BaseTestCase
             if ($documents->signRefusal($proceeding->fresh(), $user) === null) {
                 $documents->sign($proceeding->fresh(), $user);
             }
+        }
+    }
+
+    /**
+     * The AO's Agree on both sections of the send in front of them (2026-12-16),
+     * which Accept with eSign requires.
+     */
+    protected function agreePreDpc(PreDpcProposal $proposal, User $ao): void
+    {
+        foreach (PreDpcSectionAgreement::SECTIONS as $section) {
+            app(PreDpcAgreementService::class)->agree($proposal->fresh(), $ao, $section);
         }
     }
 }

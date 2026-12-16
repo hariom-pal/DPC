@@ -100,7 +100,11 @@
             @if ($preDpc !== null && $perPreDpc)
                 <div class="small" id="vacancy-pre-dpc">
                     {{ __('vacancymaster.pm.for_pre_dpc') }}:
-                    <a href="{{ route('pre-dpc.show', $preDpc) }}"><code>{{ $preDpc->pre_dpc_number ?? '—' }}</code></a>
+                    @can('view', $preDpc)
+                        <a href="{{ route('pre-dpc.show', $preDpc) }}"><code>{{ $preDpc->pre_dpc_number ?? '—' }}</code></a>
+                    @else
+                        <code>{{ $preDpc->pre_dpc_number ?? '—' }}</code>
+                    @endcan
                     · {{ __('vacancymaster.pm.promotion_share', ['pct' => $preDpc->promotion_recruitment_pct]) }}
                 </div>
             @endif

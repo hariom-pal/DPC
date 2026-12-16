@@ -113,7 +113,10 @@
                                     <div>{{ __('vacancymaster.entries.promotion_made') }}
                                         <strong>{{ $entry->promotion_made === null ? '—' : ($entry->promotion_made ? __('vacancymaster.yes') : __('vacancymaster.no')) }}</strong></div>
                                 @else
-                                    {{ $entry->reason->label() }} · {{ $entry->effective_date->format('d-m-Y') }}@if ($entry->date_of_birth) · {{ __('vacancymaster.entries.date_of_birth') }} {{ $entry->date_of_birth->format('d-m-Y') }}@endif
+                                    @if ($entry->isHigherPostTotal())
+                                        <div data-higher-total="{{ $entry->vacancy_count }}">{{ __('vacancymaster.entries.higher_post_total_summary', ['count' => $entry->vacancy_count]) }}</div>
+                                    @endif
+                                    {{ $entry->reason->label() }} · {{ $entry->isHigherPostTotal() ? __('vacancymaster.entries.no_date_total') : $entry->effective_date->format('d-m-Y') }}@if ($entry->date_of_birth) · {{ __('vacancymaster.entries.date_of_birth') }} {{ $entry->date_of_birth->format('d-m-Y') }}@endif
                                     @if ($entry->higherPost)
                                         <div>{{ __('vacancymaster.entries.higher_summary', ['post' => $entry->higherPost->name, 'reference' => $entry->higher_dpc_reference]) }}</div>
                                     @endif
@@ -198,16 +201,17 @@
                         {{-- Employee ID first (UAT, 2026-11-02): an officer already in the
                              employee database fills the name in; matched with the Working
                              Officers List by number before name. --}}
-                        <div class="col-md-3">
+                        {{-- Not asked for a promotion to a higher post, a total since 2026-12-16. --}}
+                        <div class="col-md-3" @if ($kind === 'anticipated') data-retirement-only @endif>
                             <label class="form-label small" for="{{ $card['id'] }}_employee_number">{{ __('vacancymaster.entries.employee_number') }}</label>
-                            <input type="text" maxlength="60" class="form-control form-control-sm @if ($err($kind, 'employee_number')) is-invalid @endif" id="{{ $card['id'] }}_employee_number" name="employee_number" value="{{ $val($kind, 'employee_number') }}" required inputmode="numeric" data-employee-code
+                            <input type="text" maxlength="60" class="form-control form-control-sm @if ($err($kind, 'employee_number')) is-invalid @endif" id="{{ $card['id'] }}_employee_number" name="employee_number" value="{{ $val($kind, 'employee_number') }}" required inputmode="numeric" data-employee-code @if ($kind === 'anticipated') data-required-for="retirement" @endif
                                    data-employee-lookup="{{ route('vacancy-management.employee') }}">
                             <div class="form-text small d-none" data-employee-found>{{ __('vacancymaster.entries.employee_found') }}</div>
                             @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'employee_number']) @endif
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-md-3" @if ($kind === 'anticipated') data-retirement-only @endif>
                             <label class="form-label small" for="{{ $card['id'] }}_name">{{ __('vacancymaster.entries.officer_name') }}</label>
-                            <input type="text" maxlength="255" class="form-control form-control-sm @if ($err($kind, 'officer_name')) is-invalid @endif" id="{{ $card['id'] }}_name" name="officer_name" value="{{ $val($kind, 'officer_name') }}" required data-employee-field="name">
+                            <input type="text" maxlength="255" class="form-control form-control-sm @if ($err($kind, 'officer_name')) is-invalid @endif" id="{{ $card['id'] }}_name" name="officer_name" value="{{ $val($kind, 'officer_name') }}" required data-employee-field="name" @if ($kind === 'anticipated') data-required-for="retirement" @endif>
                             @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'officer_name']) @endif
                         </div>
                         @if ($kind === 'deputation_in')
@@ -281,10 +285,12 @@
                                        placeholder="{{ __('vacancymaster.pm.retirement_date_pending') }}" aria-describedby="c_retirement_help"
                                        data-retirement-date @if ($retirementAge !== null) data-retirement-age="{{ $retirementAge }}" @endif>
                             </div>
-                            <div class="col-md-3" data-promotion-only>
-                                <label class="form-label small" for="c_date">{{ __('vacancymaster.pm.date_higher_dpc') }}</label>
-                                <input type="date" min="{{ $yearFrom }}" max="{{ $yearTo }}" class="form-control form-control-sm @if ($err($kind, 'effective_date')) is-invalid @endif" id="c_date" name="effective_date" value="{{ $val($kind, 'effective_date') }}">
-                                @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'effective_date']) @endif
+                            {{-- A promotion to a higher post (2026-12-16): the total and its PDF only. --}}
+                            <div class="col-md-4" data-promotion-only>
+                                <label class="form-label small" for="c_higher_count">{{ __('vacancymaster.entries.higher_post_count') }}</label>
+                                <input type="number" min="1" max="10000" step="1" class="form-control form-control-sm @if ($err($kind, 'higher_post_count')) is-invalid @endif" id="c_higher_count" name="higher_post_count" value="{{ $val($kind, 'higher_post_count') }}" data-required-for="promotion">
+                                <div class="form-text small">{{ __('vacancymaster.entries.higher_post_count_help') }}</div>
+                                @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'higher_post_count']) @endif
                             </div>
                             <div class="col-12 small" data-retirement-only id="c_retirement_help">
                                 @if ($retirementAge !== null)
@@ -293,48 +299,21 @@
                                     <div class="alert alert-warning py-2 mb-0" id="c_retirement_age_missing">{{ __('vacancymaster.pm.retirement_manual') }}</div>
                                 @endif
                             </div>
-                            <div class="col-12 small text-muted">{{ __('vacancymaster.pm.order_optional_retirement') }}</div>
-                            <div class="col-md-3">
+                            <div class="col-12 small text-muted" data-retirement-only>{{ __('vacancymaster.pm.order_optional_retirement') }}</div>
+                            <div class="col-md-3" data-retirement-only>
                                 <label class="form-label small" for="c_order_number">{{ __('vacancymaster.order_number') }}</label>
                                 <input type="text" maxlength="120" class="form-control form-control-sm @if ($err($kind, 'order_number')) is-invalid @endif" id="c_order_number" name="order_number" value="{{ $val($kind, 'order_number') }}">
                                 @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'order_number']) @endif
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-3" data-retirement-only>
                                 <label class="form-label small" for="c_order_date">{{ __('vacancymaster.order_date') }}</label>
                                 <input type="date" class="form-control form-control-sm @if ($err($kind, 'order_date')) is-invalid @endif" id="c_order_date" name="order_date" value="{{ $val($kind, 'order_date') }}">
                                 @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'order_date']) @endif
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label small" for="c_document">{{ __('vacancymaster.document') }}</label>
-                                <div class="form-text small mt-0 mb-1" data-higher-fields>{{ __('vacancymaster.entries.document_not_needed_on_portal') }}</div>
-                                <input type="file" accept="application/pdf" class="form-control form-control-sm @if ($err($kind, 'document')) is-invalid @endif" id="c_document" name="document">
+                                <input type="file" accept="application/pdf" class="form-control form-control-sm @if ($err($kind, 'document')) is-invalid @endif" id="c_document" name="document" data-required-for-promotion>
                                 @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'document']) @endif
-                            </div>
-                            <div class="col-12" data-higher-fields>
-                                <div class="row g-2">
-                                    <div class="col-md-4">
-                                        <label class="form-label small" for="higher_post_id">{{ __('vacancymaster.entries.higher_post') }}</label>
-                                        <select class="form-select form-select-sm @if ($err($kind, 'higher_post_id')) is-invalid @endif" id="higher_post_id" name="higher_post_id">
-                                            <option value="">—</option>
-                                            @foreach ($higherPosts as $higher)
-                                                <option value="{{ $higher->id }}" @selected((string) $val($kind, 'higher_post_id') === (string) $higher->id)>{{ $higher->name }}</option>
-                                            @endforeach
-                                        </select>
-                                        @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'higher_post_id']) @endif
-                                    </div>
-                                    <div class="col-md-4">
-                                        <label class="form-label small" for="higher_dpc_reference">{{ __('vacancymaster.entries.higher_dpc_reference') }}</label>
-                                        <input type="text" maxlength="60" class="form-control form-control-sm @if ($err($kind, 'higher_dpc_reference')) is-invalid @endif" id="higher_dpc_reference" name="higher_dpc_reference" value="{{ $val($kind, 'higher_dpc_reference') }}">
-                                        @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'higher_dpc_reference']) @endif
-                                    </div>
-                                    <div class="col-12">
-                                        <div class="form-check">
-                                            <input class="form-check-input @if ($err($kind, 'higher_post_undertaking')) is-invalid @endif" type="checkbox" value="1" id="higher_post_undertaking" name="higher_post_undertaking" @checked($val($kind, 'higher_post_undertaking'))>
-                                            <label class="form-check-label small" for="higher_post_undertaking">{{ __('vacancymaster.entries.higher_undertaking') }}</label>
-                                        </div>
-                                        @if ($mine($kind)) @include('admin.vacancy-master.partials.field-error', ['field' => 'higher_post_undertaking']) @endif
-                                    </div>
-                                </div>
                             </div>
                         @endif
                         <div class="col-md-6">
@@ -359,7 +338,7 @@
         <div class="card-header bg-white"><strong>{{ __('vacancymaster.pm.older_rows') }}</strong></div>
         <ul class="list-group list-group-flush small">
             @foreach ($older as $entry)
-                <li class="list-group-item">{{ $entry->kind->label() }} · {{ $entry->reason->label() }} · {{ $entry->vacancy_count }} · {{ $entry->effective_date->format('d-m-Y') }}</li>
+                <li class="list-group-item">{{ $entry->kind->label() }} · {{ $entry->reason->label() }} · {{ $entry->vacancy_count }} · {{ $entry->isHigherPostTotal() ? __('vacancymaster.entries.no_date_total') : $entry->effective_date->format('d-m-Y') }}</li>
             @endforeach
         </ul>
     </div>

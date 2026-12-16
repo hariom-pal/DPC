@@ -365,7 +365,12 @@ final class ProposalVacancyPosition
             ...array_map(fn (array $entry): array => $entry + ['side' => 'B1'], $this->deputationEntries($frozen, VacancyEntryKind::DeputationIn)),
             ...array_map(fn (array $entry): array => $entry + ['side' => 'B2'], $this->deputationEntries($frozen, VacancyEntryKind::Deputation)),
             // C: working on 1 January, so on the list as an ordinary row (2026-11-04).
-            ...array_map(fn (array $entry): array => $entry + ['side' => 'C'], $this->deputationEntries($frozen, VacancyEntryKind::Anticipated)),
+            // Not a promotion to a higher post entered as a total (2026-12-16): it
+            // names no officer to look for.
+            ...array_map(fn (array $entry): array => $entry + ['side' => 'C'], array_values(array_filter(
+                $this->deputationEntries($frozen, VacancyEntryKind::Anticipated),
+                fn (array $entry): bool => trim((string) ($entry['officer_name'] ?? '')) !== '' || trim((string) ($entry['employee_number'] ?? '')) !== '',
+            ))),
         ];
         $matched = [];
         $results = [];

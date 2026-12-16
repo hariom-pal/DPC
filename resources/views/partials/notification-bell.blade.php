@@ -11,6 +11,7 @@
 
 @php($unread = $unreadNotificationCount ?? 0)
 @php($recent = $recentNotifications ?? collect())
+@php($newItems = $newItems ?? collect())
 
 <div class="dropdown">
     <button class="btn btn-sm btn-outline-light position-relative" type="button"
@@ -18,6 +19,10 @@
             aria-expanded="false"
             aria-label="{{ __('ui.notifications') }}{{ $unread > 0 ? ' — '.__('ui.screen.unread_count', ['count' => $unread]) : '' }}">
         @include('partials.icon', ['name' => 'bell', 'size' => 16])
+        {{-- NEW (2026-12-16): a Pre-DPC received or a DPC returned, until it is opened. --}}
+        @if ($newItems->isNotEmpty())
+            <span class="badge text-bg-warning ms-1" id="bell-new-badge" data-new-count="{{ $newItems->count() }}">{{ __('ui.partials.notification_bell.new') }}</span>
+        @endif
         @if ($unread > 0)
             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill text-bg-danger">
                 {{ $unread > 99 ? '99+' : $unread }}
@@ -33,6 +38,18 @@
                 {!! __('ui.partials.notification_bell.n_unread', ['count' => $unread]) !!}
             @endif
         </h6>
+
+        @if ($newItems->isNotEmpty())
+            <h6 class="dropdown-header">{{ __('ui.partials.notification_bell.new_title') }}</h6>
+            {{-- A plain link: opening this list marks nothing seen; opening the item does. --}}
+            @foreach ($newItems as $item)
+                <a href="{{ $item->url }}" class="dropdown-item text-wrap py-2 fw-semibold" data-new-item="{{ $item->event }}">
+                    <span class="badge text-bg-warning me-1">{{ __('ui.partials.notification_bell.new') }}</span>
+                    <span class="small">{{ __('ui.partials.notification_bell.new_items.'.$item->event, ['ref' => $item->label]) }}</span>
+                </a>
+            @endforeach
+            <div class="dropdown-divider"></div>
+        @endif
 
         @forelse ($recent as $notification)
             <form method="POST" action="{{ route('notifications.read', $notification) }}" class="m-0" data-no-busy>

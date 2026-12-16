@@ -105,6 +105,7 @@ class EsignVerificationTest extends TestCase
 
     private function approve(PreDpcProposal $proposal, ?User $as = null): void
     {
+        $this->agreePreDpc($proposal, $as ?? $this->ao); // both Agrees first (2026-12-16)
         $this->preDpcs->approve($proposal->fresh(), $as ?? $this->ao, request());
     }
 

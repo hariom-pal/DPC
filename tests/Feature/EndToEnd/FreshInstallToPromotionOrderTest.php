@@ -360,7 +360,7 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->ok($this->actingAs($keeper)->post(route('vacancy-records.strength', $params), [
                 // Our 5 working officers, one of them away on deputation (B2), and the
                 // one here on deputation (B1): all 6 are the working strength (2026-11-04).
-                'sanctioned_total' => 8, 'working_total' => 6,
+                'sanctioned_total' => 8, 'working_total' => 6, 'working_direct' => 0, 'working_promotion' => 6,
                 'order_number' => 'PHE/SANC/2026', 'order_date' => '2026-01-01', 'document' => $this->pdf('s.pdf'),
             ]));
 
@@ -394,8 +394,9 @@ class FreshInstallToPromotionOrderTest extends TestCase
             $this->assertSame('pending_approval', VacancyPosition::query()->sole()->status->value);
             // Sent, it reaches the AO; only the Department Admin allots: the AO is shown no such tab.
             $this->actingAs($ao)->get(route('pre-dpc.show', $preDpc))->assertOk()->assertDontSee('data-pre-dpc-tab="allotment"', false);
-            // The AH no longer approves a Pre-DPC (2026-12-08); the AO accepts it.
-            $this->actingAs($ah)->post(route('pre-dpc.approve', $preDpc))->assertSessionHasErrors('workflow');
+            // The AH no longer approves a Pre-DPC (2026-12-08), nor reaches one (2026-12-16); the AO accepts it.
+            $this->actingAs($ah)->post(route('pre-dpc.approve', $preDpc))->assertForbidden();
+            $this->agreePreDpc($preDpc, $ao);
             $this->ok($this->actingAs($ao)->post(route('pre-dpc.approve', $preDpc)));
             $this->assertSame('approved', $preDpc->fresh()->status->value);
             $this->assertSame(100.0, (float) RecruitmentRule::query()->where('post_id', $to->id)->sole()->promotion_recruitment_pct);
@@ -425,13 +426,13 @@ class FreshInstallToPromotionOrderTest extends TestCase
             // both matched by Employee ID, which every row of the record carries (2026-11-02).
             $template = $this->actingAs($ao)->get(route('dpc-import-templates.download-for', [$proposal, 'currently_working_us']))->assertOk()->getContent();
             $lines = array_values(array_filter(explode("\n", str_replace("\xEF\xBB\xBF", '', (string) $template)), fn (string $line): bool => trim($line) !== ''));
-            $this->assertSame('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","CANDIDATE CATEGORY","SELECTION CATEGORY"', trim($lines[0]));
+            $this->assertSame('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","RECRUITMENT TYPE","CANDIDATE CATEGORY","SELECTION CATEGORY"', trim($lines[0]));
             $working = $lines[0]."\n";
             for ($sn = 1; $sn <= 6; $sn++) {
                 $name = match ($sn) {
                     5 => 'E. Away', 6 => 'D. Deputationist (PHE)', default => 'Working Officer '.$sn
                 };
-                $working .= implode(',', [$sn, '50'.$sn, $name, '01-01-1975', '', $sn === 1 ? 'officer1@example.gov.in' : '', $sn === 6 ? 'Y' : 'N', $sn === 5 ? 'Y' : 'N'])."\n";
+                $working .= implode(',', [$sn, '50'.$sn, $name, '01-01-1975', '', $sn === 1 ? 'officer1@example.gov.in' : '', $sn === 6 ? 'Y' : 'N', $sn === 5 ? 'Y' : 'N', $sn === 2 ? 'Direct' : 'Promotion'])."\n";
             }
 
             foreach ([['currently_working_us', 'working.csv', [], $working], ['final_seniority_list_us', 'seniority_list_10_officers.csv', ['seniority_list_as_on' => '2025-04-01'], null]] as [$template, $name, $extra, $contents]) {

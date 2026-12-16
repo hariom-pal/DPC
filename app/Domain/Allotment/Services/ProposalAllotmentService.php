@@ -376,15 +376,19 @@ class ProposalAllotmentService
             $query->whereIn("{$table}.id", PreDpcProposal::query()->sent()->select('id'));
         }
 
-        return $query->whereExists(function ($sub) use ($user, $key, $table): void {
+        return $query->whereExists(function ($sub) use ($user, $key, $table, $model): void {
             $sub->selectRaw('1')
                 ->from('proposal_allotments')
                 ->whereColumn("proposal_allotments.{$key}", "{$table}.id")
                 ->whereNull('proposal_allotments.ended_at')
                 ->whereNull('proposal_allotments.held_at')
-                ->where(function ($who) use ($user): void {
-                    $who->where('proposal_allotments.ao_user_id', $user->id)
-                        ->orWhere('proposal_allotments.ah_user_id', $user->id);
+                ->where(function ($who) use ($user, $model): void {
+                    $who->where('proposal_allotments.ao_user_id', $user->id);
+
+                    // The Administrative Head reads no Pre-DPC (2026-12-16): only the DPC.
+                    if (! $model instanceof PreDpcProposal) {
+                        $who->orWhere('proposal_allotments.ah_user_id', $user->id);
+                    }
                 });
         });
     }
@@ -452,9 +456,15 @@ class ProposalAllotmentService
             return [$roles, $userIds];
         }
 
+        // The Administrative Head hears nothing of a Pre-DPC: no Pre-DPC access at
+        // all (business decision, 2026-12-16).
+        $allotted = $proposal instanceof PreDpcProposal
+            ? array_values(array_diff($roles, [Role::AdministrativeHead->value]))
+            : $roles;
+
         return [
             array_values(array_diff($roles, $officerRoles)),
-            array_values(array_unique([...$userIds, ...$this->recipientIds($proposal, $roles)])),
+            array_values(array_unique([...$userIds, ...$this->recipientIds($proposal, $allotted)])),
         ];
     }
 

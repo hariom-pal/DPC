@@ -13,6 +13,8 @@ use App\Domain\Master\Enums\ExperienceUnit;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Services\PostAttributeResolver;
 use App\Domain\Master\Services\RecruitmentRuleService;
+use App\Domain\Notification\Models\UserNewItem;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
@@ -248,7 +250,13 @@ class PreDpcProposalService
                     $this->vacancies()->submitWithPreDpc($locked, $vacancy, $actor);
                 }
 
-                $this->engine->record($locked, 'pre_dpc', 'submit', $from, $def, $actor, $request, null, $signature->id, $locked->department_id);
+                $transition = $this->engine->record($locked, 'pre_dpc', 'submit', $from, $def, $actor, $request, null, $signature->id, $locked->department_id);
+
+                // NEW for the allotted AO until the AO opens it (2026-12-16).
+                $aoId = $locked->currentAllotment()->first()?->ao_user_id;
+                if ($aoId !== null) {
+                    app(NewItemTracker::class)->flag((int) $aoId, $locked, UserNewItem::PRE_DPC_RECEIVED, 't'.$transition->id, (string) $locked->pre_dpc_number, route('pre-dpc.show', $locked));
+                }
             });
         });
     }
@@ -271,6 +279,8 @@ class PreDpcProposalService
             if (! $locked->wasSentByDepartmentAdmin()) {
                 throw new WorkflowException((string) __('predpc.workflow.send_back_only'));
             }
+            // Both sections agreed on this send (2026-12-16), checked again here.
+            app(PreDpcAgreementService::class)->assertAgreed($locked, $actor);
 
             // The record the AO sent with it, as signed — refused if it changed since (2026-11-19).
             $vacancy = $this->vacancies()->verifiedSubmission($locked);

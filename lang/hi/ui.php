@@ -295,6 +295,13 @@ return [
             'nothing_yet' => 'अभी कुछ नहीं।',
             'see_all' => 'सभी देखें',
             'unread_notifications' => 'अपठित सूचनाएँ',
+            // NEW बैज (2026-12-16): केवल संबंधित प्रस्ताव खोलने पर हटता है।
+            'new' => 'नया',
+            'new_title' => 'आपके लिए नया',
+            'new_items' => [
+                'pre_dpc_received' => 'प्री-डीपीसी प्राप्त: :ref',
+                'dpc_returned' => 'डीपीसी आपको लौटाई गई: :ref',
+            ],
         ],
         'review_banner' => [
             'correcting' => ':date की <code>:code</code> का सुधार।',

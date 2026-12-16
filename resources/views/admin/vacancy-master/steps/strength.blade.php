@@ -6,7 +6,8 @@
     // Added to the working figure since 2026-11-04.
     $outgoing = (int) ($b['working']['deputation_out'] ?? 0);
     $anticipated = (int) ($b['working']['anticipated'] ?? 0);
-    $hasFigures = $sanctioned !== null && $working !== null;
+    // Open until the Working Officers split is in too (2026-12-16): an older record asks for it.
+    $hasFigures = $sanctioned !== null && $working !== null && $working->working_direct !== null && $working->working_promotion !== null;
 @endphp
 <div class="card border-0 shadow-sm mb-3" id="strength-step">
     <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
@@ -41,6 +42,15 @@
                             <td>{{ __('vacancymaster.pm.working_total') }}</td>
                             <td class="text-end">{{ $working?->working_total ?? __('vacancymaster.not_entered') }}</td>
                         </tr>
+                        {{-- By how they were recruited (2026-12-16): blank when not entered, never 0. --}}
+                        <tr id="working-direct">
+                            <td>&nbsp;&nbsp;{{ __('vacancymaster.pm.working_direct') }}</td>
+                            <td class="text-end">{{ $working?->working_direct ?? __('vacancymaster.not_entered') }}</td>
+                        </tr>
+                        <tr id="working-promotion">
+                            <td>&nbsp;&nbsp;{{ __('vacancymaster.pm.working_promotion') }}</td>
+                            <td class="text-end">{{ $working?->working_promotion ?? __('vacancymaster.not_entered') }}</td>
+                        </tr>
                         <tr>
                             <td>&nbsp;&nbsp;{{ __('vacancymaster.pm.working_of_whom') }} {{ __('vacancymaster.pm.working_here') }}</td>
                             <td class="text-end">{{ $incoming }}</td>
@@ -69,7 +79,7 @@
 
         @if ($sectionEditable('strength'))
 @php
-    $focus = collect(['sanctioned_total', 'working_total', 'order_number', 'order_date', 'document', 'remarks', 'correction_reason'])->first(fn ($field) => $errors->has($field));
+    $focus = collect(['sanctioned_total', 'working_total', 'working_direct', 'working_promotion', 'order_number', 'order_date', 'document', 'remarks', 'correction_reason'])->first(fn ($field) => $errors->has($field));
 @endphp
             @if ($hasFigures)
                 <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#strength-edit"
@@ -93,6 +103,17 @@
 @include('admin.vacancy-master.partials.field-error', ['field' => 'working_total'])
                     </div>
                     <div class="col-lg-6"><div class="form-text mt-lg-4">{{ __('vacancymaster.pm.working_own_help') }}</div></div>
+                    <div class="col-sm-6 col-lg-3">
+                        <label class="form-label small" for="working_direct">{{ __('vacancymaster.pm.working_direct') }}</label>
+                        <input type="number" min="0" class="form-control form-control-sm @error('working_direct') is-invalid @enderror" id="working_direct" name="working_direct" value="{{ old('working_direct', $working?->working_direct) }}" required @if ($focus === 'working_direct') autofocus @endif>
+@include('admin.vacancy-master.partials.field-error', ['field' => 'working_direct'])
+                    </div>
+                    <div class="col-sm-6 col-lg-3">
+                        <label class="form-label small" for="working_promotion">{{ __('vacancymaster.pm.working_promotion') }}</label>
+                        <input type="number" min="0" class="form-control form-control-sm @error('working_promotion') is-invalid @enderror" id="working_promotion" name="working_promotion" value="{{ old('working_promotion', $working?->working_promotion) }}" required @if ($focus === 'working_promotion') autofocus @endif>
+@include('admin.vacancy-master.partials.field-error', ['field' => 'working_promotion'])
+                    </div>
+                    <div class="col-lg-6"><div class="form-text mt-lg-4">{{ __('vacancymaster.pm.working_split_help') }}</div></div>
                     {{-- Fixed, as on the Pre-DPC (2026-11-05): shown, never entered. --}}
                     <div class="col-sm-6 col-lg-3">
                         <label class="form-label small" for="vm_effective_on">{{ __('predpc.form.publish_date') }}</label>

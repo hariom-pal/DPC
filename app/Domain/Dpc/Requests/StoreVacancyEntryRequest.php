@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Dpc\Requests;
 
-use App\Domain\Department\Models\Department;
 use App\Domain\Dpc\Enums\VacancyEntryKind;
 use App\Domain\Dpc\Enums\VacancyReason;
-use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Support\Validation\EmployeeCode;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -38,10 +36,11 @@ class StoreVacancyEntryRequest extends FormRequest
 
         return [
             'kind' => ['required', Rule::in([VacancyEntryKind::DeputationIn->value, VacancyEntryKind::Deputation->value, VacancyEntryKind::Anticipated->value])],
-            'officer_name' => ['required', 'string', 'max:255'],
+            // Not on a promotion to a higher post, a total since 2026-12-16.
+            'officer_name' => [Rule::requiredIf(fn (): bool => ! $higher()), 'nullable', 'string', 'max:255'],
             // Every officer with an Employee ID (2026-11-02), digits only (CGPSC
             // correction list, item 7, 2026-12-06). An entry is only ever added here.
-            'employee_number' => ['required', 'string', 'max:60', new EmployeeCode],
+            'employee_number' => [Rule::requiredIf(fn (): bool => ! $higher()), 'nullable', 'string', 'max:60', new EmployeeCode],
             'deputation_from' => [Rule::requiredIf(fn (): bool => $kindIs(VacancyEntryKind::DeputationIn)() || $kindIs(VacancyEntryKind::Deputation)()), 'nullable', 'date'],
             // Optional (2026-11-02): without it the deputation continues and is not counted.
             'deputation_to' => ['nullable', 'date'],
@@ -53,26 +52,15 @@ class StoreVacancyEntryRequest extends FormRequest
             'reason' => [Rule::requiredIf($kindIs(VacancyEntryKind::Anticipated)), 'nullable', Rule::in([VacancyReason::Retirement->value, VacancyReason::HigherPostPromotion->value])],
             // A retirement's date is calculated from the date of birth where the
             // post's mapping gives a retirement age (2026-11-04); the service decides.
-            'effective_date' => [Rule::requiredIf($higher), 'nullable', 'date'],
+            'effective_date' => ['nullable', 'date'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
-            'order_number' => [Rule::requiredIf($higher), 'nullable', 'string', 'max:120'],
-            'order_date' => [Rule::requiredIf($higher), 'nullable', 'date', 'before_or_equal:today'],
-            // Not needed when the higher post's DPC is one of this portal's (2026-11-02).
-            'document' => [Rule::requiredIf(fn (): bool => $higher() && ! $this->citesPortalDpc()), 'nullable', 'file', 'mimes:pdf', 'max:'.(int) config('dpc.documents.max_kb', 10240)],
+            'order_number' => ['nullable', 'string', 'max:120'],
+            'order_date' => ['nullable', 'date', 'before_or_equal:today'],
+            // A promotion to a higher post: its total and a supporting PDF (2026-12-16).
+            'document' => [Rule::requiredIf($higher), 'nullable', 'file', 'mimes:pdf', 'max:'.(int) config('dpc.documents.max_kb', 10240)],
+            'higher_post_count' => [Rule::requiredIf($higher), 'nullable', 'integer', 'min:1', 'max:10000'],
             'remarks' => ['nullable', 'string', 'max:2000'],
-            'higher_post_id' => [Rule::requiredIf($higher), 'nullable', 'integer'],
-            'higher_dpc_reference' => [Rule::requiredIf($higher), 'nullable', 'string', 'max:60'],
-            // Rule 1.2: the undertaking that the higher post's DPC is forwarded or the promotion finalized.
-            'higher_post_undertaking' => $higher() ? ['accepted'] : ['nullable'],
         ];
-    }
-
-    private function citesPortalDpc(): bool
-    {
-        $department = $this->route('department');
-
-        return $department instanceof Department
-            && VacancyMasterService::portalDpc($department->id, (string) $this->input('higher_dpc_reference', '')) !== null;
     }
 
     /**
@@ -97,9 +85,7 @@ class StoreVacancyEntryRequest extends FormRequest
             'order_date' => __('vacancymaster.order_date'),
             'document' => __('vacancymaster.document'),
             'remarks' => __('vacancymaster.remarks'),
-            'higher_post_id' => __('vacancymaster.entries.higher_post'),
-            'higher_dpc_reference' => __('vacancymaster.entries.higher_dpc_reference'),
-            'higher_post_undertaking' => __('vacancymaster.entries.higher_undertaking'),
+            'higher_post_count' => __('vacancymaster.entries.higher_post_count'),
         ];
     }
 }

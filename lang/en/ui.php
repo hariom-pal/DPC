@@ -300,6 +300,13 @@ return [
             'nothing_yet' => 'Nothing yet.',
             'see_all' => 'See all',
             'unread_notifications' => 'unread notifications',
+            // The NEW badge (2026-12-16): cleared only by opening the item itself.
+            'new' => 'NEW',
+            'new_title' => 'New for you',
+            'new_items' => [
+                'pre_dpc_received' => 'Pre-DPC received: :ref',
+                'dpc_returned' => 'DPC returned to you: :ref',
+            ],
         ],
         'review_banner' => [
             'correcting' => 'Correcting <code>:code</code> of :date.',

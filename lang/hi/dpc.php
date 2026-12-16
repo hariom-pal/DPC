@@ -1219,6 +1219,8 @@ return [
             'no_vacancy_breakdown_yet' => 'अभी कोई रिक्ति विवरण नहीं है।',
             'no_working_officers_yet' => 'अभी कोई कार्यरत अधिकारी नहीं है।',
             'roster' => 'रोस्टर',
+            'recruitment_type' => 'भर्ती का प्रकार',
+            'recruitment' => ['direct' => 'सीधी भर्ती', 'promotion' => 'पदोन्नति'],
             'sanctioned_post_count' => '<p class="small mb-1 mt-2">स्वीकृत पद संख्या: <strong>:count</strong></p>',
         ],
     ],

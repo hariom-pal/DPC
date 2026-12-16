@@ -124,6 +124,7 @@ class PreDpcTransitionLockTest extends TestCase
         $first = $proposal->fresh();
         $second = PreDpcProposal::query()->findOrFail($proposal->id);
 
+        $this->agreePreDpc($first, $this->ao);
         $this->service->approve($first, $this->ao, request());
 
         $signatureId = $first->fresh()->signature_id;

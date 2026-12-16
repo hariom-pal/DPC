@@ -107,7 +107,7 @@ class AoProposalSequenceTest extends TestCase
         $service->saveSanctionedStrength($position, ['sanctioned_total' => $sanctioned, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $pdf(), $this->ao);
         // One figure since 2026-10-30: our officers on the post.
         $service->saveWorkingStrength($position->fresh(), [
-            'working_total' => $promotion + $direct + $deputation,
+            'working_total' => $promotion + $direct + $deputation, 'working_direct' => $direct, 'working_promotion' => $promotion + $deputation,
             'order_number' => 'EST/1', 'order_date' => '2026-01-02',
         ], $pdf(), $this->ao);
         $service->finalize($position->fresh(), $this->ao);
@@ -231,6 +231,20 @@ class AoProposalSequenceTest extends TestCase
             'entries' => [['seniority_number' => 1, 'name' => 'Officer One', 'dob' => '1970-01-01', 'reservation_category_id' => ReservationCategory::query()->value('id')]],
         ])->assertSessionHasErrors('entries');
         $this->assertSame(0, $this->proposal->seniorityEntries()->count());
+    }
+
+    /**
+     * A file with a SOURCE column and no RECRUITMENT TYPE (2026-12-16): Direct and
+     * Promotion say how the officer was recruited; Deputation does not, so that row
+     * is refused until the type is stated — never guessed.
+     */
+    public function test_a_deputation_source_does_not_stand_for_a_recruitment_type(): void
+    {
+        $this->uploadWorkingList(2, 1, 1);
+        $batch = ImportBatch::query()->latest('id')->firstOrFail();
+
+        $this->assertSame(1, (int) $batch->rejected_count);
+        $this->assertStringContainsString('RECRUITMENT TYPE is required', json_encode($batch->rows()->get()->pluck('errors')->filter()->values()->all()));
     }
 
     public function test_a_matching_list_opens_the_seniority_list(): void

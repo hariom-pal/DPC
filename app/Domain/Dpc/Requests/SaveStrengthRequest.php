@@ -29,6 +29,10 @@ class SaveStrengthRequest extends FormRequest
         return [
             'sanctioned_total' => ['required', 'integer', 'min:0', 'max:100000'],
             'working_total' => ['required', 'integer', 'min:0', 'max:100000'],
+            // Of whom by Direct Recruitment and by Promotion (2026-12-16); the service
+            // checks that the two add up to the working strength.
+            'working_direct' => ['required', 'integer', 'min:0', 'max:100000'],
+            'working_promotion' => ['required', 'integer', 'min:0', 'max:100000'],
             'order_number' => ['nullable', 'string', 'max:120'],
             'order_date' => ['nullable', 'date', 'before_or_equal:today'],
             'document' => ['nullable', 'file', 'mimes:pdf', 'max:'.(int) config('dpc.documents.max_kb', 10240)],
@@ -45,6 +49,8 @@ class SaveStrengthRequest extends FormRequest
         return [
             'sanctioned_total' => __('vacancymaster.sanctioned.total'),
             'working_total' => __('vacancymaster.pm.working_own'),
+            'working_direct' => __('vacancymaster.pm.working_direct'),
+            'working_promotion' => __('vacancymaster.pm.working_promotion'),
             'order_number' => __('vacancymaster.order_number'),
             'order_date' => __('vacancymaster.order_date'),
             'document' => __('vacancymaster.document'),

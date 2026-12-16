@@ -23,7 +23,13 @@
                                 $nearing = ! $deadline['overdue'] && $deadline['days_left'] !== null && $deadline['days_left'] <= 1;
                             @endphp
                             <tr class="{{ $deadline['overdue'] ? 'table-danger' : ($nearing ? 'table-warning' : '') }}" data-pending="{{ $proposal->uuid }}" data-overdue="{{ $deadline['overdue'] ? 'yes' : 'no' }}">
-                                <td>{{ $proposal->dpc_code ?? $proposal->citation() }}</td>
+                                <td>
+                                    {{-- NEW until this user opens it (2026-12-16): a DPC returned to the AO. --}}
+                                    @if ($mine && app(\App\Domain\Notification\Services\NewItemTracker::class)->isNew(auth()->user(), $proposal))
+                                        <span class="badge text-bg-warning" data-new-badge>{{ __('ui.partials.notification_bell.new') }}</span>
+                                    @endif
+                                    {{ $proposal->dpc_code ?? $proposal->citation() }}
+                                </td>
                                 <td>{{ $deadline['stage']->label() }}</td>
                                 <td data-pending-items>
                                     @foreach (app(\App\Domain\Dpc\Services\DpcStageService::class)->pendingItems($proposal, $deadline['stage']) as $item)

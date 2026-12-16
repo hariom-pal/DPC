@@ -87,6 +87,7 @@ final class UatCleanupPlan
         'dpc_allotments' => 'DPC allotments to members',
         'proposal_allotments' => 'Pre-DPC / DPC allotments to an AO and an AH',
         'pre_dpc_seniority_lists' => 'Pre-DPC seniority lists (MoM 27-11-2026)',
+        'pre_dpc_section_agreements' => 'AO Agrees on Pre-DPC sections (2026-12-16)',
         'pre_dpc_source_qualifications' => 'Pre-DPC feeder qualifications',
         'pre_dpc_promotion_sources' => 'Pre-DPC feeder posts',
         'dpc_proposals' => 'DPC proposals (cases)',
@@ -99,6 +100,7 @@ final class UatCleanupPlan
         'signatures' => 'Digital signatures (and their stored copies)',
         'audits' => 'Model audit trail of the test period',
         'user_notifications' => 'In-app notifications',
+        'user_new_items' => 'NEW badges (Pre-DPC received / DPC returned)',
         'dpc_id_sequences' => 'Issued DPC / Pre-DPC numbers, so numbering restarts',
 
         // Transient authentication and queue state.

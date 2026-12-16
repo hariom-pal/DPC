@@ -9,6 +9,7 @@ use App\Domain\Dpc\Models\DpcProposal;
 use App\Domain\Dpc\Services\DpcProposalCompletenessService;
 use App\Domain\Dpc\Services\DpcProposalService;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Services\PreDpcAgreementService;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Signature\Contracts\SignedAction;
@@ -238,6 +239,11 @@ class EsignController extends Controller
             $kind === 'dpc-approve' && $proposal instanceof DpcProposal => ($gap = app(DpcProposalCompletenessService::class)->committeeGap($proposal)) === null
                 ? []
                 : [(string) __('dpc.committee.required_before_approval', ['detail' => $gap])],
+            // Both Agrees before the AO is taken to the eSign (2026-12-16); approve() checks again.
+            $kind === 'pre-dpc-approve' && $proposal instanceof PreDpcProposal => ($user = request()->user()) instanceof User
+                && app(PreDpcAgreementService::class)->missing($proposal, $user) !== []
+                    ? [(string) __('predpc.accept.agree_both_first')]
+                    : [],
             default => [],
         };
 

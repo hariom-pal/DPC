@@ -104,11 +104,11 @@ class RoleBasedUiVisibilityTest extends TestCase
     {
         $open = route('department.allotments.pre-dpc.create');
 
-        foreach ([$this->ao, $this->ah] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.index'))
-                ->assertOk()
-                ->assertDontSee($open, escape: false);
-        }
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))
+            ->assertOk()
+            ->assertDontSee($open, escape: false);
+        // The AH has no Pre-DPC list at all (2026-12-16).
+        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertForbidden();
 
         $this->actingAs($this->departmentAdminOf($this->ao->department_id))->get(route('department.allotments.index', ['view' => 'pre-dpc']))
             ->assertOk()
@@ -241,22 +241,27 @@ class RoleBasedUiVisibilityTest extends TestCase
         }
 
         // SENT: it flips — Accept and Send Back appear for the AO, and the
-        // Department Admin's authoring actions go away. The AH has none.
+        // Department Admin's authoring actions go away. The AH has no access.
         $this->actingAs($admin)->post(route('pre-dpc.submit', $draft), ['declaration' => '1']);
 
+        // On the AO's Accept Pre-DPC tab since 2026-12-16; Accept with eSign after both Agrees.
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $draft->fresh()))
+            ->assertOk()
+            ->assertSee(route('pre-dpc.accept', $draft), escape: false);
+        $this->agreePreDpc($draft, $this->ao);
+        $this->actingAs($this->ao)->get(route('pre-dpc.accept', $draft->fresh()))
             ->assertOk()
             ->assertSee($accept, escape: false)
             // Signed since 2026-11-04: the send-back goes through the eSign step.
             ->assertSee($sendBack, escape: false);
 
-        foreach ([$admin, $this->ah] as $other) {
-            $this->actingAs($other)->get(route('pre-dpc.show', $draft->fresh()))
-                ->assertOk()
-                ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
-                ->assertDontSee($accept, escape: false)
-                ->assertDontSee($sendBack, escape: false);
-        }
+        $this->actingAs($admin)->get(route('pre-dpc.show', $draft->fresh()))
+            ->assertOk()
+            ->assertDontSee(route('pre-dpc.edit', $draft), escape: false)
+            ->assertDontSee($accept, escape: false)
+            ->assertDontSee($sendBack, escape: false);
+        // The AH does not reach it at all (2026-12-16).
+        $this->actingAs($this->ah)->get(route('pre-dpc.show', $draft->fresh()))->assertForbidden();
     }
 
     // ------------------------------------------------------------------

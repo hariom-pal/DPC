@@ -33,6 +33,7 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\Designation;
 use App\Domain\Master\Models\DpcType;
 use App\Domain\Master\Models\ReservationCategory;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
@@ -479,6 +480,8 @@ class DpcProposalController extends Controller
     public function show(Request $request, DpcProposal $dpcProposal): View
     {
         $this->authorize('view', $dpcProposal);
+        // Opened: no longer NEW for this user (2026-12-16).
+        app(NewItemTracker::class)->markSeen($request->user(), $dpcProposal);
         $dpcProposal->load(
             'dpcType', 'promotionToPost', 'promotionFromPost.payScale', 'approver', 'preparer', 'signature',
             'preDpcProposal', 'payScale', 'recruitmentRule',

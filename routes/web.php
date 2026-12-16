@@ -472,6 +472,9 @@ Route::middleware(['auth', EnsureAccountReady::class])->group(function (): void 
                 Route::get('/{preDpc}/edit', [PreDpcProposalController::class, 'edit'])->name('edit');
                 // Its own tab: the one place the Department Admin sends it to the AO (2026-12-15).
                 Route::get('/{preDpc}/send', [PreDpcProposalController::class, 'send'])->name('send');
+                // The AO's Accept Pre-DPC tab: an Agree on each section, then Accept with eSign (2026-12-16).
+                Route::get('/{preDpc}/accept', [PreDpcProposalController::class, 'accept'])->name('accept');
+                Route::post('/{preDpc}/agree', [PreDpcProposalController::class, 'agree'])->name('agree');
                 Route::get('/{preDpc}/rules-document', [PreDpcProposalController::class, 'rulesDocument'])->name('rules-document');
                 // The two seniority lists (MoM of 27 November 2026, point 1).
                 Route::get('/{preDpc}/seniority-list/{list}', [PreDpcProposalController::class, 'seniorityList'])->whereNumber('list')->name('seniority-list');

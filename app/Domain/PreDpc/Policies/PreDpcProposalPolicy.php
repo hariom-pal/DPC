@@ -56,19 +56,21 @@ class PreDpcProposalPolicy
 
     public function viewAny(User $user): bool
     {
-        // The list is scoped by allotment, in any department (2026-10-27).
-        return $user->hasAnyRole([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value]);
+        // The list is scoped by allotment, in any department (2026-10-27). The
+        // Administrative Head has no Pre-DPC access at all (business decision,
+        // 2026-12-16): the AH works on the DPC only.
+        return $user->hasRole(Role::AuthorizedOfficer->value);
     }
 
     /**
-     * The allotted AO or AH (A3) once the Department Admin has sent it (2026-12-15:
+     * The allotted AO (A3) once the Department Admin has sent it (2026-12-15:
      * isAllotted() reads an unsent Pre-DPC's allotment as conferring nothing), and
-     * the department's Department Admin throughout.
+     * the department's Department Admin throughout. Not the Administrative Head —
+     * no list, detail, read-only page or direct URL (business decision, 2026-12-16).
      */
     public function view(User $user, PreDpcProposal $proposal): bool
     {
-        // The allotted AO or AH, or the department's Department Admin (2026-10-28).
-        return $this->allotments->isAllottedInAnyRole($user, $proposal) || $this->isItsDepartmentAdmin($user, $proposal);
+        return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer) || $this->isItsDepartmentAdmin($user, $proposal);
     }
 
     /**
@@ -137,6 +139,14 @@ class PreDpcProposalPolicy
         return $this->allotments->isAllotted($user, $proposal, Role::AuthorizedOfficer)
             && $proposal->status->value === 'submitted'
             && $proposal->wasSentByDepartmentAdmin();
+    }
+
+    /**
+     * The AO's Agree on a section of what was sent (2026-12-16): whoever may accept it.
+     */
+    public function agree(User $user, PreDpcProposal $proposal): bool
+    {
+        return $this->approve($user, $proposal);
     }
 
     /**

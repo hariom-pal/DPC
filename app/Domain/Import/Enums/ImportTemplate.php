@@ -196,6 +196,10 @@ enum ImportTemplate: string
                 'on_deputation' => 'here_on_deputation',
                 // One of our officers away at another department (2026-11-01), matched with B2.
                 'out_on_deputation' => 'out_on_deputation',
+                // Direct or Promotion (2026-12-16).
+                'recruitment_type' => 'recruitment_type',
+                'type_of_recruitment' => 'recruitment_type',
+                'mode_of_recruitment' => 'recruitment_type',
                 // Optional, for the employee database (2026-11-02).
                 'email' => 'email',
                 'email_id' => 'email',

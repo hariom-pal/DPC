@@ -646,6 +646,17 @@ class ExcelImportService
             }
         }
 
+        // Every officer says how they were recruited (2026-12-16); an empty chair does not.
+        foreach ($parsed as $i => $row) {
+            $type = $row['payload']['recruitment_type'] ?? null;
+
+            if ($isOfficer($row) && $type === null && ! isset($row['errors']['recruitment_type'])) {
+                $parsed[$i]['errors']['recruitment_type'][] = 'RECRUITMENT TYPE is required: Direct or Promotion.';
+            } elseif (! $isOfficer($row) && $type !== null) {
+                $parsed[$i]['errors']['recruitment_type'][] = 'RECRUITMENT TYPE is for an officer: leave it blank on a vacant row.';
+            }
+        }
+
         $frozen = app(ProposalVacancyPosition::class)->for($proposal)?->breakdown;
 
         if (! VacancyMasterService::isPerPreDpc($frozen)) {
@@ -668,6 +679,18 @@ class ExcelImportService
         }
 
         return $parsed;
+    }
+
+    /** Direct or Promotion as a department writes it; null for anything else. */
+    private static function recruitmentType(string $value): ?string
+    {
+        $value = mb_strtolower(trim($value));
+
+        return match (true) {
+            in_array($value, ['direct', 'direct recruitment', 'd', 'सीधी भर्ती', 'सीधी'], true) => DpcWorkingOfficer::RECRUITMENT_DIRECT,
+            in_array($value, ['promotion', 'p', 'पदोन्नति'], true) => DpcWorkingOfficer::RECRUITMENT_PROMOTION,
+            default => null,
+        };
     }
 
     private function assertProposalEditable(DpcProposal $proposal): void
@@ -1029,6 +1052,24 @@ class ExcelImportService
 
             if (($payload['status'] ?? '') === '') {
                 $payload['status'] = DpcWorkingOfficer::STATUS_WORKING;
+            }
+
+            // RECRUITMENT TYPE (2026-12-16): Direct or Promotion, read as written in
+            // either language; anything else is refused, never guessed.
+            if (array_key_exists('recruitment_type', $payload)) {
+                $type = self::recruitmentType((string) $payload['recruitment_type']);
+
+                if ($type === null) {
+                    $errors['recruitment_type'] = ['RECRUITMENT TYPE: expected Direct or Promotion, not "'.$payload['recruitment_type'].'".'];
+                    unset($payload['recruitment_type']);
+                } else {
+                    $payload['recruitment_type'] = $type;
+                }
+            } elseif (in_array(strtolower(trim((string) ($payload['source'] ?? ''))), [DpcWorkingOfficer::SOURCE_DIRECT, DpcWorkingOfficer::SOURCE_PROMOTION], true)) {
+                // A file with a SOURCE column and no RECRUITMENT TYPE: a SOURCE the
+                // file itself states as Direct or Promotion says the same. Never the
+                // default SOURCE below, and never Deputation, which says neither.
+                $payload['recruitment_type'] = strtolower(trim((string) $payload['source']));
             }
 
             /*

@@ -168,7 +168,7 @@ return [
     ],
     'pending' => [
         'title' => 'Pre-DPC and Vacancy Management — pending with you',
-        'lead' => 'The Pre-DPC and its Vacancy Management record go to the Administrative Head together, under one eSign, and are approved or returned together.',
+        'lead' => 'The Pre-DPC and its Vacancy Management record go to the Authorized Officer together, under one eSign, and are accepted or sent back together.',
         'ao_prepare' => 'Prepare the Pre-DPC and its Vacancy Management record, then submit both with one eSign.',
         // Business decision of 2026-12-08.
         'da_prepare' => 'Prepare the Pre-DPC (with the CRs each DPC takes) and its Vacancy Management record, then send them to the AO with one eSign.',
@@ -200,6 +200,7 @@ return [
         'not_allotted' => 'Pending',
         'vacancy_complete' => 'Complete',
         'vacancy_pending' => 'Pending',
+        'accept' => 'Accept Pre-DPC',
     ],
 
     'workflow' => [
@@ -208,5 +209,24 @@ return [
         'send' => 'Send to Authorized Officer',
         'accept' => 'Accept',
         'send_back' => 'Send back to Department Admin',
+    ],
+
+    // The AO's Accept Pre-DPC tab (business decision, 2026-12-16).
+    'accept' => [
+        'lead' => 'Agree to each section separately. Accept with eSign opens once both are agreed. Send Back needs only a reason.',
+        'sections' => [
+            'details' => 'Pre-DPC Details',
+            'vacancy' => 'Vacancy Management',
+        ],
+        'open_section' => 'Open the section',
+        'agree' => 'Agree',
+        'agreed' => 'Agreed on :at',
+        'pending' => 'Not agreed yet',
+        'agree_both_first' => 'Agree to both Pre-DPC Details and Vacancy Management before Accept with eSign.',
+        'accept_esign' => 'Accept with eSign',
+        'unknown_section' => 'Unknown section.',
+        'agreed_flash' => 'Agreed: :section.',
+        'resent_note' => 'A new send resets both Agrees: agree again to what is now in front of you.',
+        'go' => 'Go to Accept Pre-DPC',
     ],
 ];

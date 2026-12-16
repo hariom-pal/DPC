@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\View\Composers;
 
 use App\Domain\Authentication\Models\User;
+use App\Domain\Notification\Models\UserNewItem;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\Notification\Services\NotificationCentre;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -38,7 +40,7 @@ class NotificationBellComposer
         $user = $this->request->user();
 
         if (! $user instanceof User || ! $this->centre->enabled()) {
-            $view->with(['unreadNotificationCount' => 0, 'recentNotifications' => new Collection]);
+            $view->with(['unreadNotificationCount' => 0, 'recentNotifications' => new Collection, 'newItems' => $this->newItems($user)]);
 
             return;
         }
@@ -50,9 +52,29 @@ class NotificationBellComposer
                     $user,
                     (int) config('dpc.notifications.in_app.dropdown_limit', 5),
                 ),
+                'newItems' => $this->newItems($user),
             ]);
         } catch (Throwable) {
-            $view->with(['unreadNotificationCount' => 0, 'recentNotifications' => new Collection]);
+            $view->with(['unreadNotificationCount' => 0, 'recentNotifications' => new Collection, 'newItems' => new Collection]);
+        }
+    }
+
+    /**
+     * The NEW badge (2026-12-16): a Pre-DPC received or a DPC returned, until the
+     * user opens it. Independent of the notifications being enabled or read.
+     *
+     * @return Collection<int, UserNewItem>
+     */
+    private function newItems(mixed $user): Collection
+    {
+        if (! $user instanceof User) {
+            return new Collection;
+        }
+
+        try {
+            return app(NewItemTracker::class)->unseen($user);
+        } catch (Throwable) {
+            return new Collection;
         }
     }
 }

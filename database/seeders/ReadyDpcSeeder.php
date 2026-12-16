@@ -18,6 +18,8 @@ use App\Domain\Master\Models\PromotionCrRule;
 use App\Domain\Master\Models\Qualification;
 use App\Domain\Master\Services\PromotionCrRules;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSectionAgreement;
+use App\Domain\PreDpc\Services\PreDpcAgreementService;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\UserManagement\Services\UserProvisioningService;
 use App\Enums\DepartmentStatus;
@@ -190,6 +192,10 @@ class ReadyDpcSeeder extends Seeder
 
             $service->submit($proposal, $admin, DemoActor::request());
 
+            // The AO's Agree on both sections first (2026-12-16).
+            foreach (PreDpcSectionAgreement::SECTIONS as $section) {
+                app(PreDpcAgreementService::class)->agree($proposal->refresh(), $ao, $section);
+            }
             DemoActor::as($ao, fn () => $service->approve($proposal->refresh(), $ao, DemoActor::request()));
         });
     }

@@ -261,13 +261,11 @@
                         </form>
                     @endcan
 
-                    @can('approve', $proposal)
-                        @if ($blockers === [])
-                            <a href="{{ route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $proposal->uuid]) }}" class="btn btn-success btn-sm" data-esign id="pre-dpc-approve">{{ __('predpc.workflow.accept') }}</a>
-                        @else
-                            <button type="button" class="btn btn-success btn-sm" disabled>{{ __('predpc.workflow.accept') }}</button>
-                        @endif
-                    @endcan
+                    {{-- Accept and Send Back live on the AO's own tab (2026-12-16): an Agree on
+                         each section first. --}}
+                    @if (auth()->user()?->can('approve', $proposal) || auth()->user()?->can('return', $proposal))
+                        <a href="{{ route('pre-dpc.accept', $proposal) }}" class="btn btn-success btn-sm" id="pre-dpc-go-to-accept">{{ __('predpc.accept.go') }} &rarr;</a>
+                    @endif
 
                     @can('amend', $proposal)
                         <form method="POST" action="{{ route('pre-dpc.amend', $proposal) }}">@csrf<button class="btn btn-outline-secondary btn-sm">{{ __('predpc.show.amend_new_version') }}</button></form>
@@ -288,18 +286,6 @@
                     @endif
                 </div>
 
-                @can('return', $proposal)
-                    <div class="card-body border-top">
-                        {{-- Signed by the AO (2026-11-04; the AH until 2026-12-08): the remarks go to the eSign screen. --}}
-                        <form method="GET" action="{{ route('esign.show', ['kind' => 'pre-dpc-return', 'uuid' => $proposal->uuid]) }}" class="row g-2" id="pre-dpc-return">
-                            <div class="col-md-9">
-                                <input type="text" class="form-control form-control-sm @error('return_remarks') is-invalid @enderror" name="return_remarks" placeholder="{{ __('ui.remarks_required_to_return') }}">
-                                @error('return_remarks')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                            </div>
-                            <div class="col-md-3"><button class="btn btn-outline-warning btn-sm w-100" data-esign>{{ __('predpc.workflow.send_back') }}</button></div>
-                        </form>
-                    </div>
-                @endcan
             </div>
 
             {{-- Transition history --}}

@@ -134,8 +134,9 @@ class DashboardSummaryService
         return [
             'title' => 'Your DPC work',
             'subtitle' => $departmentNames === [] ? 'Nothing allotted to you at present' : implode(', ', $departmentNames),
-            'cards' => [
-                [
+            'cards' => array_values(array_filter([
+                // Not the Administrative Head's: no Pre-DPC access (2026-12-16).
+                $isHead ? null : [
                     'label' => 'Pre-DPC in preparation',
                     // Only what the Department Admin has sent (2026-12-15): scopeTo()
                     // leaves out a Pre-DPC still being prepared.
@@ -186,7 +187,7 @@ class DashboardSummaryService
                     'href' => route('dpc-circulations.index'),
                     'tone' => 'muted',
                 ],
-            ],
+            ])),
         ];
     }
 

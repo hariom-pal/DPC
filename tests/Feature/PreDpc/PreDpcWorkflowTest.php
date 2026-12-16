@@ -11,8 +11,10 @@ use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\PayScale;
 use App\Domain\Master\Models\RecruitmentRule;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Enums\PreDpcStatus;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSectionAgreement;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Domain\Shared\Workflow\WorkflowException;
 use App\Domain\Shared\Workflow\WorkflowTransition;
@@ -835,6 +837,7 @@ class PreDpcWorkflowTest extends TestCase
         $proposal = $this->draft();
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
 
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))
             ->assertRedirect(route('pre-dpc.show', $proposal));
 
@@ -936,6 +939,7 @@ class PreDpcWorkflowTest extends TestCase
         $this->assertNull($sources[$second->id]->promotion_duration_years);
 
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         // The Recruitment Rule projected on approval names both, with the shares the
@@ -993,6 +997,7 @@ class PreDpcWorkflowTest extends TestCase
     {
         $approved = $this->draft();
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $approved), ['declaration' => '1']);
+        $this->agreePreDpc($approved, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $approved));
 
         $this->actingAs($this->da)->post(route('pre-dpc.amend', $approved->refresh()))->assertRedirect();
@@ -1037,14 +1042,20 @@ class PreDpcWorkflowTest extends TestCase
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
-        foreach ([$this->da, $this->ah] as $officer) {
-            $this->actingAs($officer)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
-            $this->actingAs($officer)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'No.'])->assertSessionHasErrors('workflow');
-        }
+        $this->actingAs($this->da)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->actingAs($this->da)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'No.'])->assertSessionHasErrors('workflow');
+
+        // The AH has no Pre-DPC access at all (2026-12-16): not even to be refused
+        // by the workflow.
+        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
+        $this->actingAs($this->ah)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'No.'])->assertForbidden();
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
+        // Accept and Send Back on the AO's own tab (2026-12-16).
         $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
-            ->assertSee(__('predpc.workflow.accept'))->assertSee(__('predpc.workflow.send_back'));
+            ->assertSee(route('pre-dpc.accept', $proposal), false);
+        $this->actingAs($this->ao)->get(route('pre-dpc.accept', $proposal))->assertOk()
+            ->assertSee(__('predpc.accept.accept_esign'))->assertSee(__('predpc.workflow.send_back'));
     }
 
     /**
@@ -1057,10 +1068,12 @@ class PreDpcWorkflowTest extends TestCase
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
         $proposal->forceFill(['prepared_by' => $this->ao->id])->save();
 
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
-        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk()
-            ->assertDontSee(__('predpc.workflow.accept'))->assertSee(__('predpc.workflow.send_back'));
+        $this->actingAs($this->ao)->get(route('pre-dpc.accept', $proposal))->assertOk()
+            ->assertDontSee('id="pre-dpc-approve', false)->assertDontSee('data-agree=', false)
+            ->assertSee(__('predpc.workflow.send_back'));
 
         $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'The Department Admin prepares it now.'])
             ->assertSessionHasNoErrors();
@@ -1132,5 +1145,138 @@ class PreDpcWorkflowTest extends TestCase
         }
 
         $this->assertNotSame('', (string) $proposal->fresh()->government_order_number, 'Nothing was saved.');
+    }
+
+    // ------------------------------------------- 2026-12-16: the AO's two Agrees
+
+    /**
+     * Accept with eSign opens only after an Agree on each of the two sections; the
+     * backend refuses it until then, whatever the screen shows.
+     */
+    public function test_accept_needs_an_agree_on_both_sections_first(): void
+    {
+        $proposal = $this->draft();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $esign = route('esign.show', ['kind' => 'pre-dpc-approve', 'uuid' => $proposal->uuid]);
+
+        $page = $this->actingAs($this->ao)->get(route('pre-dpc.accept', $proposal))->assertOk()
+            ->assertSee('data-pre-dpc-tab="accept"', false)
+            ->assertSee('data-agree="details"', false)->assertSee('data-agree="vacancy"', false)
+            ->assertSee('id="pre-dpc-approve-disabled"', false)->assertDontSee($esign, false)
+            // No Agree on the AO / AH allotment, and no Disagree.
+            ->assertDontSee('data-agree="allotment"', false)->assertDontSee('Disagree');
+
+        // Refused by the backend before both: the eSign screen and the action itself.
+        $this->get($esign)->assertRedirect(route('pre-dpc.show', $proposal))->assertSessionHasErrors('workflow');
+        $this->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+
+        $this->post(route('pre-dpc.agree', $proposal), ['section' => 'details'])->assertRedirect(route('pre-dpc.accept', $proposal));
+        $this->get(route('pre-dpc.accept', $proposal))->assertSee('data-agreed="yes"', false)->assertDontSee($esign, false);
+        $this->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
+
+        // An unknown section is refused; the allotment is not a section.
+        $this->post(route('pre-dpc.agree', $proposal), ['section' => 'allotment'])->assertSessionHasErrors('section');
+
+        $this->post(route('pre-dpc.agree', $proposal), ['section' => 'vacancy'])->assertRedirect();
+        $this->get(route('pre-dpc.accept', $proposal))->assertSee($esign, false);
+
+        // Stored server-side: AO, proposal, version, send and section, with the time.
+        $rows = PreDpcSectionAgreement::query()->orderBy('id')->get();
+        $this->assertSame(['details', 'vacancy'], $rows->pluck('section')->all());
+        $this->assertSame([$this->ao->id], $rows->pluck('user_id')->unique()->values()->all());
+        $this->assertSame([(int) $proposal->version], $rows->pluck('version')->unique()->values()->all());
+        $this->assertNotNull($rows->first()->agreed_at);
+
+        // Agreed today, signed later: the same send still counts.
+        $this->travel(2)->days();
+        $this->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
+    }
+
+    /** Only the allotted AO agrees; nobody else, and not after acceptance. */
+    public function test_only_the_allotted_ao_agrees(): void
+    {
+        $proposal = $this->draft();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+
+        $this->actingAs($this->da)->post(route('pre-dpc.agree', $proposal), ['section' => 'details'])->assertForbidden();
+        $this->actingAs($this->ah)->post(route('pre-dpc.agree', $proposal), ['section' => 'details'])->assertForbidden();
+        $this->actingAs($this->ah)->get(route('pre-dpc.accept', $proposal))->assertForbidden();
+        $this->actingAs($this->da)->get(route('pre-dpc.accept', $proposal))->assertForbidden();
+        $this->assertSame(0, PreDpcSectionAgreement::query()->count());
+
+        $this->agreePreDpc($proposal, $this->ao);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        // Accepted: locked; no more Agree, and nothing for the Department Admin to change.
+        $this->actingAs($this->ao)->post(route('pre-dpc.agree', $proposal), ['section' => 'details'])->assertForbidden();
+        $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
+        $this->assertFalse($this->da->can('update', $proposal->fresh()));
+        $this->actingAs($this->da)->put(route('pre-dpc.update', $proposal), $this->payload())->assertForbidden();
+    }
+
+    /**
+     * Sent back and sent again, the AO agrees afresh: the earlier Agrees stay on
+     * record but no longer open Accept. Send Back itself needs no Agree.
+     */
+    public function test_a_resend_resets_both_agrees_and_send_back_needs_none(): void
+    {
+        $proposal = $this->draft();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
+
+        // Send Back with a reason, no Agree needed (and none was asked for here).
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Correct the order date.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->ao)->get(route('pre-dpc.accept', $proposal))->assertOk()
+            ->assertSee('data-agree="details"', false)->assertSee('data-agree="vacancy"', false)
+            ->assertSee('id="pre-dpc-approve-disabled"', false);
+        $this->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->assertSame(2, PreDpcSectionAgreement::query()->count(), 'The earlier Agrees are kept.');
+
+        $this->agreePreDpc($proposal, $this->ao);
+        $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
+        $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
+    }
+
+    // ------------------------------------------- 2026-12-16: the AO's NEW badge
+
+    /**
+     * A Pre-DPC received is NEW for its AO — on the bell and on the dashboard — until
+     * that AO opens it; opening the notification list or the bell clears nothing,
+     * one AO's opening clears nobody else's, and a resend is NEW again.
+     */
+    public function test_a_received_pre_dpc_is_new_until_its_ao_opens_it(): void
+    {
+        $proposal = $this->draft();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertOk()
+            ->assertSee('id="bell-new-badge"', false)
+            ->assertSee('data-new-item="pre_dpc_received"', false)
+            ->assertSee(route('pre-dpc.show', $proposal), false)
+            ->assertSee('data-new-badge', false);
+
+        // The notification list is not the Pre-DPC: still NEW.
+        $this->get(route('notifications.index'))->assertOk();
+        $this->post(route('notifications.read-all'));
+        $this->get(route('dashboard'))->assertSee('id="bell-new-badge"', false);
+
+        // Another officer's NEW on the same Pre-DPC is theirs alone.
+        $other = User::factory()->create(['must_change_password' => false]);
+        app(NewItemTracker::class)->flag($other->id, $proposal, 'pre_dpc_received', 'other', 'X', route('pre-dpc.show', $proposal));
+
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
+        $this->get(route('dashboard'))->assertOk()
+            ->assertDontSee('id="bell-new-badge"', false)->assertDontSee('data-new-badge', false);
+        $this->assertTrue(app(NewItemTracker::class)->isNew($other, $proposal));
+
+        // Sent back and sent again: NEW again for the AO.
+        $this->actingAs($this->ao)->post(route('pre-dpc.return', $proposal), ['return_remarks' => 'Correct the order date.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->get(route('dashboard'))->assertSee('id="bell-new-badge"', false);
+        $this->get(route('pre-dpc.accept', $proposal))->assertOk();
+        $this->get(route('dashboard'))->assertDontSee('id="bell-new-badge"', false);
     }
 }

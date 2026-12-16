@@ -17,7 +17,6 @@ use App\Domain\Dpc\Services\VacancyEngine;
 use App\Domain\Dpc\Services\VacancyMasterService;
 use App\Domain\Employee\Models\Employee;
 use App\Domain\Master\Models\DepartmentPost;
-use App\Domain\Master\Models\PayScale;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Shared\Models\ActivityTimeline;
@@ -177,12 +176,29 @@ class VacancyMasterTest extends TestCase
      */
     private function saveWorking(array $overrides = []): TestResponse
     {
-        return $this->actingAs($this->da)->post($this->url('working-strength'), array_replace([
+        return $this->actingAs($this->da)->post($this->url('working-strength'), $this->withSplit(array_replace([
             'working_total' => '75',
             'order_number' => 'SE/EST/2026/01',
             'order_date' => '2026-01-05',
             'document' => $this->pdf('working-strength.pdf'),
-        ], $overrides));
+        ], $overrides)));
+    }
+
+    /**
+     * The Working Officers split as the form now asks for it (2026-12-16): all by
+     * promotion unless a test says otherwise. Its rules are tested on their own.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withSplit(array $data): array
+    {
+        if (isset($data['working_total']) && ! array_key_exists('working_direct', $data) && ! array_key_exists('working_promotion', $data)) {
+            $data['working_direct'] = '0';
+            $data['working_promotion'] = $data['working_total'];
+        }
+
+        return $data;
     }
 
     /**
@@ -261,11 +277,11 @@ class VacancyMasterTest extends TestCase
             ->assertDontSee('/vacancy-master', false);
         $this->actingAs($this->admin)->get(route('vacancy-records.index', [$this->department, 'year' => self::YEAR]))->assertForbidden();
 
-        foreach ([$this->ao, $this->ah] as $user) {
-            $this->actingAs($user)->get(route('pre-dpc.index'))
-                ->assertOk()
-                ->assertDontSee('href="'.route('vacancy-management.index').'"', false);
-        }
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))
+            ->assertOk()
+            ->assertDontSee('href="'.route('vacancy-management.index').'"', false);
+        // The Administrative Head has no Pre-DPC access at all (2026-12-16).
+        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertForbidden();
 
         // The department's own officer reaches them.
         $this->actingAs($this->da)->get(route('vacancy-records.index', [$this->department, 'year' => self::YEAR]))
@@ -305,13 +321,14 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->admin)->post($this->url('finalize'))->assertForbidden();
         $this->assertNull(VacancyPosition::query()->sole()->working_strength_id);
 
-        // Reading: the Authorized Officer and the Administrative Head — without forms. Not the Administrator.
-        foreach ([$this->ao, $this->ah] as $user) {
-            $this->actingAs($user)->get($this->url('show', ['section' => 'sanctioned']))
-                ->assertOk()
-                ->assertSee('id="vacancy-read-only"', false)
-                ->assertDontSee('name="sanctioned_total"', false);
-        }
+        // Reading: the Authorized Officer — without forms. Not the Administrator, and
+        // not the Administrative Head, who has no Pre-DPC access (2026-12-16).
+        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'sanctioned']))
+            ->assertOk()
+            ->assertSee('id="vacancy-read-only"', false)
+            ->assertDontSee('name="sanctioned_total"', false);
+        $this->actingAs($this->ah)->get($this->url('show', ['section' => 'sanctioned']))->assertForbidden();
+        $this->actingAs($this->ah)->get(route('vacancy-records.index', [$this->department, 'year' => self::YEAR]))->assertForbidden();
         $this->actingAs($this->admin)->get($this->url('show'))->assertForbidden();
         $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))
             ->assertOk()
@@ -357,12 +374,13 @@ class VacancyMasterTest extends TestCase
             ->assertSee('id="pre-dpc-tabs"', false)->assertSee('data-pre-dpc-tab="vacancy"', false)
             ->assertDontSee('id="pre-dpc-vacancy"', false)
             ->assertDontSee(__('vacancymaster.pm.proceed', ['post' => 'Principal']));
-        foreach ([$this->ao, $this->ah] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()
-                ->assertSee($this->preDpc->pre_dpc_number)
-                ->assertDontSee('data-pre-dpc-vacancy', false);
-            $this->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
-        }
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()
+            ->assertSee($this->preDpc->pre_dpc_number)
+            ->assertDontSee('data-pre-dpc-vacancy', false);
+        $this->get(route('pre-dpc.show', $this->preDpc))->assertOk()->assertDontSee('id="pre-dpc-vacancy"', false);
+        // The AH reaches no Pre-DPC, by list or by URL (2026-12-16).
+        $this->actingAs($this->ah)->get(route('pre-dpc.index'))->assertForbidden();
+        $this->get(route('pre-dpc.show', $this->preDpc))->assertForbidden();
 
         $this->actingAs($this->da)->post(route('vacancy-management.pre-dpc', $this->preDpc))
             ->assertRedirect($this->url('show', ['section' => 'sanctioned']));
@@ -378,8 +396,9 @@ class VacancyMasterTest extends TestCase
 
         $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('id="vacancy-pre-dpc"', false)->assertSee($this->preDpc->pre_dpc_number);
 
-        // The Authorized Officer and the Administrative Head read it; the button does not open one for them.
-        $this->actingAs($this->ah)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
+        // The Authorized Officer reads it; the button does not open one. The AH has no
+        // Pre-DPC access (2026-12-16).
+        $this->actingAs($this->ah)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertForbidden();
         $this->actingAs($this->ao)->post(route('vacancy-management.pre-dpc', $this->preDpc))->assertRedirect();
         $this->assertSame(1, VacancyPosition::query()->count());
     }
@@ -511,8 +530,9 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors()
             ->assertSessionHas('next_step', __('ui.next_step.after.vacancy_finalized'));
 
-        // The AH's Edit on the section opens the revision (2026-11-13).
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'Order re-read.'])->assertSessionHasNoErrors();
+        // The AO's Edit on the section opens the revision (the AH's from 2026-11-13
+        // until 2026-12-16).
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'Order re-read.'])->assertSessionHasNoErrors();
 
         $draft = VacancyPosition::query()->where('revision', 2)->firstOrFail();
         $this->assertSame(['strength'], $draft->unlocked_sections);
@@ -546,7 +566,7 @@ class VacancyMasterTest extends TestCase
         $screen('summary')->assertSee('id="strength-form"', false)->assertDontSee(__('vacancymaster.finalize'));
 
         $this->saveStrength([
-            'sanctioned_total' => '10', 'working_total' => '6',
+            'sanctioned_total' => '10', 'working_total' => '6', 'working_direct' => '0', 'working_promotion' => '6',
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf('sanction.pdf'),
         ])->assertSessionHasNoErrors();
 
@@ -563,7 +583,7 @@ class VacancyMasterTest extends TestCase
 
     private function saveStrength(array $data): TestResponse
     {
-        return $this->actingAs($this->da)->from($this->url('show', ['section' => 'sanctioned']))->post($this->url('strength'), $data);
+        return $this->actingAs($this->da)->from($this->url('show', ['section' => 'sanctioned']))->post($this->url('strength'), $this->withSplit($data));
     }
 
     private function position(): VacancyPosition
@@ -576,7 +596,7 @@ class VacancyMasterTest extends TestCase
         $this->openDraft(null);
 
         $this->saveStrength([
-            'sanctioned_total' => '10', 'working_total' => '6',
+            'sanctioned_total' => '10', 'working_total' => '6', 'working_direct' => '0', 'working_promotion' => '6',
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf('sanction.pdf'),
         ])->assertSessionHasNoErrors()->assertRedirect($this->url('show', ['section' => 'vacancies']));
 
@@ -596,7 +616,7 @@ class VacancyMasterTest extends TestCase
 
         // A changed sanctioned figure needs its order again.
         $this->saveStrength(['sanctioned_total' => '12', 'working_total' => '7', 'correction_reason' => 'New order.'])->assertSessionHasErrors('order_number');
-        $this->saveStrength(['sanctioned_total' => '12', 'working_total' => '7', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'correction_reason' => 'New order.'])
+        $this->saveStrength(['sanctioned_total' => '12', 'working_total' => '7', 'working_direct' => '0', 'working_promotion' => '7', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'correction_reason' => 'New order.'])
             ->assertSessionHasErrors('document');
 
         // Nothing changed: said so, nothing written.
@@ -608,7 +628,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft(null);
         $this->saveStrength([
-            'sanctioned_total' => '10', 'working_total' => '8',
+            'sanctioned_total' => '10', 'working_total' => '8', 'working_direct' => '0', 'working_promotion' => '8',
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf(),
         ])->assertSessionHasNoErrors();
 
@@ -616,13 +636,13 @@ class VacancyMasterTest extends TestCase
         $files = count($disk->allFiles());
 
         // Sanctioned below the working figure: refused, and the new PDF is not left behind.
-        $this->saveStrength(['sanctioned_total' => '6', 'working_total' => '8', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'document' => $this->pdf(), 'correction_reason' => 'Posts reduced.'])
+        $this->saveStrength(['sanctioned_total' => '6', 'working_total' => '8', 'working_direct' => '0', 'working_promotion' => '8', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'document' => $this->pdf(), 'correction_reason' => 'Posts reduced.'])
             ->assertSessionHasErrors();
         $this->assertSame(10, $this->position()->sanctionedStrength->sanctioned_total);
         $this->assertSame($files, count($disk->allFiles()));
 
         // Both lowered together: allowed.
-        $this->saveStrength(['sanctioned_total' => '6', 'working_total' => '5', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'document' => $this->pdf(), 'correction_reason' => 'Posts reduced.'])
+        $this->saveStrength(['sanctioned_total' => '6', 'working_total' => '5', 'working_direct' => '0', 'working_promotion' => '5', 'order_number' => 'SE/SANC/2', 'order_date' => '2026-02-01', 'document' => $this->pdf(), 'correction_reason' => 'Posts reduced.'])
             ->assertSessionHasNoErrors();
         $position = $this->position();
         $this->assertSame([6, 5], [$position->sanctionedStrength->sanctioned_total, $position->workingStrength->working_total]);
@@ -688,7 +708,7 @@ class VacancyMasterTest extends TestCase
     {
         $this->openDraft(null);
         $this->saveStrength([
-            'sanctioned_total' => '10', 'working_total' => '6',
+            'sanctioned_total' => '10', 'working_total' => '6', 'working_direct' => '0', 'working_promotion' => '6',
             'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf(),
         ])->assertSessionHasNoErrors();
 
@@ -724,7 +744,7 @@ class VacancyMasterTest extends TestCase
         $here = $this->url('show', ['section' => 'working']);
 
         // A business rule (the sanctioned ceiling), refused by the service.
-        $this->from($here)->saveWorking(['working_total' => '101'])
+        $this->from($here)->saveWorking(['working_total' => '101', 'working_direct' => '0', 'working_promotion' => '101'])
             ->assertRedirect($here)
             ->assertSessionHasErrors('working_total');
         $html = $this->revisit($here)->assertOk()->getContent();
@@ -803,7 +823,7 @@ class VacancyMasterTest extends TestCase
         $this->assertSame(25, $this->breakdown()['clear_vacancy']);
 
         // Without the order and PDF it is still saved.
-        $this->saveWorking(['working_total' => '74', 'order_number' => '', 'order_date' => '', 'document' => null, 'correction_reason' => 'One relieved.'])
+        $this->saveWorking(['working_total' => '74', 'working_direct' => '0', 'working_promotion' => '74', 'order_number' => '', 'order_date' => '', 'document' => null, 'correction_reason' => 'One relieved.'])
             ->assertSessionHasNoErrors();
         $this->assertNull($position->fresh()->workingStrength->order_number);
         $this->assertNull($position->fresh()->workingStrength->path);
@@ -876,11 +896,8 @@ class VacancyMasterTest extends TestCase
         // C: two retirements on their own dates, one promotion to a higher post.
         $this->addEntry(['officer_name' => 'F. Gupta', 'effective_date' => '2026-04-30'])->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'G. Mishra', 'effective_date' => '2026-11-30'])->assertSessionHasNoErrors();
-        $this->addEntry([
-            'reason' => 'higher_post_promotion', 'officer_name' => 'H. Joshi', 'effective_date' => '2026-08-01',
-            'higher_post_id' => (string) $higher->id, 'higher_dpc_reference' => 'DPC-2026-SE-0007', 'higher_post_undertaking' => '1',
-            'order_number' => 'SE/PROM/2026/9', 'order_date' => '2026-01-20', 'document' => $this->pdf('promotion.pdf'),
-        ])->assertSessionHasNoErrors();
+        // A promotion to a higher post: a total with its PDF since 2026-12-16.
+        $this->addEntry(['reason' => 'higher_post_promotion', 'higher_post_count' => '1', 'document' => $this->pdf('promotion.pdf')])->assertSessionHasNoErrors();
 
         $b = $this->breakdown();
         $this->assertSame(8, $b['working']['total']);
@@ -1013,66 +1030,74 @@ class VacancyMasterTest extends TestCase
         $this->assertNull(VacancyPositionEntry::query()->first()->order_number, 'A retirement needs no order.');
     }
 
-    public function test_a_promotion_to_a_higher_post_needs_its_undertaking_dpc_and_order(): void
+    /**
+     * A promotion to a higher post is one total with a supporting PDF (business
+     * decision, 2026-12-16): no officer, higher post, DPC, undertaking or order. It
+     * counts in C as that many officers did, and only one total stands per record.
+     */
+    public function test_a_promotion_to_a_higher_post_is_a_total_with_its_pdf(): void
     {
-        $higher = $this->makePost($this->department, 'Joint Director', 10);
         $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $row = ['reason' => 'higher_post_promotion', 'officer_name' => 'H. Joshi', 'effective_date' => '2026-08-01',
-            'higher_post_id' => (string) $higher->id, 'higher_dpc_reference' => 'DPC-2026-SE-0007', 'higher_post_undertaking' => '1',
-            'order_number' => 'SE/PROM/2026/9', 'order_date' => '2026-01-20'];
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
+            ->assertSee('name="higher_post_count"', false)
+            ->assertSee(__('vacancymaster.entries.higher_post_count'))
+            ->assertDontSee('name="higher_post_id"', false)
+            ->assertDontSee('name="higher_dpc_reference"', false)
+            ->assertDontSee('name="higher_post_undertaking"', false);
 
-        // Rule 1.2: not without the undertaking, the DPC and the order with its PDF.
-        $this->addEntry([...$row, 'higher_post_undertaking' => null, 'document' => $this->pdf()])->assertSessionHasErrors('higher_post_undertaking');
-        $this->addEntry([...$row, 'higher_dpc_reference' => '', 'document' => $this->pdf()])->assertSessionHasErrors('higher_dpc_reference');
-        $this->addEntry([...$row, 'higher_post_id' => (string) $this->principal->id, 'document' => $this->pdf()])->assertSessionHasErrors('higher_post_id');
-        $this->addEntry([...$row, 'order_number' => '', 'document' => $this->pdf()])->assertSessionHasErrors('order_number');
-        $this->addEntry($row)->assertSessionHasErrors('document');
-        $this->addEntry([...$row, 'document' => $this->pdf()])->assertSessionHasNoErrors();
+        $row = ['reason' => 'higher_post_promotion', 'officer_name' => '', 'employee_number' => ''];
+        $this->addEntry([...$row, 'document' => $this->pdf()])->assertSessionHasErrors('higher_post_count');
+        $this->addEntry([...$row, 'higher_post_count' => '0', 'document' => $this->pdf()])->assertSessionHasErrors('higher_post_count');
+        $this->addEntry([...$row, 'higher_post_count' => '3'])->assertSessionHasErrors('document');
+        $this->addEntry([...$row, 'higher_post_count' => '3', 'document' => $this->pdf()])->assertSessionHasNoErrors();
 
         $entry = VacancyPositionEntry::query()->sole();
-        $this->assertNotNull($entry->higher_post_undertaking_at);
-        $this->assertSame('SE/PROM/2026/9', $entry->promotion_order_number);
-        $this->assertTrue($entry->isCounted(), 'Counted when saved — nobody verifies it afterwards.');
-        $this->assertSame(1, $this->breakdown()['anticipated_vacancy']);
+        $this->assertSame(3, $entry->vacancy_count);
+        $this->assertNull($entry->officer_name);
+        $this->assertNull($entry->employee_number);
+        $this->assertNotNull($entry->sha256, 'The supporting PDF is kept.');
+        $this->assertTrue($entry->isCounted());
+        $this->assertSame(3, $this->breakdown()['anticipated_vacancy']);
+
+        // One total per record: a second is refused, not added on top.
+        $this->addEntry([...$row, 'higher_post_count' => '2', 'document' => $this->pdf()])->assertSessionHasErrors('higher_post_count');
+        $this->assertSame(3, $this->breakdown()['anticipated_vacancy']);
+
+        // No promotion date is shown for a total: its stored date is only the year's first day.
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
+            ->assertSee('data-higher-total="3"', false)
+            ->assertSee(__('vacancymaster.entries.no_date_total'));
+        $this->assertTrue($entry->isHigherPostTotal());
     }
 
     /**
-     * UAT, 2026-11-02: only posts on a higher pay scale are offered as the higher post,
-     * and a DPC of this department on the portal needs no supporting document.
+     * An entry made officer-wise before 2026-12-16 keeps its details and still counts,
+     * alongside the new total.
      */
-    public function test_a_higher_post_is_on_a_higher_pay_scale_and_a_portal_dpc_needs_no_document(): void
+    public function test_an_older_officer_wise_higher_post_entry_still_counts(): void
     {
-        $scale = fn (string $code, int $pay): int => PayScale::query()->create(['code' => $code, 'label' => $code, 'minimum_pay' => $pay, 'status' => 'active'])->id;
-        $this->principal->forceFill(['pay_scale_id' => $scale('L10', 56100)])->save();
         $higher = $this->makePost($this->department, 'Joint Director', 10);
-        $higher->forceFill(['pay_scale_id' => $scale('L12', 78800)])->save();
-        $lower = $this->makePost($this->department, 'Lecturer', 10);
-        $lower->forceFill(['pay_scale_id' => $scale('L8', 47600)])->save();
-        // No pay scale recorded: cannot be compared, so offered rather than dropped (2026-11-17).
-        $unscaled = $this->makePost($this->department, 'Director', 10);
-
-        $this->openDraft();
+        $position = $this->openDraft();
         $this->saveWorking()->assertSessionHasNoErrors();
 
-        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))
-            ->assertOk()
-            ->assertSee('<option value="'.$higher->id.'"', false)
-            ->assertDontSee('<option value="'.$lower->id.'"', false)
-            ->assertSee('<option value="'.$unscaled->id.'"', false)
-            ->assertSee(__('vacancymaster.pm.retirement_date_calculated'))
-            ->assertSee(__('vacancymaster.pm.date_higher_dpc'));
+        VacancyPositionEntry::query()->create([
+            'vacancy_position_id' => $position->id, 'kind' => 'anticipated', 'reason' => 'higher_post_promotion',
+            'officer_name' => 'H. Joshi', 'employee_number' => '4242', 'vacancy_count' => 1, 'effective_date' => '2026-08-01',
+            'higher_post_id' => $higher->id, 'higher_dpc_reference' => 'DPC-2026-SE-0007',
+            'promotion_order_number' => 'SE/PROM/2026/9', 'promotion_order_date' => '2026-01-20',
+            'eligibility' => 'eligible', 'status' => VacancyPositionEntry::STATUS_ACTIVE,
+        ]);
+        $this->assertSame(1, $this->breakdown()['anticipated_vacancy']);
 
-        $portal = $this->raiseDpc($this->ao, $this->makePost($this->department, 'Assistant Director', null), $higher);
-        $row = ['reason' => 'higher_post_promotion', 'officer_name' => 'H. Joshi', 'effective_date' => '2026-08-01',
-            'higher_post_id' => (string) $higher->id, 'higher_dpc_reference' => (string) $portal->dpc_code, 'higher_post_undertaking' => '1',
-            'order_number' => 'SE/PROM/2026/9', 'order_date' => '2026-01-20'];
+        // The total is the new way; the older officer-wise row is not one, so it is allowed.
+        $this->addEntry(['reason' => 'higher_post_promotion', 'higher_post_count' => '2', 'document' => $this->pdf()])->assertSessionHasNoErrors();
+        $this->assertSame(3, $this->breakdown()['anticipated_vacancy']);
 
-        $this->addEntry([...$row, 'higher_post_id' => (string) $lower->id])->assertSessionHasErrors('higher_post_id');
-        $this->addEntry([...$row, 'higher_dpc_reference' => 'DPC-OFFLINE-1'])->assertSessionHasErrors('document');
-        $this->addEntry($row)->assertSessionHasNoErrors();
-        $this->assertSame($portal->id, VacancyPositionEntry::query()->sole()->higher_dpc_proposal_id);
+        $this->actingAs($this->da)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
+            ->assertSee('H. Joshi')
+            ->assertSee(__('vacancymaster.entries.higher_summary', ['post' => 'Joint Director', 'reference' => 'DPC-2026-SE-0007']));
     }
 
     /**
@@ -1133,6 +1158,129 @@ class VacancyMasterTest extends TestCase
 
     // ---------------------------------------------------- finalize & history
 
+    /**
+     * Working Officers by Direct Recruitment and by Promotion (2026-12-16): entered by
+     * the Department Admin, deputation and retiring officers counted inside them, and
+     * the two add up to the working strength — no more, no less.
+     */
+    public function test_the_working_officers_split_must_add_up_to_the_working_strength(): void
+    {
+        $this->openDraft(null);
+        $order = ['sanctioned_total' => '10', 'working_total' => '10', 'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf('sanction.pdf')];
+
+        // 7 + 2 is not 10: refused, nothing written.
+        $this->saveStrength([...$order, 'working_direct' => '7', 'working_promotion' => '2'])
+            ->assertSessionHasErrors(['working_direct' => __('vacancymaster.errors.working_split_mismatch', ['direct' => 7, 'promotion' => 2, 'sum' => 9, 'total' => 10])]);
+        $this->assertNull(app(VacancyMasterService::class)->current($this->department->id, 'Principal', self::YEAR)?->fresh()->workingStrength);
+
+        // Both are asked for.
+        $this->saveStrength([...$order, 'working_direct' => '7'])->assertSessionHasErrors('working_promotion');
+        $this->saveStrength([...$order, 'working_promotion' => '3'])->assertSessionHasErrors('working_direct');
+
+        // 7 + 3 = 10.
+        $this->saveStrength([...$order, 'working_direct' => '7', 'working_promotion' => '3'])->assertSessionHasNoErrors();
+        $working = $this->position()->workingStrength;
+        $this->assertSame([10, 7, 3], [$working->working_total, $working->working_direct, $working->working_promotion]);
+
+        $b = $this->breakdown();
+        $this->assertSame([10, 7, 3], [$b['working']['total'], $b['working']['direct'], $b['working']['promotion']]);
+        $this->assertNotContains('working_split_not_entered', array_column($b['issues'], 'key'));
+        $this->assertNotContains('working_split_mismatch', array_column($b['issues'], 'key'));
+
+        $page = (string) $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#id="working-direct">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.pm.working_direct')), '#').'</td>\s*<td class="text-end">7</td>#', $page);
+        $this->assertMatchesRegularExpression('#id="working-promotion">\s*<td>[^<]*'.preg_quote(e(__('vacancymaster.pm.working_promotion')), '#').'</td>\s*<td class="text-end">3</td>#', $page);
+        $this->assertStringContainsString('name="working_direct" value="7" required', $page);
+
+        // Only the split changes: a correction like any other, with its reason.
+        $this->saveStrength(['sanctioned_total' => '10', 'working_total' => '10', 'working_direct' => '6', 'working_promotion' => '4'])->assertSessionHasErrors('correction_reason');
+        $this->saveStrength(['sanctioned_total' => '10', 'working_total' => '10', 'working_direct' => '6', 'working_promotion' => '4', 'correction_reason' => 'One officer was a promotee.'])->assertSessionHasNoErrors();
+        $this->assertSame([6, 4], [$this->position()->workingStrength->working_direct, $this->position()->workingStrength->working_promotion]);
+    }
+
+    /**
+     * The vacancy is still calculated as before and split by the Pre-DPC's share
+     * (2026-12-16): at 0 % direct / 100 % promotion all 7 go to promotion, whichever
+     * officers' posts they arose from. The Working Officers split changes nothing.
+     */
+    public function test_the_vacancy_is_split_by_the_pre_dpc_share_whatever_the_working_split(): void
+    {
+        $this->openDraft(null);
+        // Sanctioned 17, working 10 (7 direct + 3 promotion): 7 clear vacancies.
+        $this->saveStrength(['sanctioned_total' => '17', 'working_total' => '10', 'working_direct' => '7', 'working_promotion' => '3',
+            'order_number' => 'SE/SANC/1', 'order_date' => '2026-01-02', 'document' => $this->pdf('sanction.pdf')])->assertSessionHasNoErrors();
+
+        $this->preDpc->forceFill(['promotion_recruitment_pct' => '100.00', 'direct_recruitment_pct' => '0.00'])->save();
+        $b = $this->breakdown();
+        $this->assertSame(7, $b['total_vacancy']);
+        $this->assertSame([7, 0], [$b['final_quota']['promotion_vacancy'], $b['final_quota']['direct_vacancy']]);
+
+        // The other way round among the working officers: the same vacancy.
+        $this->saveStrength(['sanctioned_total' => '17', 'working_total' => '10', 'working_direct' => '0', 'working_promotion' => '10', 'correction_reason' => 'Recounted.'])->assertSessionHasNoErrors();
+        $b = $this->breakdown();
+        $this->assertSame([7, 7, 0], [$b['total_vacancy'], $b['final_quota']['promotion_vacancy'], $b['final_quota']['direct_vacancy']]);
+
+        // At 50 % the rule in force is unchanged: 7 x 50 % = 3.5 -> 4 promotion, 3 direct.
+        $this->preDpc->forceFill(['promotion_recruitment_pct' => '50.00', 'direct_recruitment_pct' => '50.00'])->save();
+        $b = $this->breakdown();
+        $this->assertSame([4, 3], [$b['final_quota']['promotion_vacancy'], $b['final_quota']['direct_vacancy']]);
+    }
+
+    /**
+     * A working strength recorded before the split (2026-12-16) shows it blank, never
+     * as 0, and is not finalized until it is entered; a record finalized before keeps
+     * its frozen figures and is not made invalid by the new rule.
+     */
+    public function test_an_older_record_without_the_split_shows_it_blank_and_is_finalized_only_once_it_is_entered(): void
+    {
+        $service = app(VacancyMasterService::class);
+        $position = $this->openDraft(10);
+        // As saved before 2026-12-16: the total alone.
+        $service->saveWorkingStrength($position->fresh(), ['working_total' => 8], null, $this->da);
+
+        $b = $this->breakdown();
+        $this->assertNull($b['working']['direct'], 'Blank, not zero.');
+        $this->assertNull($b['working']['promotion']);
+        $this->assertContains('working_split_not_entered', array_column($b['issues'], 'key'));
+        $this->assertSame(2, $b['total_vacancy'], 'The vacancy itself is calculated as before.');
+
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasErrors('workflow');
+        $this->assertSame(VacancyPositionStatus::Draft, $position->fresh()->status);
+
+        // The screen shows it not entered and keeps the form open to enter it.
+        $page = (string) $this->actingAs($this->da)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#id="working-direct">\s*<td>[^<]*</td>\s*<td class="text-end">'.preg_quote(e(__('vacancymaster.not_entered')), '#').'</td>#', $page);
+        $this->assertStringContainsString('class="collapse show" id="strength-edit"', $page);
+        $this->assertStringContainsString('name="working_direct" value="" required', $page);
+
+        // A split kept on the old screen that does not add up (deputation was a third
+        // figure then) is named, not passed.
+        $position->fresh()->workingStrength->forceFill(['working_direct' => 3, 'working_promotion' => 4])->save();
+        $this->assertContains(['key' => 'working_split_mismatch', 'params' => ['direct' => 3, 'promotion' => 4, 'sum' => 7, 'total' => 8]], $this->breakdown()['issues']);
+
+        // Entering it for the first time, the total unchanged, needs no correction reason.
+        $position->fresh()->workingStrength->forceFill(['working_direct' => null, 'working_promotion' => null])->save();
+        $this->saveStrength(['sanctioned_total' => '10', 'working_total' => '8', 'working_direct' => '3', 'working_promotion' => '5'])->assertSessionHasNoErrors();
+        $this->assertNull($this->position()->workingStrength->correction_reason);
+        // Changing an entered split is a correction, with its reason.
+        $this->saveStrength(['sanctioned_total' => '10', 'working_total' => '8', 'working_direct' => '4', 'working_promotion' => '4'])->assertSessionHasErrors('correction_reason');
+        $this->assertNotContains('working_split_not_entered', array_column($this->breakdown()['issues'], 'key'));
+        $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
+        $this->assertSame(VacancyPositionStatus::Finalized, $position->fresh()->status);
+
+        // Finalized before the rule: its snapshot is read as it is, not judged again.
+        $frozen = $position->fresh();
+        $snapshot = $frozen->breakdown;
+        $snapshot['working']['direct'] = null;
+        $snapshot['working']['promotion'] = null;
+        $frozen->forceFill(['breakdown' => $snapshot])->save();
+        $frozen->workingStrength->forceFill(['working_direct' => null, 'working_promotion' => null])->save();
+        $read = $service->breakdown($frozen->fresh());
+        $this->assertTrue($read['complete']);
+        $this->assertSame([], $read['issues']);
+        $this->assertSame(VacancyPositionStatus::Finalized, $frozen->fresh()->status);
+    }
+
     public function test_finalization_requires_a_complete_position(): void
     {
         $position = $this->openDraft();
@@ -1182,8 +1330,8 @@ class VacancyMasterTest extends TestCase
         $this->addEntry(['officer_name' => 'B'])->assertSessionHasNoErrors();
         $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasNoErrors();
 
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), [])->assertSessionHasErrors('revision_reason');
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['anticipated']), [])->assertSessionHasErrors('revision_reason');
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
 
         $second = app(VacancyMasterService::class)->current($this->department->id, 'Principal', self::YEAR);
         $this->assertSame(2, $second->revision);
@@ -1198,7 +1346,7 @@ class VacancyMasterTest extends TestCase
         $this->actingAs($this->da)->post($this->url('entries.withdraw', [$entry]), ['withdrawal_reason' => 'Order cancelled.'])->assertSessionHasNoErrors();
         // A section revision is finalized by the AH's approval, not by the AO.
         $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
-        $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
 
         $this->assertSame(VacancyPositionStatus::Superseded, $first->fresh()->status);
         // Working 75 of 100, two of them retiring → clear 25 + 2 = 27 × 50 % = 13.5 → 14.
@@ -1224,14 +1372,14 @@ class VacancyMasterTest extends TestCase
         $stale->forceFill(['officer_name' => 'Retired Last Year End', 'employee_number' => null, 'effective_date' => '2025-12-31', 'date_of_birth' => '1963-12-15'])->save();
         $frozen = $first->fresh()->breakdown;
 
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
         $second = app(VacancyMasterService::class)->current($this->department->id, 'Principal', self::YEAR);
         $this->assertSame(2, $second->entries()->count(), 'Carried as it was: nothing is deleted.');
 
         $issues = array_column($this->breakdown()['issues'], 'key');
         $this->assertContains('retirement_outside_year', $issues);
         $this->actingAs($this->da)->post($this->url('submit-revision'));
-        $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasErrors();
+        $this->actingAs($this->ao)->post($this->url('approve-revision'))->assertSessionHasErrors();
         $this->assertTrue($second->fresh()->isDraft());
 
         // Withdrawn with a reason, the revision goes through.
@@ -1254,16 +1402,16 @@ class VacancyMasterTest extends TestCase
         return $first->fresh();
     }
 
-    public function test_the_ao_no_longer_opens_a_revision_and_the_ah_sees_an_edit_on_each_section(): void
+    public function test_the_da_does_not_open_a_revision_and_the_ao_sees_an_edit_on_each_section(): void
     {
         $this->finalizedRecord();
 
         $this->actingAs($this->da)->post($this->url('revise'), ['revision_reason' => 'x'])->assertForbidden();
         $this->actingAs($this->da)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'x'])->assertForbidden();
 
-        $this->actingAs($this->ah)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()
+        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'sanctioned']))->assertOk()
             ->assertSee('data-section-unlock="strength"', false);
-        $this->actingAs($this->ah)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
+        $this->actingAs($this->ao)->get($this->url('show', ['section' => 'vacancies']))->assertOk()
             ->assertSee('data-section-unlock="deputation_in"', false)
             ->assertSee('data-section-unlock="deputation"', false)
             ->assertSee('data-section-unlock="anticipated"', false);
@@ -1271,10 +1419,10 @@ class VacancyMasterTest extends TestCase
             ->assertDontSee('data-section-unlock=', false);
     }
 
-    public function test_the_ao_edits_only_the_sections_the_ah_unlocked(): void
+    public function test_the_da_edits_only_the_sections_the_ao_unlocked(): void
     {
         $this->finalizedRecord();
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'Retirement order corrected.'])->assertSessionHasNoErrors();
 
         // C is open; strength and B1 are not.
         $this->addEntry(['officer_name' => 'C1'])->assertSessionHasNoErrors();
@@ -1289,41 +1437,45 @@ class VacancyMasterTest extends TestCase
             ->assertDontSee('name="working_total"', false);
 
         // The AH may unlock one more on the same revision.
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'Recount ordered.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'Recount ordered.'])->assertSessionHasNoErrors();
         $this->assertSame(['anticipated', 'strength'], $this->position()->unlocked_sections);
         $this->assertSame(2, VacancyPosition::query()->count(), 'Still one revision.');
     }
 
-    public function test_the_ah_approves_or_returns_the_submitted_revision(): void
+    public function test_the_ao_approves_or_returns_the_submitted_revision(): void
     {
         $first = $this->finalizedRecord();
-        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'One more retirement.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('sections.unlock', ['anticipated']), ['revision_reason' => 'One more retirement.'])->assertSessionHasNoErrors();
         $this->addEntry(['officer_name' => 'B'])->assertSessionHasNoErrors();
 
         // The AO's finalize is refused on a section revision; it is submitted instead.
         $this->actingAs($this->da)->post($this->url('finalize'))->assertSessionHasErrors();
-        $this->actingAs($this->ah)->post($this->url('submit-revision'))->assertForbidden();
+        $this->actingAs($this->ao)->post($this->url('submit-revision'))->assertForbidden();
         $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
         $this->assertSame(VacancyPositionStatus::PendingApproval, $this->position()->status);
 
         // Nothing can be edited while it is pending; only the AH decides.
         $this->addEntry(['officer_name' => 'Late'])->assertSessionHasErrors();
         $this->actingAs($this->da)->post($this->url('approve-revision'))->assertForbidden();
-        $this->actingAs($this->ah)->get($this->url('show'))->assertOk()->assertSee('id="section-revision-decision"', false);
+        // The AH no longer approves, returns or unlocks (2026-12-16).
+        $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertForbidden();
+        $this->actingAs($this->ah)->post($this->url('return-revision'), ['return_remarks' => 'No.'])->assertForbidden();
+        $this->actingAs($this->ah)->post($this->url('sections.unlock', ['strength']), ['revision_reason' => 'x'])->assertForbidden();
+        $this->actingAs($this->ao)->get($this->url('show'))->assertOk()->assertSee('id="section-revision-decision"', false);
 
         // Returned with remarks: back to the AO, who sees them.
-        $this->actingAs($this->ah)->post($this->url('return-revision'), [])->assertSessionHasErrors('return_remarks');
-        $this->actingAs($this->ah)->post($this->url('return-revision'), ['return_remarks' => 'Attach the retirement order.'])->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('return-revision'), [])->assertSessionHasErrors('return_remarks');
+        $this->actingAs($this->ao)->post($this->url('return-revision'), ['return_remarks' => 'Attach the retirement order.'])->assertSessionHasNoErrors();
         $this->assertTrue($this->position()->isDraft());
         $this->actingAs($this->da)->get($this->url('show'))->assertOk()->assertSee('Attach the retirement order.');
 
         // Resubmitted and approved: the revision is the record in force.
         $this->actingAs($this->da)->post($this->url('submit-revision'))->assertSessionHasNoErrors();
-        $this->actingAs($this->ah)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
+        $this->actingAs($this->ao)->post($this->url('approve-revision'))->assertSessionHasNoErrors();
 
         $second = $this->position();
         $this->assertSame(VacancyPositionStatus::Finalized, $second->status);
-        $this->assertSame($this->ah->id, $second->finalized_by);
+        $this->assertSame($this->ao->id, $second->finalized_by);
         $this->assertSame(VacancyPositionStatus::Superseded, $first->fresh()->status);
         $this->assertSame(2, $second->breakdown['anticipated_vacancy']);
     }
@@ -1365,7 +1517,7 @@ class VacancyMasterTest extends TestCase
             'correction_reason' => 'Confirmed.',
         ], $this->pdf(), $this->da);
 
-        $service->saveWorkingStrength($position->fresh(), ['working_total' => $sums['working'] + 1], null, $this->da);
+        $service->saveWorkingStrength($position->fresh(), ['working_total' => $sums['working'] + 1, 'working_direct' => 0, 'working_promotion' => $sums['working'] + 1], null, $this->da);
         $service->finalize($position->fresh(), $this->da);
 
         $section = collect($completeness->checklist($proposal->fresh()))->firstWhere('key', 'vacancy_master');
@@ -1374,7 +1526,7 @@ class VacancyMasterTest extends TestCase
 
         // Corrected by revision to agree with the chart: the proposal may now go.
         $draft = $service->revise($position->fresh(), 'Count corrected.', $this->da);
-        $service->saveWorkingStrength($draft, ['working_total' => $sums['working'], 'correction_reason' => 'One officer fewer.'], null, $this->da);
+        $service->saveWorkingStrength($draft, ['working_total' => $sums['working'], 'working_direct' => 0, 'working_promotion' => $sums['working'], 'correction_reason' => 'One officer fewer.'], null, $this->da);
         $service->finalize($draft->fresh(), $this->da);
 
         $this->assertTrue(collect($completeness->checklist($proposal->fresh()))->firstWhere('key', 'vacancy_master')['complete']);
@@ -1414,7 +1566,7 @@ class VacancyMasterTest extends TestCase
         // The old draft carries its figures and a row, which go with it.
         $service = app(VacancyMasterService::class);
         $service->saveSanctionedStrength($old, ['sanctioned_total' => 10, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $this->pdf(), $this->da);
-        $service->saveWorkingStrength($old->fresh(), ['working_total' => 8], null, $this->da);
+        $service->saveWorkingStrength($old->fresh(), ['working_total' => 8, 'working_direct' => 0, 'working_promotion' => 8], null, $this->da);
         $service->addEntry($old->fresh(), ['kind' => 'anticipated', 'reason' => 'retirement', 'officer_name' => 'R. Sharma', 'date_of_birth' => '1966-06-15'], null, $this->da);
         $this->assertSame(1, VacancyPositionEntry::query()->where('vacancy_position_id', $old->id)->count());
 

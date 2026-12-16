@@ -82,7 +82,8 @@ class MultiDepartmentAccessTest extends TestCase
         // Authority is per DPC (2026-10-27): the officer reaches both DPCs they are
         // allotted to, in the role each allotment gives, and nothing else.
         $this->actingAs($this->officer)->get(route('pre-dpc.show', $this->alphaProposal))->assertOk();
-        $this->get(route('pre-dpc.show', $this->betaProposal))->assertOk();
+        // Beta's is a Pre-DPC where the officer is the AH: none of theirs (2026-12-16).
+        $this->get(route('pre-dpc.show', $this->betaProposal))->assertForbidden();
         // Neither is edited by an officer: the Department Admin builds the Pre-DPC (2026-12-08).
         $this->get(route('pre-dpc.edit', $this->alphaProposal))->assertForbidden();
         $this->get(route('pre-dpc.edit', $this->betaProposal))->assertForbidden();
@@ -92,8 +93,8 @@ class MultiDepartmentAccessTest extends TestCase
             $admin = User::factory()->assignedTo($proposal->department_id, Role::DepartmentAdmin)->create();
             $proposal->forceFill(['status' => 'submitted', 'prepared_by' => $admin->id])->save();
         }
-        $this->actingAs($this->officer)->get(route('pre-dpc.show', $this->alphaProposal))->assertOk()->assertSee('id="pre-dpc-return"', false);
-        $this->get(route('pre-dpc.show', $this->betaProposal))->assertOk()->assertDontSee('id="pre-dpc-return"', false); // AH in Beta, never AO there
+        $this->actingAs($this->officer)->get(route('pre-dpc.accept', $this->alphaProposal))->assertOk()->assertSee('id="pre-dpc-return"', false);
+        $this->get(route('pre-dpc.show', $this->betaProposal))->assertForbidden(); // AH in Beta: no Pre-DPC access
     }
 
     /**
@@ -109,7 +110,8 @@ class MultiDepartmentAccessTest extends TestCase
         $this->get(route('post-mapping.index'))->assertOk();
 
         $this->post(route('acting-as'), ['role' => Role::AdministrativeHead->value]);
-        $this->get(route('vacancy-management.index'))->assertOk()->assertSee($this->beta->name)->assertDontSee($this->alpha->name);
+        // Acting as AH: no Vacancy Management screens (2026-12-16).
+        $this->get(route('vacancy-management.index'))->assertForbidden();
         $this->get(route('post-mapping.index', ['department_id' => $this->alpha->id]))->assertForbidden();
 
         // An officer allotted nowhere opens no department's screens.
@@ -131,8 +133,9 @@ class MultiDepartmentAccessTest extends TestCase
         $this->assertAuthenticatedAs($this->officer);
         $page = $this->get(route('dashboard'))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/data-login-as="administrative_head"\s+disabled/', $page);
-        // Acting as AH: the Beta proposal, where the officer is AH, and not Alpha's, where AO.
-        $this->get(route('vacancy-management.index'))->assertOk()->assertSee($this->beta->name)->assertDontSee($this->alpha->name);
+        // Acting as AH: no Pre-DPC and no Vacancy Management screens (2026-12-16).
+        $this->get(route('vacancy-management.index'))->assertForbidden();
+        $this->get(route('pre-dpc.index'))->assertForbidden();
 
         // An officer with one role has nothing to switch.
         $this->actingAs(User::factory()->create(['must_change_password' => false]))->get(route('dashboard'))->assertOk()->assertDontSee('id="dashboard-role-switch"', false);

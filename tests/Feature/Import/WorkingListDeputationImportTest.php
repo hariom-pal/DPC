@@ -41,7 +41,7 @@ class WorkingListDeputationImportTest extends TestCase
     use RaisesDpcProposals;
     use RefreshDatabase;
 
-    private const HEADER = ['SN', 'EMPLOYEE ID', 'NAME', 'DOB', 'MOBILE', 'EMAIL', 'HERE ON DEPUTATION', 'OUT ON DEPUTATION'];
+    private const HEADER = ['SN', 'EMPLOYEE ID', 'NAME', 'DOB', 'MOBILE', 'EMAIL', 'HERE ON DEPUTATION', 'OUT ON DEPUTATION', 'RECRUITMENT TYPE'];
 
     private User $ao;
 
@@ -68,7 +68,7 @@ class WorkingListDeputationImportTest extends TestCase
         $position = $service->openDraft($department, $to, 2026, $this->ao);
         // Our six, 1006 away on deputation (B2) among them, and the visitor here (B1):
         // the working strength includes both (2026-11-04).
-        $service->saveStrength($position, ['sanctioned_total' => 10, 'working_total' => 7, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $pdf(), $this->ao);
+        $service->saveStrength($position, ['sanctioned_total' => 10, 'working_total' => 7, 'working_direct' => 0, 'working_promotion' => 7, 'order_number' => 'SANC/1', 'order_date' => '2026-01-02'], $pdf(), $this->ao);
         $service->addEntry($position->fresh(), ['kind' => 'deputation_in', 'officer_name' => 'Shri D. Visitor', 'deputation_from' => '2025-01-01', 'deputation_to' => '2026-09-30'], null, $this->ao);
         $service->addEntry($position->fresh(), ['kind' => 'deputation', 'officer_name' => 'E. Away', 'employee_number' => '1006', 'deputation_from' => '2024-07-01', 'promotion_made' => '0'], null, $this->ao);
         // C: 1005 retires in the year and is on the list as an ordinary row.
@@ -127,6 +127,10 @@ class WorkingListDeputationImportTest extends TestCase
             if (count($row) === 7) {
                 array_splice($row, 5, 0, [$row[0] === '1' ? 'officer1@example.gov.in' : '']);
             }
+            // RECRUITMENT TYPE (2026-12-16): Promotion unless a test writes its own.
+            if (count($row) === 8) {
+                $row[] = 'Promotion';
+            }
             fputcsv($handle, $row);
         }
         fclose($handle);
@@ -154,7 +158,7 @@ class WorkingListDeputationImportTest extends TestCase
         $csv = $this->actingAs($this->ao)->get(route('dpc-import-templates.download-for', [$this->proposal, 'currently_working_us']))->assertOk()->getContent();
 
         // CANDIDATE CATEGORY and SELECTION CATEGORY (MoM of 12 November 2026).
-        $this->assertStringContainsString('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","CANDIDATE CATEGORY","SELECTION CATEGORY"', (string) $csv);
+        $this->assertStringContainsString('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","RECRUITMENT TYPE","CANDIDATE CATEGORY","SELECTION CATEGORY"', (string) $csv);
     }
 
     /**
@@ -162,6 +166,57 @@ class WorkingListDeputationImportTest extends TestCase
      * own category and the one the seat was filled against, where reservation is
      * category-wise.
      */
+    /**
+     * RECRUITMENT TYPE (2026-12-16): Direct or Promotion for every officer, those on
+     * deputation included; stored on the officer; anything else, or a blank, refused
+     * on its row. The vacancy is still the record's, untouched by it.
+     */
+    public function test_every_officer_on_the_list_names_a_recruitment_type(): void
+    {
+        $before = app(ProposalVacancyPosition::class)->for($this->proposal)?->breakdown['final_quota'] ?? null;
+
+        $rows = $this->rows();
+        $typed = [];
+        foreach ($rows as $row) {
+            array_splice($row, 5, 0, ['']);
+            $typed[] = [...$row, match ($row[0]) {
+                '2' => 'Direct', '6' => 'direct', '7' => 'पदोन्नति', default => 'Promotion'
+            }];
+        }
+        $batch = $this->preview($typed);
+        $this->assertSame(0, (int) $batch->rejected_count);
+        $this->actingAs($this->ao)->post(route('dpc-proposals.imports.commit', [$this->proposal, $batch]))->assertSessionHasNoErrors();
+
+        $types = DpcWorkingOfficer::query()->where('dpc_proposal_id', $this->proposal->id)->pluck('recruitment_type', 'employee_number')->all();
+        $this->assertSame('direct', $types['1002']);
+        $this->assertSame('direct', $types['1006'], 'Away on deputation: counted by how they were recruited.');
+        $this->assertSame('promotion', $types['677'], 'Here on deputation, written in Hindi.');
+        $this->assertSame('promotion', $types['1001']);
+        $this->assertSame($before, app(ProposalVacancyPosition::class)->for($this->proposal)?->breakdown['final_quota'] ?? null, 'The vacancy is not changed by the list.');
+
+        // Blank, or anything but Direct or Promotion: refused on its row, never guessed.
+        $bad = $typed;
+        $bad[1][8] = '';
+        $bad[2][8] = 'Deputation';
+        $batch = $this->preview($bad);
+        $this->assertSame(2, (int) $batch->rejected_count);
+        $errors = $batch->rows()->orderBy('row_number')->get()->pluck('errors')->filter()->values()->all();
+        $this->assertStringContainsString('RECRUITMENT TYPE is required: Direct or Promotion.', json_encode($errors, JSON_UNESCAPED_UNICODE));
+        $this->assertStringContainsString('RECRUITMENT TYPE: expected Direct or Promotion, not \"Deputation\".', json_encode($errors, JSON_UNESCAPED_UNICODE));
+
+        // Here on deputation says nothing of how the officer was recruited: the
+        // Department Admin must state it, it is never inferred (2026-12-16).
+        $here = $typed;
+        foreach ($here as $i => $row) {
+            if ($row[0] === '7') {
+                $here[$i][8] = '';
+            }
+        }
+        $batch = $this->preview($here);
+        $this->assertSame(1, (int) $batch->rejected_count);
+        $this->assertStringContainsString('RECRUITMENT TYPE is required', json_encode($batch->rows()->get()->pluck('errors')->filter()->values()->all(), JSON_UNESCAPED_UNICODE));
+    }
+
     public function test_candidate_and_selection_category_are_read_from_the_list(): void
     {
         config(['dpc.reservation.category_wise' => true]);
@@ -172,7 +227,7 @@ class WorkingListDeputationImportTest extends TestCase
         fputcsv($handle, [...self::HEADER, 'CANDIDATE CATEGORY', 'SELECTION CATEGORY']);
         foreach ($this->rows() as $row) {
             array_splice($row, 5, 0, ['']);
-            fputcsv($handle, [...$row, $row[0] === '2' ? 'SC' : 'UR', $row[0] === '2' ? 'UR' : '']);
+            fputcsv($handle, [...$row, 'Promotion', $row[0] === '2' ? 'SC' : 'UR', $row[0] === '2' ? 'UR' : '']);
         }
         fclose($handle);
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.store', $this->proposal), [
@@ -192,7 +247,7 @@ class WorkingListDeputationImportTest extends TestCase
         fputcsv($handle, [...self::HEADER, 'CANDIDATE CATEGORY', 'SELECTION CATEGORY']);
         foreach ($this->rows() as $row) {
             array_splice($row, 5, 0, ['']);
-            fputcsv($handle, [...$row, $row[0] === '3' ? 'XYZ' : 'UR', '']);
+            fputcsv($handle, [...$row, 'Promotion', $row[0] === '3' ? 'XYZ' : 'UR', '']);
         }
         fclose($handle);
         $this->actingAs($this->ao)->post(route('dpc-proposals.imports.store', $this->proposal), [
@@ -412,7 +467,7 @@ class WorkingListDeputationImportTest extends TestCase
         fputcsv($handle, array_replace(self::HEADER, [1 => 'EMPLOYEE NO']));
         foreach ($this->rows() as $row) {
             array_splice($row, 5, 0, ['']);
-            fputcsv($handle, $row);
+            fputcsv($handle, [...$row, 'Promotion']);
         }
         fclose($handle);
 

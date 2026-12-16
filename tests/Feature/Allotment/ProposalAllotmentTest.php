@@ -273,10 +273,9 @@ class ProposalAllotmentTest extends TestCase
         $proposal = $this->opened();
 
         // The other officers of the same department do not see it at all.
-        foreach ([$this->otherAo, $this->otherAh] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
-            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertForbidden();
-        }
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->assertAhShutOut($this->otherAh, $proposal);
         $this->actingAs($this->otherAo)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
         $this->actingAs($this->otherAo)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertForbidden();
 
@@ -284,16 +283,18 @@ class ProposalAllotmentTest extends TestCase
         $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
         $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertSee($proposal->pre_dpc_number);
-        foreach ([$this->otherAo, $this->otherAh] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
-        }
+        $this->actingAs($this->otherAo)->get(route('pre-dpc.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
+        $this->assertAhShutOut($this->otherAh, $proposal);
+        // Nor its own allotted AH: no Pre-DPC access at all (2026-12-16).
+        $this->assertAhShutOut($this->ah, $proposal);
 
         $this->actingAs($this->otherAo)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
         $this->actingAs($this->otherAh)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
         // The allotted AH no longer approves a Pre-DPC (2026-12-08): only the DPC.
-        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertSessionHasErrors('workflow');
+        $this->actingAs($this->ah)->post(route('pre-dpc.approve', $proposal))->assertForbidden();
         $this->assertSame(PreDpcStatus::Submitted, $proposal->fresh()->status);
 
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->assertSame(PreDpcStatus::Approved, $proposal->fresh()->status);
     }
@@ -472,6 +473,7 @@ class ProposalAllotmentTest extends TestCase
     private function raiseFromApproved(PreDpcProposal $proposal): DpcProposal
     {
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         $this->actingAs($this->ao)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
@@ -487,6 +489,7 @@ class ProposalAllotmentTest extends TestCase
 
         // Only the allotted AO may raise a DPC from it.
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
         // Refused at the choice of the Pre-DPC: it is not allotted to them (2026-12-08).
         $this->actingAs($this->otherAo)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
@@ -518,6 +521,7 @@ class ProposalAllotmentTest extends TestCase
     {
         $proposal = $this->opened();
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
         $this->actingAs($this->ao)->post(route('dpc-proposals.store'), $this->dpcStorePayload($proposal->fresh(), [
             'promotion_from_post_id' => $this->fromPost->id,
@@ -604,6 +608,24 @@ class ProposalAllotmentTest extends TestCase
         $this->get(route('vacancy-management.index'))->assertStatus($expected ? 200 : 403);
     }
 
+    /**
+     * The Administrative Head reaches no Pre-DPC (business decision, 2026-12-16): no
+     * list, no page, no direct URL, no dashboard card, no Vacancy Management screen.
+     */
+    private function assertAhShutOut(User $ah, PreDpcProposal $proposal): void
+    {
+        $proposal = $proposal->fresh();
+        $this->actingAs($ah)->get(route('pre-dpc.index'))->assertForbidden();
+        $this->get(route('pre-dpc.show', $proposal))->assertForbidden();
+        $this->get(route('pre-dpc.rules-document', $proposal))->assertForbidden();
+        $this->get(route('vacancy-management.index'))->assertForbidden();
+        $this->assertFalse(Gate::forUser($ah)->allows('view', $proposal));
+        $this->assertNull(collect(app(DashboardSummaryService::class)->for($ah))
+            ->flatMap(fn (array $group): array => $group['cards'])
+            ->firstWhere('label', 'Pre-DPC in preparation'));
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('href="'.route('pre-dpc.index').'"', false);
+    }
+
     private function preparationCount(User $officer): int
     {
         return (int) collect(app(DashboardSummaryService::class)->for($officer))
@@ -621,11 +643,12 @@ class ProposalAllotmentTest extends TestCase
         $proposal = $this->opened();
         $this->assertNotNull($proposal->currentAllotment, 'Allotted, and still not theirs.');
 
+        $this->assertReaches($this->ao, $proposal, false);
+        $this->actingAs($this->ao)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
+        $this->actingAs($this->ao)->get(route('pre-dpc.rules-document', $proposal))->assertForbidden();
+        $this->assertSame(0, $this->preparationCount($this->ao));
+        $this->assertAhShutOut($this->ah, $proposal);
         foreach ([$this->ao, $this->ah] as $officer) {
-            $this->assertReaches($officer, $proposal, false);
-            $this->actingAs($officer)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
-            $this->actingAs($officer)->get(route('pre-dpc.rules-document', $proposal))->assertForbidden();
-            $this->assertSame(0, $this->preparationCount($officer));
             // No circulation reaches them either: those are a DPC's.
             $this->actingAs($officer)->get(route('dpc-circulations.index'))->assertOk()->assertDontSee($proposal->pre_dpc_number);
         }
@@ -643,17 +666,16 @@ class ProposalAllotmentTest extends TestCase
         $this->assertReaches($this->otherAo, $proposal, false);
     }
 
-    /** The first send opens it to the allotted AO and AH — and to no one else. */
+    /** The first send opens it to the allotted AO — and to no one else; never the AH (2026-12-16). */
     public function test_the_first_send_opens_it_to_its_allotted_officers(): void
     {
         $proposal = $this->opened();
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
         $this->assertNotNull($proposal->fresh()->submitted_at);
 
-        foreach ([$this->ao, $this->ah] as $officer) {
-            $this->assertReaches($officer, $proposal, true);
-            $this->assertSame(1, $this->preparationCount($officer));
-        }
+        $this->assertReaches($this->ao, $proposal, true);
+        $this->assertSame(1, $this->preparationCount($this->ao));
+        $this->assertAhShutOut($this->ah, $proposal);
         foreach ([$this->otherAo, $this->otherAh] as $officer) {
             $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertForbidden();
         }
@@ -671,9 +693,12 @@ class ProposalAllotmentTest extends TestCase
         $this->assertSame(PreDpcStatus::Returned, $proposal->fresh()->status);
         $this->assertNotNull($proposal->fresh()->submitted_at, 'A return keeps the send on record.');
 
+        $this->assertReaches($this->ao, $proposal, true);
+        $this->assertAhShutOut($this->ah, $proposal);
         foreach ([$this->ao, $this->ah] as $officer) {
-            $this->assertReaches($officer, $proposal, true);
-            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertDontSee(route('pre-dpc.edit', $proposal), false);
+            if ($officer->is($this->ao)) {
+                $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertDontSee(route('pre-dpc.edit', $proposal), false);
+            }
             $this->actingAs($officer)->get(route('pre-dpc.edit', $proposal))->assertForbidden();
             $this->actingAs($officer)->put(route('pre-dpc.update', $proposal), $this->payload())->assertForbidden();
             $this->actingAs($officer)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
@@ -694,6 +719,7 @@ class ProposalAllotmentTest extends TestCase
     {
         $proposal = $this->opened();
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1'])->assertSessionHasNoErrors();
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal))->assertSessionHasNoErrors();
         $this->actingAs($this->departmentAdmin)->post(route('pre-dpc.amend', $proposal))->assertRedirect();
 
@@ -701,11 +727,13 @@ class ProposalAllotmentTest extends TestCase
         $this->assertNull($amendment->submitted_at, 'An amendment starts unsent.');
         $this->assertSame($this->ao->id, $amendment->currentAllotment?->ao_user_id, 'It keeps the allotment (A2).');
 
+        $this->actingAs($this->ao)->get(route('pre-dpc.index'))->assertOk()
+            ->assertSee($proposal->pre_dpc_number)->assertDontSee($amendment->pre_dpc_number);
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $amendment))->assertForbidden();
+        $this->actingAs($this->ao)->get(route('pre-dpc.show', $proposal))->assertOk();
+        $this->assertAhShutOut($this->ah, $proposal);
+        $this->assertAhShutOut($this->ah, $amendment);
         foreach ([$this->ao, $this->ah] as $officer) {
-            $this->actingAs($officer)->get(route('pre-dpc.index'))->assertOk()
-                ->assertSee($proposal->pre_dpc_number)->assertDontSee($amendment->pre_dpc_number);
-            $this->actingAs($officer)->get(route('pre-dpc.show', $amendment))->assertForbidden();
-            $this->actingAs($officer)->get(route('pre-dpc.show', $proposal))->assertOk();
             $this->assertSame([$this->department->id], app(ProposalAllotmentService::class)->departmentIdsOf($officer->fresh()));
         }
         $this->assertSame(0, $this->preparationCount($this->ao));

@@ -73,6 +73,9 @@ class DpcWorkingOfficer extends Model
          */
         'source',
 
+        // Direct or Promotion, from the list's RECRUITMENT TYPE (2026-12-16).
+        'recruitment_type',
+
         'employee_number',
         'name',
         'mobile',
@@ -116,6 +119,11 @@ class DpcWorkingOfficer extends Model
     public const SOURCE_DEPUTATION = 'deputation';
 
     public const SOURCE_DIRECT = 'direct';
+
+    /** How an officer on the list was recruited (2026-12-16). */
+    public const RECRUITMENT_DIRECT = 'direct';
+
+    public const RECRUITMENT_PROMOTION = 'promotion';
 
     /**
      * @return list<string>

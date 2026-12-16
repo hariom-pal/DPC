@@ -133,6 +133,7 @@ class PreDpcExerciseTest extends TestCase
         $proposal = PreDpcProposal::query()->latest('id')->firstOrFail();
 
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $proposal), ['declaration' => '1']);
+        $this->agreePreDpc($proposal, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $proposal));
 
         return $proposal->refresh();
@@ -227,6 +228,7 @@ class PreDpcExerciseTest extends TestCase
         $amendment = PreDpcProposal::query()->latest('id')->firstOrFail();
 
         $this->actingAs($this->da)->post(route('pre-dpc.submit', $amendment), ['declaration' => '1']);
+        $this->agreePreDpc($amendment, $this->ao);
         $this->actingAs($this->ao)->post(route('pre-dpc.approve', $amendment));
 
         $first->refresh();

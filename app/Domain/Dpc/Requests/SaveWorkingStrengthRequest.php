@@ -28,6 +28,9 @@ class SaveWorkingStrengthRequest extends FormRequest
     {
         return [
             'working_total' => ['required', 'integer', 'min:0', 'max:100000'],
+            // Optional here; the screen of a record kept per Pre-DPC asks for both (2026-12-16).
+            'working_direct' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'working_promotion' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'order_number' => ['nullable', 'string', 'max:120'],
             'order_date' => ['nullable', 'date', 'before_or_equal:today'],
             'document' => ['nullable', 'file', 'mimes:pdf', 'max:'.(int) config('dpc.documents.max_kb', 10240)],

@@ -17,6 +17,8 @@ use App\Domain\Master\Models\ReservationCategory;
 use App\Domain\Master\Models\ReservationPolicy;
 use App\Domain\Master\Models\ReservationRoster;
 use App\Domain\PreDpc\Models\PreDpcProposal;
+use App\Domain\PreDpc\Models\PreDpcSectionAgreement;
+use App\Domain\PreDpc\Services\PreDpcAgreementService;
 use App\Domain\PreDpc\Services\PreDpcProposalService;
 use App\Enums\MasterStatus;
 use App\Enums\Role;
@@ -425,7 +427,13 @@ class DemoMasterSeeder extends Seeder
 
                 DemoActor::as($ao, fn () => DemoClock::at(
                     '2026-01-15 11:30',
-                    fn () => $preDpc->approve($proposal->refresh(), $ao, DemoActor::request()),
+                    function () use ($preDpc, $proposal, $ao): void {
+                        // The AO's Agree on both sections first (2026-12-16).
+                        foreach (PreDpcSectionAgreement::SECTIONS as $section) {
+                            app(PreDpcAgreementService::class)->agree($proposal->refresh(), $ao, $section);
+                        }
+                        $preDpc->approve($proposal->refresh(), $ao, DemoActor::request());
+                    },
                 ));
             });
         }

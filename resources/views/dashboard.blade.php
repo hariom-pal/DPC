@@ -36,7 +36,7 @@
     @endif
 
     {{-- A Pre-DPC sent to this AO, highlighted at the top (2026-12-15), read from the
-         send itself. No "New" badge: nothing records yet whether this AO has opened it. --}}
+         send itself; NEW until this AO opens it (2026-12-16, NewItemTracker). --}}
     @php
         $receivedPreDpc = array_values(array_filter($pendingPreDpc, fn (array $entry): bool => $entry['proposal']->status->value === 'submitted'));
     @endphp
@@ -48,6 +48,9 @@
                     @foreach ($receivedPreDpc as $entry)
                         <li class="list-group-item px-0 d-flex flex-wrap justify-content-between gap-2" data-received-pre-dpc="{{ $entry['proposal']->uuid }}">
                             <div>
+                                @if (app(\App\Domain\Notification\Services\NewItemTracker::class)->isNew(auth()->user(), $entry['proposal']))
+                                    <span class="badge text-bg-warning" data-new-badge>{{ __('ui.partials.notification_bell.new') }}</span>
+                                @endif
                                 <span class="fw-semibold">{{ __('predpc.received.activity') }}</span> —
                                 <a href="{{ route('pre-dpc.show', $entry['proposal']) }}" class="fw-semibold">{{ $entry['proposal']->pre_dpc_number }}</a>
                                 · {{ $entry['proposal']->promotionToPost?->name ?? '—' }} · {{ $entry['proposal']->dpc_year ?? '—' }}
@@ -187,11 +190,12 @@
                     }
 
                     if ($isAO || $isAH) {
-                        $tiles[] = ['paperless', __('ui.dashboard.tiles.pre_dpc.title'),
-                            $isAO
-                                ? __('ui.dashboard.tiles.pre_dpc.authorized_officer')
-                                : __('ui.dashboard.tiles.pre_dpc.administrative_head'),
-                            route('pre-dpc.index')];
+                        // The Administrative Head has no Pre-DPC access (2026-12-16).
+                        if ($isAO) {
+                            $tiles[] = ['paperless', __('ui.dashboard.tiles.pre_dpc.title'),
+                                __('ui.dashboard.tiles.pre_dpc.authorized_officer'),
+                                route('pre-dpc.index')];
+                        }
                         $tiles[] = ['workflow', __('ui.dashboard.tiles.dpc.title'),
                             $isAO
                                 ? __('ui.dashboard.tiles.dpc.authorized_officer')

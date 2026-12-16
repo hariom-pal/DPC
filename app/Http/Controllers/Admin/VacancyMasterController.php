@@ -412,9 +412,10 @@ class VacancyMasterController extends Controller
 
     /**
      * Who may see a department's vacancy records: its own Department Admin, who keeps
-     * them (2026-12-08), and an Authorized Officer or Administrative Head allotted to
-     * one of its proposals, who read them — an officer is posted to no department
-     * since 2026-12-08. Not the Administrator (2026-11-02).
+     * them (2026-12-08), and an Authorized Officer allotted to one of its proposals,
+     * who reads them — an officer is posted to no department since 2026-12-08. Not
+     * the Administrator (2026-11-02), and not the Administrative Head, who has no
+     * Pre-DPC access at all (business decision, 2026-12-16).
      */
     private function assertCanView(Request $request, Department $department): void
     {
@@ -422,8 +423,8 @@ class VacancyMasterController extends Controller
 
         abort_unless(
             $user !== null && ($this->canManage($request, $department) || (
-                $user->hasAnyRole([Role::AuthorizedOfficer->value, Role::AdministrativeHead->value])
-                && in_array($department->id, app(ProposalAllotmentService::class)->actingDepartmentIdsOf($user), true)
+                $user->hasRole(Role::AuthorizedOfficer->value)
+                && app(ProposalAllotmentService::class)->isAllottedInDepartment($user, $department->id, [Role::AuthorizedOfficer])
             )),
             403,
         );
@@ -450,17 +451,19 @@ class VacancyMasterController extends Controller
     }
 
     /**
-     * Who unlocks a section and approves or returns a revision (2026-11-13): the
-     * department's Administrative Head — since 2026-12-08 an AH allotted to one of
-     * its proposals, as an officer is posted to no department.
+     * Who unlocks a section and approves or returns a revision: the Authorized
+     * Officer allotted to one of the department's proposals (business decision,
+     * 2026-12-16 — the Pre-DPC correction runs AO → DA, and a change to what the AO
+     * accepted needs the AO's re-approval). The Administrative Head did this from
+     * 2026-11-13; their past unlocks and approvals stay on record as they were.
      */
     private function canApprove(Request $request, Department $department): bool
     {
         $user = $request->user();
 
         return $user !== null
-            && $user->hasRole(Role::AdministrativeHead->value)
-            && app(ProposalAllotmentService::class)->isAllottedInDepartment($user, $department->id, [Role::AdministrativeHead]);
+            && $user->hasRole(Role::AuthorizedOfficer->value)
+            && app(ProposalAllotmentService::class)->isAllottedInDepartment($user, $department->id, [Role::AuthorizedOfficer]);
     }
 
     private function assertCanApprove(Request $request, Department $department): void

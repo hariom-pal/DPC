@@ -56,6 +56,14 @@
                 date.disabled = retirement;
             }
             if (dob) { dob.required = retirement && !isNaN(age); }
+            // A promotion to a higher post is a total with its PDF (2026-12-16): the
+            // officer fields are neither required nor posted, the total is.
+            form.querySelectorAll('[data-required-for]').forEach(function (el) {
+                var on = (el.getAttribute('data-required-for') === 'retirement') === retirement;
+                el.required = on;
+                el.disabled = !on;
+            });
+            form.querySelectorAll('[data-required-for-promotion]').forEach(function (el) { el.required = !retirement; });
             out.value = retirement && !isNaN(age) && dobValue && dobValue.value ? retires(dobValue.value, age) : '';
         };
 

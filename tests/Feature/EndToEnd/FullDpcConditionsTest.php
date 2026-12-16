@@ -212,7 +212,7 @@ class FullDpcConditionsTest extends TestCase
 
         // The B2 officer marked HERE instead of OUT: that row is refused with the reason.
         $wrongSide = $upload('currently_working_us', implode('
-', array_map(fn (string $r): string => str_contains($r, '31005') ? preg_replace('/,N,Y$/', ',Y,N', $r) : $r, $rows)).'
+', array_map(fn (string $r): string => str_contains($r, '31005') ? preg_replace('/,N,Y,(Direct|Promotion)$/', ',Y,N,$1', $r) : $r, $rows)).'
 ');
         $this->assertGreaterThan(0, (int) $wrongSide->rejected_count);
 
@@ -848,6 +848,7 @@ class FullDpcConditionsTest extends TestCase
         $preDpc = $this->step('3 Department Admin sends the Pre-DPC with eSign, the AO accepts with eSign; Recruitment Rule created', function () use ($ao, $deptAdmin, $preDpc, $to, $o): PreDpcProposal {
             $this->actingAs($deptAdmin->fresh())->get(route('pre-dpc.edit', $preDpc))->assertOk();
             $this->ok($this->actingAs($deptAdmin->fresh())->post(route('pre-dpc.submit', $preDpc), ['declaration' => '1']));
+            $this->agreePreDpc($preDpc, $ao);
             $this->ok($this->actingAs($ao)->post(route('pre-dpc.approve', $preDpc)));
             $this->assertSame('approved', $preDpc->fresh()->status->value);
             $this->assertSame((float) $o['pct'], (float) RecruitmentRule::query()->where('post_id', $to->id)->sole()->promotion_recruitment_pct);
@@ -861,18 +862,16 @@ class FullDpcConditionsTest extends TestCase
             $this->ok($this->actingAs($keeper)->post(route('vacancy-management.pre-dpc', $preDpc)));
             $params = [$department, 2026, $to];
             $this->ok($this->actingAs($keeper)->post(route('vacancy-records.strength', $params), [
-                'sanctioned_total' => $o['sanctioned'], 'working_total' => $o['working'],
+                'sanctioned_total' => $o['sanctioned'], 'working_total' => $o['working'], 'working_direct' => 0, 'working_promotion' => $o['working'],
                 'order_number' => 'PHE/SANC/2026', 'order_date' => '2026-01-01', 'document' => $this->pdf('s.pdf'),
             ]));
             if ($o['entries']) {
                 $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation_in', 'officer_name' => 'Shri Dinesh Kumar Patel', 'employee_number' => '42001', 'deputation_from' => '2024-07-01', 'deputation_to' => '2026-06-30', 'deputation_only_post' => '0']));
                 $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), ['kind' => 'deputation', 'officer_name' => 'Smt. Meena Baghel', 'employee_number' => '31005', 'deputation_from' => '2024-03-01', 'promotion_made' => '0']));
                 $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), ['kind' => 'anticipated', 'officer_name' => 'Shri Rajendra Prasad Sahu', 'employee_number' => '31007', 'reason' => 'retirement', 'date_of_birth' => '1964-08-31', 'effective_date' => '2026-08-31']));
-                $se = DepartmentPost::query()->where('department_id', $department->id)->where('name', 'Superintending Engineer')->value('id');
+                // A promotion to a higher post: the total and its PDF (2026-12-16).
                 $this->ok($this->actingAs($keeper)->post(route('vacancy-records.entries.store', $params), [
-                    'kind' => 'anticipated', 'officer_name' => 'Shri Harish Kumar Netam', 'employee_number' => '31008', 'reason' => 'higher_post_promotion', 'effective_date' => '2026-05-01',
-                    'order_number' => 'SE/PROMO/2026/1', 'order_date' => '2026-04-15', 'document' => $this->pdf('h.pdf'),
-                    'higher_post_id' => $se, 'higher_dpc_reference' => 'SE-DPC-2026', 'higher_post_undertaking' => '1',
+                    'kind' => 'anticipated', 'reason' => 'higher_post_promotion', 'higher_post_count' => '1', 'document' => $this->pdf('h.pdf'),
                 ]));
             }
             $this->ok($this->actingAs($keeper)->post(route('vacancy-records.finalize', $params)));
@@ -900,7 +899,7 @@ class FullDpcConditionsTest extends TestCase
             // both matched by Employee ID, which every row of the record carries (2026-11-02).
             $template = $this->actingAs($ao)->get(route('dpc-import-templates.download-for', [$proposal, 'currently_working_us']))->assertOk()->getContent();
             $lines = array_values(array_filter(explode("\n", str_replace("\xEF\xBB\xBF", '', (string) $template)), fn (string $line): bool => trim($line) !== ''));
-            $this->assertSame('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","CANDIDATE CATEGORY","SELECTION CATEGORY"', trim($lines[0]));
+            $this->assertSame('SN,"EMPLOYEE ID",NAME,DOB,MOBILE,EMAIL,"HERE ON DEPUTATION","OUT ON DEPUTATION","RECRUITMENT TYPE","CANDIDATE CATEGORY","SELECTION CATEGORY"', trim($lines[0]));
             $working = $lines[0]."\n".implode("\n", $o['working_rows'] ?? array_slice(array_map('trim', file(base_path('docs/new-dpc-guide/samples/working_officers_sample.csv'))), 1))."\n";
             foreach ([['currently_working_us', 'working.csv', [], $working], ['final_seniority_list_us', 'seniority_list_10_officers.csv', ['seniority_list_as_on' => '2025-04-01'], file_get_contents(base_path('docs/new-dpc-guide/samples/seniority_list_sample.csv'))]] as [$template, $name, $extra, $contents]) {
                 $copy = tempnam(sys_get_temp_dir(), 'e2e').'.csv';

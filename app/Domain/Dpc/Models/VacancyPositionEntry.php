@@ -165,6 +165,19 @@ class VacancyPositionEntry extends Model implements Auditable
     }
 
     /**
+     * A promotion to a higher post entered as one total with its PDF (2026-12-16):
+     * no officer, and no promotion date. Its stored date is only the Vacancy
+     * Year's first day, kept because the column requires one, and is never shown
+     * as the date of a promotion.
+     */
+    public function isHigherPostTotal(): bool
+    {
+        return $this->reason === VacancyReason::HigherPostPromotion
+            && $this->officer_name === null
+            && $this->employee_number === null;
+    }
+
+    /**
      * Whether this entry adds to the vacancy position: an active, eligible,
      * anticipated vacancy whose officer was counted in the 1 January working
      * strength. Nothing else adds.

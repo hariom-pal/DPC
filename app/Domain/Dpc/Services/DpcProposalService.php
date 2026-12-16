@@ -17,6 +17,8 @@ use App\Domain\Master\Models\DepartmentPost;
 use App\Domain\Master\Models\PromotionCrRule;
 use App\Domain\Master\Models\RecruitmentRule;
 use App\Domain\Master\Services\PromotionCrRules;
+use App\Domain\Notification\Models\UserNewItem;
+use App\Domain\Notification\Services\NewItemTracker;
 use App\Domain\PreDpc\Models\PreDpcPromotionSource;
 use App\Domain\PreDpc\Models\PreDpcProposal;
 use App\Domain\Proceeding\Models\DpcProceeding;
@@ -432,6 +434,7 @@ class DpcProposalService
                     'sn' => $officer['sn'],
                     'status' => $officer['status'] ?? DpcWorkingOfficer::STATUS_WORKING,
                     'source' => $officer['source'] ?? null,
+                    'recruitment_type' => $officer['recruitment_type'] ?? null,
                     'employee_number' => $officer['employee_number'] ?? null,
                     'name' => $officer['name'] ?? null,
                     'dob' => $officer['dob'] ?? null,
@@ -940,7 +943,12 @@ class DpcProposalService
              */
             $this->revisions->recordReturn($locked, $actor, $remarks);
 
-            $this->engine->record($locked, 'dpc_proposal', 'return', $from, $def, $actor, $request, $remarks, null, $locked->department_id);
+            $transition = $this->engine->record($locked, 'dpc_proposal', 'return', $from, $def, $actor, $request, $remarks, null, $locked->department_id);
+
+            // NEW for the allotted AO until the AO opens it (2026-12-16).
+            foreach (app(ProposalAllotmentService::class)->recipientIds($locked, [Role::AuthorizedOfficer->value]) as $aoId) {
+                app(NewItemTracker::class)->flag((int) $aoId, $locked, UserNewItem::DPC_RETURNED, 't'.$transition->id, (string) ($locked->dpc_code ?? $locked->citation()), route('dpc-proposals.show', $locked));
+            }
         });
 
         $proposal->refresh();

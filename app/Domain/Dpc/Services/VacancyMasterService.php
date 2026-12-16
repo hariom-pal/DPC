@@ -287,6 +287,17 @@ class VacancyMasterService
 
         if ($working === null) {
             $issues[] = ['key' => 'working_not_entered', 'params' => []];
+        } elseif ($working->working_direct === null || $working->working_promotion === null) {
+            // Entered before 2026-12-16, or on the old screen: shown blank, never
+            // taken as zero, and asked for before the record is finalized.
+            $issues[] = ['key' => 'working_split_not_entered', 'params' => []];
+        } elseif ($working->working_direct + $working->working_promotion !== $workingTotal) {
+            $issues[] = ['key' => 'working_split_mismatch', 'params' => [
+                'direct' => $working->working_direct,
+                'promotion' => $working->working_promotion,
+                'sum' => $working->working_direct + $working->working_promotion,
+                'total' => $workingTotal,
+            ]];
         }
 
         if ($workingTotal !== null && $sanctioned !== null && $workingTotal > $sanctioned) {
@@ -346,10 +357,10 @@ class VacancyMasterService
                 'deputation_in' => (int) $incoming->sum('vacancy_count'),
                 'deputation_out' => (int) $outgoing->sum('vacancy_count'),
                 'anticipated' => (int) $anticipated->sum('vacancy_count'),
-                // No quota split since 2026-10-30; kept so a reader of an older record
-                // finds the same keys.
-                'promotion' => null,
-                'direct' => null,
+                // Recorded again since 2026-12-16 (Direct + Promotion = total). The
+                // vacancy is still split by the Pre-DPC's share, not by these.
+                'promotion' => $working->working_promotion,
+                'direct' => $working->working_direct,
                 'deputation' => (int) $incoming->sum('vacancy_count'),
                 'order_number' => $working->order_number,
                 'order_date' => $working->order_date?->toDateString(),
@@ -373,6 +384,8 @@ class VacancyMasterService
                 'employee_number' => $entry->employee_number,
                 'count' => $entry->vacancy_count,
                 'effective_date' => $entry->effective_date->toDateString(),
+                // A total of promotions to a higher post has no date of its own (2026-12-16).
+                'higher_post_total' => $entry->isHigherPostTotal(),
                 // So an uploaded list's date of birth can be checked against the
                 // one recorded here (2026-11-13).
                 'date_of_birth' => $entry->date_of_birth?->toDateString(),
@@ -526,6 +539,12 @@ class VacancyMasterService
      * The Pre-DPC a record is kept for (2026-11-04): the approved, active one, or
      * else the one still in progress (draft, returned or submitted).
      */
+    /** A count from a form or a caller: null when not given, never a guessed zero. */
+    private static function countOrNull(mixed $value): ?int
+    {
+        return $value === null || $value === '' ? null : (int) $value;
+    }
+
     public function preDpcFor(int $departmentId, string $postName, int $year): ?PreDpcProposal
     {
         return $this->approvedPreDpc($departmentId, $postName, $year)
@@ -627,7 +646,7 @@ class VacancyMasterService
      * no new document. When the sanctioned figure is lowered the working figure is
      * written first, so the ceiling is judged on the new pair, not a half-saved one.
      *
-     * @param  array{sanctioned_total: int, working_total: int, order_number?: string|null, order_date?: string|null, remarks?: string|null, correction_reason?: string|null}  $data
+     * @param  array{sanctioned_total: int, working_total: int, working_direct?: int|string|null, working_promotion?: int|string|null, order_number?: string|null, order_date?: string|null, remarks?: string|null, correction_reason?: string|null}  $data
      */
     public function saveStrength(VacancyPosition $position, array $data, ?UploadedFile $document, User $actor): void
     {
@@ -635,10 +654,15 @@ class VacancyMasterService
 
         $sanctioned = (int) $data['sanctioned_total'];
         $working = (int) $data['working_total'];
+        // Working Officers by Direct Recruitment and by Promotion (2026-12-16).
+        $direct = self::countOrNull($data['working_direct'] ?? null);
+        $promotion = self::countOrNull($data['working_promotion'] ?? null);
         $previousSanctioned = $position->sanctionedStrength;
         $previousWorking = $position->workingStrength;
         $sanctionedChanged = $previousSanctioned === null || $previousSanctioned->sanctioned_total !== $sanctioned;
-        $workingChanged = $previousWorking === null || $previousWorking->working_total !== $working;
+        $workingChanged = $previousWorking === null || $previousWorking->working_total !== $working
+            || ($direct !== null && $previousWorking->working_direct !== $direct)
+            || ($promotion !== null && $previousWorking->working_promotion !== $promotion);
 
         if (! $sanctionedChanged && ! $workingChanged) {
             throw new WorkflowException(__('vacancymaster.errors.strength_unchanged'), 'sanctioned_total');
@@ -656,9 +680,11 @@ class VacancyMasterService
         $writeSanctioned = function () use ($position, $data, $document, $actor, $sanctioned, &$saved): void {
             $saved = $this->saveSanctionedStrength($position, [...$data, 'sanctioned_total' => $sanctioned], $document, $actor);
         };
-        $writeWorking = function () use ($position, $data, $actor, $working, $sanctionedChanged): void {
+        $writeWorking = function () use ($position, $data, $actor, $working, $direct, $promotion, $sanctionedChanged): void {
             $this->saveWorkingStrength($position, [
                 'working_total' => $working,
+                'working_direct' => $direct,
+                'working_promotion' => $promotion,
                 // The figures are certified by the same order when it was given now.
                 'order_number' => $sanctionedChanged ? ($data['order_number'] ?? null) : null,
                 'order_date' => $sanctionedChanged ? ($data['order_date'] ?? null) : null,
@@ -696,7 +722,7 @@ class VacancyMasterService
      * departments working here on deputation are named row by row (B1) and added to
      * it. The order and its PDF are optional.
      *
-     * @param  array{working_total: int, order_number?: string|null, order_date?: string|null, remarks?: string|null, correction_reason?: string|null}  $data
+     * @param  array{working_total: int, working_direct?: int|string|null, working_promotion?: int|string|null, order_number?: string|null, order_date?: string|null, remarks?: string|null, correction_reason?: string|null}  $data
      */
     public function saveWorkingStrength(VacancyPosition $position, array $data, ?UploadedFile $document, User $actor): VacancyPositionWorkingStrength
     {
@@ -705,21 +731,43 @@ class VacancyMasterService
         $total = (int) $data['working_total'];
         $previous = $position->workingStrength;
         $reason = trim((string) ($data['correction_reason'] ?? ''));
+        // Officers on deputation in or out, and those retiring, are counted in one of
+        // the two by how they were recruited — never separately (2026-12-16).
+        $direct = self::countOrNull($data['working_direct'] ?? null);
+        $promotion = self::countOrNull($data['working_promotion'] ?? null);
 
-        if ($previous !== null && $reason === '') {
+        if (($direct === null) !== ($promotion === null)) {
+            throw new WorkflowException(__('vacancymaster.errors.working_split_both'), $direct === null ? 'working_direct' : 'working_promotion');
+        }
+
+        if ($direct !== null && $direct + $promotion !== $total) {
+            throw new WorkflowException(__('vacancymaster.errors.working_split_mismatch', [
+                'direct' => $direct, 'promotion' => $promotion, 'sum' => $direct + $promotion, 'total' => $total,
+            ]), 'working_direct');
+        }
+
+        // Entering the split for the first time on an older record, the total as it
+        // was, corrects nothing: no reason is asked for that alone (2026-12-16).
+        $firstSplitOnly = $previous !== null && $direct !== null
+            && $previous->working_direct === null && $previous->working_promotion === null
+            && $previous->working_total === $total;
+
+        if ($previous !== null && $reason === '' && ! $firstSplitOnly) {
             throw new WorkflowException(__('vacancymaster.errors.correction_reason_required'), 'correction_reason');
         }
 
-        return $this->withStored($document, $position, 'working-strength', function (array $stored) use ($position, $data, $actor, $total, $previous, $reason): VacancyPositionWorkingStrength {
+        return $this->withStored($document, $position, 'working-strength', function (array $stored) use ($position, $data, $actor, $total, $direct, $promotion, $previous, $reason): VacancyPositionWorkingStrength {
             $row = VacancyPositionWorkingStrength::query()->create([
                 'vacancy_position_id' => $position->id,
                 'working_total' => $total,
+                'working_direct' => $direct,
+                'working_promotion' => $promotion,
                 'exceeds_sanctioned_acknowledged' => false,
                 'order_number' => $this->clean($data['order_number'] ?? null),
                 'order_date' => empty($data['order_date']) ? null : Carbon::parse((string) $data['order_date'])->toDateString(),
                 ...$stored,
                 'remarks' => $this->clean($data['remarks'] ?? null),
-                'correction_reason' => $previous === null ? null : $reason,
+                'correction_reason' => $previous === null || $reason === '' ? null : $reason,
                 'recorded_by' => $actor->id,
                 'recorded_at' => now(),
             ]);
@@ -737,8 +785,10 @@ class VacancyMasterService
                     'to' => $total,
                 ]),
                 [
-                    'previous' => $previous?->only(['working_total', 'order_number']),
+                    'previous' => $previous?->only(['working_total', 'working_direct', 'working_promotion', 'order_number']),
                     'working_total' => $total,
+                    'working_direct' => $direct,
+                    'working_promotion' => $promotion,
                     'order_number' => $row->order_number,
                     'document_sha256' => $row->sha256,
                     'correction_reason' => $row->correction_reason,
@@ -775,6 +825,12 @@ class VacancyMasterService
         }
 
         $this->assertSectionEditable($position, $kind->value);
+
+        // A promotion to a higher post is one total with its supporting PDF since
+        // 2026-12-16, not an entry per officer; an older per-officer entry stays as it was.
+        if ($kind === VacancyEntryKind::Anticipated && ($data['reason'] ?? null) === VacancyReason::HigherPostPromotion->value) {
+            return $this->addHigherPostTotal($position, $data, $document, $actor);
+        }
 
         $name = trim((string) ($data['officer_name'] ?? ''));
 
@@ -1546,6 +1602,79 @@ class VacancyMasterService
             'eligibility' => VacancyEntryEligibility::Eligible->value,
             'eligibility_note' => __($reason === VacancyReason::Retirement ? 'vacancymaster.notes.retirement' : 'vacancymaster.notes.higher_post_counted'),
         ];
+    }
+
+    /**
+     * C — promotion to a higher post, as one total (business decision, 2026-12-16):
+     * "Total Number of Officers Promoted to Higher Post" with a supporting PDF, in
+     * place of an entry per officer. It counts in C exactly as that many officer-wise
+     * entries did (`vacancy_count`). One total per revision: a second is refused, so
+     * the same promotions are never counted twice — withdraw it to correct it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function addHigherPostTotal(VacancyPosition $position, array $data, ?UploadedFile $document, User $actor): VacancyPositionEntry
+    {
+        $count = filter_var($data['higher_post_count'] ?? null, FILTER_VALIDATE_INT);
+
+        if ($count === false || $count < 1) {
+            throw new WorkflowException(__('vacancymaster.errors.higher_post_count_required'), 'higher_post_count');
+        }
+
+        if ($document === null) {
+            throw new WorkflowException(__('vacancymaster.errors.document_required'), 'document');
+        }
+
+        $exists = $position->entries()
+            ->where('kind', VacancyEntryKind::Anticipated->value)
+            ->where('reason', VacancyReason::HigherPostPromotion->value)
+            ->whereNull('employee_number')
+            ->where('status', VacancyPositionEntry::STATUS_ACTIVE)
+            ->exists();
+
+        if ($exists) {
+            throw new WorkflowException(__('vacancymaster.errors.higher_post_total_exists'), 'higher_post_count');
+        }
+
+        // No date per officer: the total stands for the Vacancy Year, dated its first day.
+        [$from] = $this->engine->periodForYear($position->vacancy_year);
+
+        return $this->withStored($document, $position, 'entries', function (array $stored) use ($position, $data, $actor, $count, $from): VacancyPositionEntry {
+            $entry = VacancyPositionEntry::query()->create([
+                'vacancy_position_id' => $position->id,
+                'kind' => VacancyEntryKind::Anticipated->value,
+                'reason' => VacancyReason::HigherPostPromotion->value,
+                'officer_name' => null,
+                'employee_number' => null,
+                'vacancy_count' => (int) $count,
+                'effective_date' => $from->toDateString(),
+                ...$stored,
+                'remarks' => $this->clean($data['remarks'] ?? null),
+                'eligibility' => VacancyEntryEligibility::Eligible->value,
+                'eligibility_note' => __('vacancymaster.notes.higher_post_total'),
+                'status' => VacancyPositionEntry::STATUS_ACTIVE,
+                'recorded_by' => $actor->id,
+            ]);
+
+            $position->unsetRelation('entries');
+            $this->assertWithinSanctioned($position, 'higher_post_count');
+
+            $this->record('vacancy_position.entry_added', $position, __('vacancymaster.timeline.entry_added', [
+                'count' => $entry->vacancy_count,
+                'kind' => VacancyEntryKind::Anticipated->label(),
+                'reason' => $entry->reason->label(),
+                'eligibility' => $entry->eligibility->label(),
+            ]), [
+                'entry' => $entry->uuid,
+                'kind' => VacancyEntryKind::Anticipated->value,
+                'reason' => $entry->reason->value,
+                'count' => $entry->vacancy_count,
+                'counted' => $entry->isCounted(),
+                'document_sha256' => $entry->sha256,
+            ], $actor);
+
+            return $entry;
+        });
     }
 
     /**

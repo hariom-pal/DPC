@@ -167,6 +167,7 @@ class ResetTransactionalDataCommand extends Command
          | records which of them one order's feeder accepted.
          */
         'pre_dpc_seniority_lists',
+        'pre_dpc_section_agreements',
         'pre_dpc_source_qualifications',
         'pre_dpc_promotion_sources',
 
@@ -181,6 +182,7 @@ class ResetTransactionalDataCommand extends Command
         'signatures',
         'audits',
         'user_notifications',
+        'user_new_items',
 
         // Issued numbers: a fresh installation starts at 0001 again.
         'dpc_id_sequences',

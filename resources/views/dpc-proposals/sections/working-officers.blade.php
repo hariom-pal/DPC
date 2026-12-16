@@ -43,7 +43,7 @@
 
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                            <thead><tr><th>{{ __('ui.sn') }}</th><th>{{ __('ui.name') }}</th><th>{{ __('ui.dob') }}</th><th>{{ __('ui.category') }}</th><th>{{ __('dpc.sections.working_officers.roster') }}</th></tr></thead>
+                            <thead><tr><th>{{ __('ui.sn') }}</th><th>{{ __('ui.name') }}</th><th>{{ __('ui.dob') }}</th><th>{{ __('ui.category') }}</th><th>{{ __('dpc.sections.working_officers.roster') }}</th><th>{{ __('dpc.sections.working_officers.recruitment_type') }}</th></tr></thead>
                             <tbody>
                                 @forelse ($proposal->workingOfficers as $officer)
                                     {{-- A row may be a vacant post since the business
@@ -55,9 +55,11 @@
                                         <td>{{ $officer->dob?->format('d-m-Y') ?? '—' }}</td>
                                         <td>{{ $officer->reservationCategory->code }}</td>
                                         <td>{{ $officer->roster_position ?? '—' }}</td>
+                                        {{-- Direct or Promotion (2026-12-16); none on a list uploaded before it. --}}
+                                        <td data-recruitment-type="{{ $officer->recruitment_type ?? '' }}">{{ $officer->recruitment_type ? __('dpc.sections.working_officers.recruitment.'.$officer->recruitment_type) : '—' }}</td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="5" class="text-center text-muted py-2">{{ __('dpc.sections.working_officers.no_working_officers_yet') }}</td></tr>
+                                    <tr><td colspan="6" class="text-center text-muted py-2">{{ __('dpc.sections.working_officers.no_working_officers_yet') }}</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

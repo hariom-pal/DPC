@@ -94,21 +94,21 @@ class DpcNextStep
     public function forPreDpc(PreDpcProposal $preDpc, ?User $user): ?array
     {
         $isAo = $this->allotments->isAllotted($user, $preDpc, Role::AuthorizedOfficer);
-        $isAh = $this->allotments->isAllotted($user, $preDpc, Role::AdministrativeHead);
         $isDa = $user !== null && app(DepartmentUserAuthority::class)->isDepartmentAdmin($user)
             && (int) $user->department_id === (int) $preDpc->department_id;
         $step = fn (string $key, ?string $target = null): array => ['text' => (string) __('dpc.next_step.pre_dpc.'.$key), 'target' => $target];
 
-        if ((! $isAo && ! $isAh && ! $isDa) || $preDpc->status === PreDpcStatus::Cancelled) {
+        if ((! $isAo && ! $isDa) || $preDpc->status === PreDpcStatus::Cancelled) {
             return null;
         }
 
         // The Department Admin prepares and sends; the AO accepts or sends back; the
-        // AH has no step on a Pre-DPC (business decision, 2026-12-08).
+        // AH has no step on a Pre-DPC (business decision, 2026-12-08), and since
+        // 2026-12-16 does not see one at all.
         return match ($preDpc->status) {
             PreDpcStatus::Draft, PreDpcStatus::Returned => $isDa ? $step('send', 'pre-dpc-go-to-send') : $step('with_da'),
             PreDpcStatus::Submitted => $isAo
-                ? ($preDpc->wasSentByDepartmentAdmin() ? $step('accept', 'pre-dpc-approve') : $step('send_back_only', 'pre-dpc-return'))
+                ? ($preDpc->wasSentByDepartmentAdmin() ? $step('accept', 'pre-dpc-go-to-accept') : $step('send_back_only', 'pre-dpc-go-to-accept'))
                 : $step('with_ao_accept'),
             default => DpcProposal::query()->where('pre_dpc_proposal_id', $preDpc->id)->exists()
                 ? null
